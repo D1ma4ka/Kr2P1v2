@@ -24,32 +24,40 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 
 internal const val RoomWidth = 360f
 internal const val RoomHeight = 420f
+internal const val RoomAspect = RoomWidth / RoomHeight
 internal const val RoomPetX = 184f
 internal const val RoomPetFloor = 365f
 internal const val RoomPetHeight = 172f
 
 internal data class RoomArea(val x: Float, val y: Float, val width: Float, val height: Float) {
     fun modifier(scope: BoxWithConstraintsScope) = with(scope) {
-        Modifier.offset(maxWidth * (x / RoomWidth), maxHeight * (y / RoomHeight))
-            .size(maxWidth * (width / RoomWidth), maxHeight * (height / RoomHeight))
+        val shapeWidth = maxWidth * (width / RoomWidth)
+        val shapeHeight = maxHeight * (height / RoomHeight)
+        val targetWidth = shapeWidth.coerceIn(48.dp.coerceAtMost(maxWidth), maxWidth)
+        val targetHeight = shapeHeight.coerceIn(48.dp.coerceAtMost(maxHeight), maxHeight)
+        val left = (maxWidth * (x / RoomWidth) - (targetWidth - shapeWidth) / 2)
+            .coerceIn(0.dp, maxWidth - targetWidth)
+        val top = (maxHeight * (y / RoomHeight) - (targetHeight - shapeHeight) / 2)
+            .coerceIn(0.dp, maxHeight - targetHeight)
+        Modifier.offset(left, top).size(targetWidth, targetHeight)
     }
 }
 
 private enum class RoomSymbol { TROPHY, HANGER, BOWL, LAMP }
 
-private val shelfArea = RoomArea(45f, 82f, 222f, 88f)
+private val shelfArea = RoomArea(45f, 82f, 220f, 88f)
 private val wardrobeArea = RoomArea(275f, 132f, 80f, 193f)
 private val foodArea = RoomArea(7f, 253f, 106f, 103f)
 private val interiorArea = RoomArea(271f, 40f, 82f, 82f)
@@ -81,6 +89,7 @@ internal fun KraRoom(
     offline: Boolean,
     wardrobeOpen: Boolean,
     serving: JSONObject?,
+    maxSceneWidth: Dp,
     onPet: () -> Unit,
     onWardrobe: () -> Unit,
     onShelf: () -> Unit,
@@ -105,18 +114,9 @@ internal fun KraRoom(
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
     val clothing = fits.joinToString { adornments.getValue(it.slot).getString("name") }
-    val window = LocalConfiguration.current
-    val aspect = RoomWidth / RoomHeight
-    // Short windows can scroll. Keep enough scene width for the smallest touch target to be 48 dp.
-    val sceneWidth = if (window.screenWidthDp > window.screenHeightDp) {
-        ((window.screenHeightDp - 92) * aspect).dp.coerceIn(216.dp, 440.dp)
-    } else {
-        440.dp
-    }
-
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.widthIn(max = sceneWidth).fillMaxWidth().aspectRatio(aspect)
+            Modifier.widthIn(max = maxSceneWidth).fillMaxWidth().aspectRatio(RoomAspect)
                 .clip(RoundedCornerShape(18.dp)).testTag("kra-room")
                 .semantics { if (furniture.isNotEmpty()) stateDescription = "Интерьер: $furniture" },
         ) {

@@ -366,6 +366,7 @@ class PetAcceptanceTest {
         tag("nav-PETS").performClick()
         awaitTag("kra-room")
         awaitPet()
+        TestEvidence.screenshot("p105-landscape.png")
         assertRoomTargets()
 
         val sections = listOf("WARDROBE" to "Гардероб", "FOOD" to "Лакомства",
@@ -376,14 +377,13 @@ class PetAcceptanceTest {
             clickText("В комнату")
             awaitTag("kra-room")
         }
-        TestEvidence.screenshot("p105-landscape.png")
     }
 
     private fun assertRoomTargets() {
         val scene = tag("kra-room").fetchSemanticsNode()
         val sceneBounds = compose.runOnUiThread { Rect(scene.positionInRoot, scene.size.toSize()) }
         val visible = compose.runOnUiThread { scene.boundsInRoot }
-        assertTrue("The scene must fit the visible viewport",
+        assertTrue("The scene must fit the visible viewport (scene $sceneBounds, visible $visible)",
             visible.width >= sceneBounds.width - 1f && visible.height >= sceneBounds.height - 1f)
         assertTrue("Room keeps the art aspect ratio",
             kotlin.math.abs(scene.size.width / scene.size.height.toFloat() - RoomWidth / RoomHeight) < .01f)

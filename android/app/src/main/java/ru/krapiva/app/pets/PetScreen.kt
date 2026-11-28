@@ -1,6 +1,7 @@
 package ru.krapiva.app.pets
 
 import android.animation.ValueAnimator
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
@@ -232,222 +233,231 @@ internal fun PetScreen(
     val scroll=rememberScrollState()
     LaunchedEffect(page) { scroll.scrollTo(0) }
     Scaffold(bottomBar={ Box(Modifier.navigationBarsPadding()) { bottomBar() } }) { padding ->
-        Column(Modifier.padding(padding).consumeWindowInsets(padding).safeDrawingPadding().fillMaxSize().verticalScroll(scroll)
-            .padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("pet-error")) }
-            if(offline) Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Сохранённые данные · офлайн",Modifier.weight(1f))
-                TextButton({run {load()}},enabled=!busy){Text("Обновить")}
-            }
-            if(snapshot==null) {
-                Text("Питомец",style=MaterialTheme.typography.headlineSmall)
-                if(!busy) Button({run {load()}}){Text("Загрузить")}
-            } else if(pet==null || reviewGuide) {
-                key(owner, pet?.optString("id")) {
-                    PetOnboarding(definitions, pet, !offline, busy, onStep = { scope.launch { scroll.scrollTo(0) } }) { definition, petName ->
-                        if(pet!=null) onGuideFinished()
-                        else mutate("adopt", JSONObject().put("definitionId",definition).put("name",petName),clip="appear") {
-                            if(reviewGuide) onGuideFinished()
-                        }
-                    }
-                }
+        BoxWithConstraints(
+            Modifier.padding(padding).consumeWindowInsets(padding).safeDrawingPadding().fillMaxSize(),
+        ) {
+            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val maxSceneWidth = if (landscape) {
+                ((maxHeight - 24.dp) * RoomAspect).coerceIn(188.dp, 440.dp)
             } else {
-                val header: @Composable (Modifier) -> Unit = { modifier ->
-                    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(pet.getString("name"), style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(page.title, style = MaterialTheme.typography.labelLarge)
-                        }
-                        TextButton(
-                            onClick = {
-                                drill(PetPage.WALLET)
-                                if (!offline) run {
-                                    load()
-                                    val entries = api.json(Api + "wallet")
-                                    history = entries.getJSONArray("items").objects()
-                                    historyCursor = entries.optString("next").takeUnless { it.isBlank() || it == "null" }
-                                }
-                            },
-                            modifier = Modifier.testTag("pet-page-WALLET")
-                                .semantics { contentDescription = "Открыть информацию о KrapiCoin" },
-                            enabled = !busy,
-                        ) {
-                            KrapiCoinMark()
-                            Text(" ${snapshot?.optInt("balance")} KC", modifier = Modifier.testTag("pet-balance"))
-                        }
-                        if (page != PetPage.SHOP) TextButton({ drill(PetPage.SHOP) }) { Text("Магазин") }
-                    }
+                440.dp
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)
+                .padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("pet-error")) }
+                if(offline) Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Сохранённые данные · офлайн",Modifier.weight(1f))
+                    TextButton({run {load()}},enabled=!busy){Text("Обновить")}
                 }
-                val room: @Composable () -> Unit = {
-                    KraRoom(
-                        api, rig, gesture, adornments, decorations, offline, page == PetPage.WARDROBE, serving,
-                        onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
-                        onWardrobe = { drill(PetPage.WARDROBE) },
-                        onShelf = { drill(PetPage.COLLECTION) },
-                        onFood = { drill(PetPage.FOOD) },
-                        onInterior = { drill(PetPage.DECOR) },
-                    )
-                }
-                val roomActions: @Composable () -> Unit = {
-                    TextButton({ drill(PetPage.EVENTS) }, Modifier.testTag("pet-page-EVENTS")) {
-                        Text("Партнёрские награды")
-                    }
-                    snapshot?.optJSONArray("pets")?.objects()?.takeIf { it.size > 1 }?.forEach { own ->
-                        TextButton(
-                            { mutate("active", JSONObject().put("petId", own.getString("id")), "PUT", "appear") },
-                            enabled = !busy && !offline && own.optString("id") != pet.optString("id"),
-                        ) { Text(own.optString("name")) }
-                    }
-                }
-                val window = LocalConfiguration.current
-                val wideRoom = page == PetPage.ROOM && window.screenWidthDp >= 530 &&
-                    window.screenWidthDp > window.screenHeightDp
-                if (wideRoom) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            header(Modifier.fillMaxWidth())
-                            roomActions()
+                if(snapshot==null) {
+                    Text("Питомец",style=MaterialTheme.typography.headlineSmall)
+                    if(!busy) Button({run {load()}}){Text("Загрузить")}
+                } else if(pet==null || reviewGuide) {
+                    key(owner, pet?.optString("id")) {
+                        PetOnboarding(definitions, pet, !offline, busy, onStep = { scope.launch { scroll.scrollTo(0) } }) { definition, petName ->
+                            if(pet!=null) onGuideFinished()
+                            else mutate("adopt", JSONObject().put("definitionId",definition).put("name",petName),clip="appear") {
+                                if(reviewGuide) onGuideFinished()
+                            }
                         }
-                        Box(Modifier.weight(1f)) { room() }
                     }
                 } else {
-                    val headerModifier = if (page == PetPage.ROOM) {
-                        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()
-                    } else Modifier.fillMaxWidth()
-                    header(headerModifier)
-                    if (page != PetPage.ROOM) TextButton({ drill(PetPage.ROOM) }) { Text("В комнату") }
-                    if (page in setOf(PetPage.ROOM, PetPage.WARDROBE, PetPage.FOOD) || fitting != null) room()
-                    if (page == PetPage.ROOM) {
-                        Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
-                            roomActions()
-                        }
-                    }
-                }
-                val preview:(JSONObject)->Unit={ item ->
-                    fitting=item
-                    fittingSlot=item.getJSONArray("slots").optString(0).takeIf { it.isNotBlank() }
-                }
-                when(page) {
-                    PetPage.ROOM -> Unit
-                    PetPage.SHOP -> {
-                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            listOf("food" to "Лакомства","wear" to "Одежда","decor" to "Интерьер").forEach { (key,label) ->
-                                FilterChip(storeFilter==key,{storeFilter=key;pageLimit=12;fitting=null;fittingSlot=null},{Text(label)})
+                    val header: @Composable (Modifier) -> Unit = { modifier ->
+                        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(pet.getString("name"), style = MaterialTheme.typography.headlineSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(page.title, style = MaterialTheme.typography.labelLarge)
                             }
-                        }
-                        val listed=items.filter { it.optBoolean("forSale") && it.optString("kind")==storeFilter }.filter { item ->
-                            val compatible=item.getJSONArray("compatiblePets")
-                            (compatible.length()==0 || (0 until compatible.length()).any { compatible.getString(it)==petId }) &&
-                                (item.optString("kind")=="food" || inventory.none { it.optString("definitionId")==item.optString("id") })
-                        }
-                        fitting?.let { item ->
-                            val price=item.optInt("price")
-                            fittingSlot?.let { Text(Slots[it] ?: it) }
-                            Button({mutate("purchase",JSONObject().put("definitionId",item.getString("id")),clip="purchase"){
-                                fitting=null;fittingSlot=null;page=PetPage.ROOM
-                            }},enabled=!busy && !offline && item.optBoolean("forSale") && (snapshot?.optInt("balance") ?: 0)>=price) {
-                                Text("Купить «${item.getString("name")}» за $price KC")
-                            }
-                            TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
-                        }
-                        if(listed.isEmpty()) Text("Сейчас нет предложений.")
-                        listed.take(pageLimit).forEach { item ->
-                            PetItemRow(api,item,offline,if(storeFilter=="food")"Выбрать" else "Примерить") {preview(item)}
-                        }
-                        if(listed.size>pageLimit) TextButton({pageLimit+=12}) {Text("Ещё предметы")}
-                    }
-                    PetPage.WARDROBE,PetPage.DECOR,PetPage.COLLECTION,PetPage.FOOD -> {
-                        val kind=when(page){PetPage.WARDROBE->"wear";PetPage.DECOR->"decor";PetPage.FOOD->"food";else->null}
-                        val relevant=inventory.mapNotNull { instance -> byDefinition[instance.optString("definitionId")]?.let { instance to it } }
-                            .filter { kind==null || it.second.optString("kind")==kind }
-                        val collection = page == PetPage.COLLECTION
-                        val rewards = if (collection) relevant.filter { it.first.optString("source") == "partner" } else emptyList()
-                        if (collection) {
-                            Text("Памятные награды", style = MaterialTheme.typography.titleMedium)
-                            if (rewards.isEmpty()) Text("Здесь появятся награды партнёрских событий.")
-                            TextButton({ drill(PetPage.EVENTS) }) { Text("Получить награду") }
-                        } else if (relevant.isEmpty()) {
-                            Text("Здесь появятся ваши предметы.")
-                            TextButton({ drill(PetPage.SHOP) }) { Text("Открыть магазин") }
-                        }
-                        val otherItems = if (collection) relevant - rewards.toSet() else relevant
-                        (rewards + otherItems).forEachIndexed { index, (instance, item) ->
-                            if (collection && index == rewards.size) {
-                                Text("Другие предметы", style = MaterialTheme.typography.titleMedium)
-                            }
-                            val target=instance.getString("id")
-                            val slotMap=snapshot?.optJSONObject(if(kind=="decor")"decor" else "equipped")
-                            val current=slotMap?.keys()?.asSequence()?.firstOrNull { slotMap.optString(it)==target }
-                            val action=when {
-                                kind=="food" -> "Угостить"
-                                current!=null -> "Снять"
-                                kind!=null -> "Примерить"
-                                else -> null
-                            }
-                            PetItemRow(api,item,offline,action) {
-                                when {
-                                    kind=="food" -> mutate("consume",JSONObject().put("itemId",target),clip="eat"){
-                                        serving=item
-                                        page=PetPage.ROOM
+                            TextButton(
+                                onClick = {
+                                    drill(PetPage.WALLET)
+                                    if (!offline) run {
+                                        load()
+                                        val entries = api.json(Api + "wallet")
+                                        history = entries.getJSONArray("items").objects()
+                                        historyCursor = entries.optString("next").takeUnless { it.isBlank() || it == "null" }
                                     }
-                                    current!=null -> mutate("${if(kind=="decor")"decor" else "wear"}/$current",JSONObject().put("itemId",JSONObject.NULL),"PUT")
-                                    else -> preview(item)
+                                },
+                                modifier = Modifier.testTag("pet-page-WALLET")
+                                    .semantics { contentDescription = "Открыть информацию о KrapiCoin" },
+                                enabled = !busy,
+                            ) {
+                                KrapiCoinMark()
+                                Text(" ${snapshot?.optInt("balance")} KC", modifier = Modifier.testTag("pet-balance"))
+                            }
+                            if (page != PetPage.SHOP) TextButton({ drill(PetPage.SHOP) }) { Text("Магазин") }
+                        }
+                    }
+                    val room: @Composable () -> Unit = {
+                        KraRoom(
+                            api, rig, gesture, adornments, decorations, offline, page == PetPage.WARDROBE, serving,
+                            maxSceneWidth = maxSceneWidth,
+                            onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
+                            onWardrobe = { drill(PetPage.WARDROBE) },
+                            onShelf = { drill(PetPage.COLLECTION) },
+                            onFood = { drill(PetPage.FOOD) },
+                            onInterior = { drill(PetPage.DECOR) },
+                        )
+                    }
+                    val roomActions: @Composable () -> Unit = {
+                        TextButton({ drill(PetPage.EVENTS) }, Modifier.testTag("pet-page-EVENTS")) {
+                            Text("Партнёрские награды")
+                        }
+                        snapshot?.optJSONArray("pets")?.objects()?.takeIf { it.size > 1 }?.forEach { own ->
+                            TextButton(
+                                { mutate("active", JSONObject().put("petId", own.getString("id")), "PUT", "appear") },
+                                enabled = !busy && !offline && own.optString("id") != pet.optString("id"),
+                            ) { Text(own.optString("name")) }
+                        }
+                    }
+                    val wideRoom = page == PetPage.ROOM && landscape && maxWidth >= 500.dp
+                    if (wideRoom) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                header(Modifier.fillMaxWidth())
+                                roomActions()
+                            }
+                            Box(Modifier.weight(1f)) { room() }
+                        }
+                    } else {
+                        val headerModifier = if (page == PetPage.ROOM) {
+                            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()
+                        } else Modifier.fillMaxWidth()
+                        header(headerModifier)
+                        if (page != PetPage.ROOM) TextButton({ drill(PetPage.ROOM) }) { Text("В комнату") }
+                        if (page in setOf(PetPage.ROOM, PetPage.WARDROBE, PetPage.FOOD) || fitting != null) room()
+                        if (page == PetPage.ROOM) {
+                            Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
+                                roomActions()
+                            }
+                        }
+                    }
+                    val preview:(JSONObject)->Unit={ item ->
+                        fitting=item
+                        fittingSlot=item.getJSONArray("slots").optString(0).takeIf { it.isNotBlank() }
+                    }
+                    when(page) {
+                        PetPage.ROOM -> Unit
+                        PetPage.SHOP -> {
+                            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                listOf("food" to "Лакомства","wear" to "Одежда","decor" to "Интерьер").forEach { (key,label) ->
+                                    FilterChip(storeFilter==key,{storeFilter=key;pageLimit=12;fitting=null;fittingSlot=null},{Text(label)})
                                 }
                             }
+                            val listed=items.filter { it.optBoolean("forSale") && it.optString("kind")==storeFilter }.filter { item ->
+                                val compatible=item.getJSONArray("compatiblePets")
+                                (compatible.length()==0 || (0 until compatible.length()).any { compatible.getString(it)==petId }) &&
+                                    (item.optString("kind")=="food" || inventory.none { it.optString("definitionId")==item.optString("id") })
+                            }
+                            fitting?.let { item ->
+                                val price=item.optInt("price")
+                                fittingSlot?.let { Text(Slots[it] ?: it) }
+                                Button({mutate("purchase",JSONObject().put("definitionId",item.getString("id")),clip="purchase"){
+                                    fitting=null;fittingSlot=null;page=PetPage.ROOM
+                                }},enabled=!busy && !offline && item.optBoolean("forSale") && (snapshot?.optInt("balance") ?: 0)>=price) {
+                                    Text("Купить «${item.getString("name")}» за $price KC")
+                                }
+                                TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
+                            }
+                            if(listed.isEmpty()) Text("Сейчас нет предложений.")
+                            listed.take(pageLimit).forEach { item ->
+                                PetItemRow(api,item,offline,if(storeFilter=="food")"Выбрать" else "Примерить") {preview(item)}
+                            }
+                            if(listed.size>pageLimit) TextButton({pageLimit+=12}) {Text("Ещё предметы")}
                         }
-                        fitting?.takeIf { kind in setOf("wear","decor") }?.let { item ->
-                            val own=relevant.firstOrNull { it.second.optString("id")==item.optString("id") }?.first
-                            fittingSlot?.let { slot ->
-                                val slots=item.getJSONArray("slots")
-                                if(slots.length()>1) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    (0 until slots.length()).map { slots.getString(it) }.forEach { newSlot ->
-                                        FilterChip(newSlot==slot,{fittingSlot=newSlot},{Text(Slots[newSlot] ?: newSlot)})
+                        PetPage.WARDROBE,PetPage.DECOR,PetPage.COLLECTION,PetPage.FOOD -> {
+                            val kind=when(page){PetPage.WARDROBE->"wear";PetPage.DECOR->"decor";PetPage.FOOD->"food";else->null}
+                            val relevant=inventory.mapNotNull { instance -> byDefinition[instance.optString("definitionId")]?.let { instance to it } }
+                                .filter { kind==null || it.second.optString("kind")==kind }
+                            val collection = page == PetPage.COLLECTION
+                            val rewards = if (collection) relevant.filter { it.first.optString("source") == "partner" } else emptyList()
+                            if (collection) {
+                                Text("Памятные награды", style = MaterialTheme.typography.titleMedium)
+                                if (rewards.isEmpty()) Text("Здесь появятся награды партнёрских событий.")
+                                TextButton({ drill(PetPage.EVENTS) }) { Text("Получить награду") }
+                            } else if (relevant.isEmpty()) {
+                                Text("Здесь появятся ваши предметы.")
+                                TextButton({ drill(PetPage.SHOP) }) { Text("Открыть магазин") }
+                            }
+                            val otherItems = if (collection) relevant - rewards.toSet() else relevant
+                            (rewards + otherItems).forEachIndexed { index, (instance, item) ->
+                                if (collection && index == rewards.size) {
+                                    Text("Другие предметы", style = MaterialTheme.typography.titleMedium)
+                                }
+                                val target=instance.getString("id")
+                                val slotMap=snapshot?.optJSONObject(if(kind=="decor")"decor" else "equipped")
+                                val current=slotMap?.keys()?.asSequence()?.firstOrNull { slotMap.optString(it)==target }
+                                val action=when {
+                                    kind=="food" -> "Угостить"
+                                    current!=null -> "Снять"
+                                    kind!=null -> "Примерить"
+                                    else -> null
+                                }
+                                PetItemRow(api,item,offline,action) {
+                                    when {
+                                        kind=="food" -> mutate("consume",JSONObject().put("itemId",target),clip="eat"){
+                                            serving=item
+                                            page=PetPage.ROOM
+                                        }
+                                        current!=null -> mutate("${if(kind=="decor")"decor" else "wear"}/$current",JSONObject().put("itemId",JSONObject.NULL),"PUT")
+                                        else -> preview(item)
                                     }
                                 }
-                                Button({
-                                    val reaction=when { kind=="decor"->"inspect";slot=="head"->"adjust_hat";slot=="face"->"adjust_glasses";else->"adjust_clothes" }
-                                    mutate("$kind/$slot",JSONObject().put("itemId",own?.getString("id")),"PUT",reaction) {
-                                        page=PetPage.ROOM;fitting=null;fittingSlot=null
+                            }
+                            fitting?.takeIf { kind in setOf("wear","decor") }?.let { item ->
+                                val own=relevant.firstOrNull { it.second.optString("id")==item.optString("id") }?.first
+                                fittingSlot?.let { slot ->
+                                    val slots=item.getJSONArray("slots")
+                                    if(slots.length()>1) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        (0 until slots.length()).map { slots.getString(it) }.forEach { newSlot ->
+                                            FilterChip(newSlot==slot,{fittingSlot=newSlot},{Text(Slots[newSlot] ?: newSlot)})
+                                        }
                                     }
-                                },enabled=own!=null && !busy && !offline) { Text("Применить · ${Slots[slot] ?: slot}") }
+                                    Button({
+                                        val reaction=when { kind=="decor"->"inspect";slot=="head"->"adjust_hat";slot=="face"->"adjust_glasses";else->"adjust_clothes" }
+                                        mutate("$kind/$slot",JSONObject().put("itemId",own?.getString("id")),"PUT",reaction) {
+                                            page=PetPage.ROOM;fitting=null;fittingSlot=null
+                                        }
+                                    },enabled=own!=null && !busy && !offline) { Text("Применить · ${Slots[slot] ?: slot}") }
+                                }
+                                TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
                             }
-                            TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
                         }
-                    }
-                    PetPage.EVENTS -> {
-                        Text("Партнёрская награда",style=MaterialTheme.typography.titleMedium)
-                        Text("Введите код события или отсканируйте QR.")
-                        PetRewardScanner(!busy && !offline,rewardCamera) { code=it }
-                        OutlinedTextField(code,{code=it.take(195)},Modifier.fillMaxWidth(),label={Text("Код события")},singleLine=true)
-                        Button({mutate("redeem",JSONObject().put("code",code.trim()),clip="celebrate"){code="";page=PetPage.ROOM}},
-                            enabled=!offline && !busy && isPetRewardCode(code.trim())) {Text("Получить награду")}
-                    }
-                    PetPage.WALLET -> {
-                        Text("KrapiCoin — внутренняя валюта KraPiva. На неё можно купить одежду, декор и виртуальные лакомства.")
-                        KrapiCoinActivityRule()
-                        Text("У монет нет денежной стоимости. Баланс сохраняется во время перерыва.")
-                        Text("История KrapiCoin", style = MaterialTheme.typography.titleMedium)
-                        if (offline && history.isEmpty()) Text("История доступна при подключении к интернету.")
-                        if (!offline && !busy && history.isEmpty() && error == null) Text("Операций пока нет.")
-                        history.forEach { item ->
-                            val note=when(item.optString("reason")) {
-                                "checkin"->"Публикация чекина";"starter"->"Открытие кошелька";"purchase"->"Покупка"
-                                "save_venue"->"Сохранение заведения";"wishlist"->"Добавление в список желаний"
-                                "checkin_removal"->"Корректировка чекина";else->"Корректировка"
+                        PetPage.EVENTS -> {
+                            Text("Партнёрская награда",style=MaterialTheme.typography.titleMedium)
+                            Text("Введите код события или отсканируйте QR.")
+                            PetRewardScanner(!busy && !offline,rewardCamera) { code=it }
+                            OutlinedTextField(code,{code=it.take(195)},Modifier.fillMaxWidth(),label={Text("Код события")},singleLine=true)
+                            Button({mutate("redeem",JSONObject().put("code",code.trim()),clip="celebrate"){code="";page=PetPage.ROOM}},
+                                enabled=!offline && !busy && isPetRewardCode(code.trim())) {Text("Получить награду")}
+                        }
+                        PetPage.WALLET -> {
+                            Text("KrapiCoin — внутренняя валюта KraPiva. На неё можно купить одежду, декор и виртуальные лакомства.")
+                            KrapiCoinActivityRule()
+                            Text("У монет нет денежной стоимости. Баланс сохраняется во время перерыва.")
+                            Text("История KrapiCoin", style = MaterialTheme.typography.titleMedium)
+                            if (offline && history.isEmpty()) Text("История доступна при подключении к интернету.")
+                            if (!offline && !busy && history.isEmpty() && error == null) Text("Операций пока нет.")
+                            history.forEach { item ->
+                                val note=when(item.optString("reason")) {
+                                    "checkin"->"Публикация чекина";"starter"->"Открытие кошелька";"purchase"->"Покупка"
+                                    "save_venue"->"Сохранение заведения";"wishlist"->"Добавление в список желаний"
+                                    "checkin_removal"->"Корректировка чекина";else->"Корректировка"
+                                }
+                                Text("$note · ${item.optInt("amount")} KC")
                             }
-                            Text("$note · ${item.optInt("amount")} KC")
+                            historyCursor?.let { cursor -> TextButton({run {
+                                val entries=api.json(Api+"wallet?before=$cursor")
+                                history=history+entries.getJSONArray("items").objects()
+                                historyCursor=entries.optString("next").takeUnless { it.isBlank() || it=="null" }
+                            }}, enabled = !busy && !offline) { Text("Ещё операции") } }
                         }
-                        historyCursor?.let { cursor -> TextButton({run {
-                            val entries=api.json(Api+"wallet?before=$cursor")
-                            history=history+entries.getJSONArray("items").objects()
-                            historyCursor=entries.optString("next").takeUnless { it.isBlank() || it=="null" }
-                        }}, enabled = !busy && !offline) { Text("Ещё операции") } }
                     }
                 }
             }
