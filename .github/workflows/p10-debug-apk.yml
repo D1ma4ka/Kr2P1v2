@@ -124,7 +124,7 @@ jobs:
           fi
           graphics=(-gpu swiftshader_indirect)
           if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
-            graphics=(-gpu swiftshader -feature -Vulkan)
+            graphics=(-gpu off -feature -Vulkan -cores 2 -no-metrics)
           fi
           "${krapet_run[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
             "$ANDROID_HOME/emulator/emulator" -avd krapet -no-window -no-audio -no-snapshot -no-boot-anim "${graphics[@]}" -accel on > work/p10-emulator.log 2>&1 &
@@ -136,6 +136,9 @@ jobs:
               adb shell wm density 160
               adb shell cmd uimode night no
               python3 scripts/prepare_android_emulator.py
+              if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+                adb logcat -b crash -v brief > work/p10-emulator-crashes.log 2>&1 &
+              fi
               exit 0
             fi
             sleep 2
@@ -200,8 +203,10 @@ jobs:
             fi
             if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
               if ! timeout 10s adb get-state; then
-                tail -n 65 work/p10-emulator.log
-                cat "work/p10-$scenario.instrumentation"
+                adb reconnect offline || true
+                timeout 30s adb wait-for-device || true
+                sed '/adb public key/d; /androidboot.qemu.adb.pubkey/d' work/p10-emulator.log | tail -n 65
+                cat work/p10-emulator-crashes.log "work/p10-$scenario.instrumentation"
                 exit 1
               fi
               mkdir -p work/p10-device-evidence
@@ -219,7 +224,8 @@ jobs:
         run: |
           mkdir -p work/p10-device-evidence
           if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ] && [ -f work/p10-emulator.log ]; then
-            tail -n 100 work/p10-emulator.log > work/p10-device-evidence/emulator.txt
+            sed '/adb public key/d; /androidboot.qemu.adb.pubkey/d' work/p10-emulator.log | tail -n 100 > work/p10-device-evidence/emulator.txt
+            if [ -s work/p10-emulator-crashes.log ]; then cp work/p10-emulator-crashes.log work/p10-device-evidence/; fi
           fi
           for result in work/p10-*.instrumentation; do
             [ -f "$result" ] || continue
