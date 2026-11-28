@@ -373,7 +373,10 @@ class PetAcceptanceTest {
 
     private fun assertRoomTargets() {
         val scene = tag("kra-room").fetchSemanticsNode()
-        val sceneBounds = Rect(scene.positionInRoot, scene.size.toSize())
+        val sceneBounds = compose.runOnUiThread { Rect(scene.positionInRoot, scene.size.toSize()) }
+        val visible = compose.runOnUiThread { scene.boundsInRoot }
+        assertTrue("The scene must fit the visible viewport",
+            visible.width >= sceneBounds.width - 1f && visible.height >= sceneBounds.height - 1f)
         assertTrue("Room keeps the art aspect ratio",
             kotlin.math.abs(scene.size.width / scene.size.height.toFloat() - RoomWidth / RoomHeight) < .01f)
         val minTarget = with(compose.density) { 48.dp.roundToPx() }
@@ -381,9 +384,10 @@ class PetAcceptanceTest {
             "COLLECTION" to "Коллекция наград", "DECOR" to "Настроить интерьер")
         for ((route, label) in targets) {
             val node = tag("pet-page-$route").assertHasClickAction().assertContentDescriptionEquals(label).fetchSemanticsNode()
-            val bounds = Rect(node.positionInRoot, node.size.toSize())
+            val bounds = compose.runOnUiThread { node.boundsInRoot }
             assertTrue("$route must fit inside the artwork", bounds.left >= sceneBounds.left &&
-                bounds.top >= sceneBounds.top && bounds.right <= sceneBounds.right && bounds.bottom <= sceneBounds.bottom)
+                bounds.top >= sceneBounds.top && bounds.right <= sceneBounds.right && bounds.bottom <= sceneBounds.bottom &&
+                bounds.width >= node.size.width - 1f && bounds.height >= node.size.height - 1f)
             assertTrue("$route must have a 48 dp touch area", node.size.width >= minTarget && node.size.height >= minTarget)
         }
         tag("pet-page-WALLET").assertHasClickAction().assertContentDescriptionEquals("Открыть информацию о KrapiCoin")
@@ -395,15 +399,25 @@ class PetAcceptanceTest {
         fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand(command)
         ).use { String(it.readBytes()) }
-        shell("dumpsys gfxinfo $app reset")
-        SystemClock.sleep(3_500)
+        compose.mainClock.autoAdvance = false
+        val sampledFor = try {
+            shell("dumpsys gfxinfo $app reset")
+            val start = SystemClock.elapsedRealtime()
+            repeat(180) {
+                compose.mainClock.advanceTimeByFrame()
+                SystemClock.sleep(16)
+            }
+            SystemClock.elapsedRealtime() - start
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
         val frameLabels = listOf("Total frames rendered", "Janky frames", "50th percentile", "95th percentile")
         val timings = shell("dumpsys gfxinfo $app").lineSequence()
             .map(String::trim).filter { line -> frameLabels.any { line.startsWith(it) } }.joinToString(" | ")
         assertTrue("Animation must submit frames", timings.contains(Regex("Total frames rendered: [1-9]")))
         val pss = shell("dumpsys meminfo $app").lineSequence().map(String::trim)
             .firstOrNull { it.startsWith("TOTAL PSS:") }
-        Log.i("KraPetPerf", "P10.5 room 3.5 s | $timings | ${pss.orEmpty()}")
+        Log.i("KraPetPerf", "P10.5 room ${sampledFor} ms | $timings | ${pss.orEmpty()}")
     }
 
     @Test fun fittedRoomsShowRealWardrobeAndDecorInBothThemes() {

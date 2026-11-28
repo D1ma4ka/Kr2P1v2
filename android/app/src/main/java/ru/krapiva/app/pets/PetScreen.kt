@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -231,7 +232,7 @@ internal fun PetScreen(
     val scroll=rememberScrollState()
     LaunchedEffect(page) { scroll.scrollTo(0) }
     Scaffold(bottomBar={ Box(Modifier.navigationBarsPadding()) { bottomBar() } }) { padding ->
-        Column(Modifier.padding(padding).safeDrawingPadding().fillMaxSize().verticalScroll(scroll)
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).safeDrawingPadding().fillMaxSize().verticalScroll(scroll)
             .padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("pet-error")) }
@@ -252,35 +253,34 @@ internal fun PetScreen(
                     }
                 }
             } else {
-                val header = if (page == PetPage.ROOM) {
-                    Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()
-                } else Modifier.fillMaxWidth()
-                Row(header, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(pet.getString("name"),style=MaterialTheme.typography.headlineSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(page.title,style=MaterialTheme.typography.labelLarge)
+                val header: @Composable (Modifier) -> Unit = { modifier ->
+                    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pet.getString("name"), style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(page.title, style = MaterialTheme.typography.labelLarge)
+                        }
+                        TextButton(
+                            onClick = {
+                                drill(PetPage.WALLET)
+                                if (!offline) run {
+                                    load()
+                                    val entries = api.json(Api + "wallet")
+                                    history = entries.getJSONArray("items").objects()
+                                    historyCursor = entries.optString("next").takeUnless { it.isBlank() || it == "null" }
+                                }
+                            },
+                            modifier = Modifier.testTag("pet-page-WALLET")
+                                .semantics { contentDescription = "Открыть информацию о KrapiCoin" },
+                            enabled = !busy,
+                        ) {
+                            KrapiCoinMark()
+                            Text(" ${snapshot?.optInt("balance")} KC", modifier = Modifier.testTag("pet-balance"))
+                        }
+                        if (page != PetPage.SHOP) TextButton({ drill(PetPage.SHOP) }) { Text("Магазин") }
                     }
-                    TextButton(
-                        onClick = {
-                            drill(PetPage.WALLET)
-                            if (!offline) run {
-                                load()
-                                val entries = api.json(Api + "wallet")
-                                history = entries.getJSONArray("items").objects()
-                                historyCursor = entries.optString("next").takeUnless { it.isBlank() || it == "null" }
-                            }
-                        },
-                        modifier = Modifier.testTag("pet-page-WALLET")
-                            .semantics { contentDescription = "Открыть информацию о KrapiCoin" },
-                        enabled = !busy,
-                    ) {
-                        KrapiCoinMark()
-                        Text(" ${snapshot?.optInt("balance")} KC",modifier=Modifier.testTag("pet-balance"))
-                    }
-                    if(page!=PetPage.SHOP) TextButton({drill(PetPage.SHOP)}) { Text("Магазин") }
                 }
-                if(page!=PetPage.ROOM) TextButton({drill(PetPage.ROOM)}) { Text("В комнату") }
-                if(page in setOf(PetPage.ROOM,PetPage.WARDROBE,PetPage.FOOD) || fitting!=null) {
+                val room: @Composable () -> Unit = {
                     KraRoom(
                         api, rig, gesture, adornments, decorations, offline, page == PetPage.WARDROBE, serving,
                         onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
@@ -290,15 +290,42 @@ internal fun PetScreen(
                         onInterior = { drill(PetPage.DECOR) },
                     )
                 }
-                if(page==PetPage.ROOM) {
-                    TextButton(
-                        { drill(PetPage.EVENTS) },
-                        Modifier.align(Alignment.CenterHorizontally).testTag("pet-page-EVENTS"),
-                    ) { Text("Партнёрские награды") }
-                    snapshot?.optJSONArray("pets")?.objects()?.takeIf { it.size>1 }?.let { pets ->
-                        pets.forEach { own ->
-                            TextButton({mutate("active",JSONObject().put("petId",own.getString("id")),"PUT","appear")},
-                                enabled=!busy && !offline && own.optString("id")!=pet.optString("id")) {Text(own.optString("name"))}
+                val roomActions: @Composable () -> Unit = {
+                    TextButton({ drill(PetPage.EVENTS) }, Modifier.testTag("pet-page-EVENTS")) {
+                        Text("Партнёрские награды")
+                    }
+                    snapshot?.optJSONArray("pets")?.objects()?.takeIf { it.size > 1 }?.forEach { own ->
+                        TextButton(
+                            { mutate("active", JSONObject().put("petId", own.getString("id")), "PUT", "appear") },
+                            enabled = !busy && !offline && own.optString("id") != pet.optString("id"),
+                        ) { Text(own.optString("name")) }
+                    }
+                }
+                val window = LocalConfiguration.current
+                val wideRoom = page == PetPage.ROOM && window.screenWidthDp >= 530 &&
+                    window.screenWidthDp > window.screenHeightDp
+                if (wideRoom) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            header(Modifier.fillMaxWidth())
+                            roomActions()
+                        }
+                        Box(Modifier.weight(1f)) { room() }
+                    }
+                } else {
+                    val headerModifier = if (page == PetPage.ROOM) {
+                        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()
+                    } else Modifier.fillMaxWidth()
+                    header(headerModifier)
+                    if (page != PetPage.ROOM) TextButton({ drill(PetPage.ROOM) }) { Text("В комнату") }
+                    if (page in setOf(PetPage.ROOM, PetPage.WARDROBE, PetPage.FOOD) || fitting != null) room()
+                    if (page == PetPage.ROOM) {
+                        Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
+                            roomActions()
                         }
                     }
                 }
