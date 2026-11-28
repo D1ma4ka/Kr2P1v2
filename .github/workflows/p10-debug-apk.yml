@@ -122,8 +122,12 @@ jobs:
             krapet_groups="$(id -G | tr ' ' ','),$(stat -c %g /dev/kvm)"
             krapet_run=(sudo -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$krapet_groups" --no-new-privs --reset-env)
           fi
+          graphics=(-gpu swiftshader_indirect)
+          if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+            graphics=(-gpu swiftshader -feature -Vulkan)
+          fi
           "${krapet_run[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
-            "$ANDROID_HOME/emulator/emulator" -avd krapet -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on > work/p10-emulator.log 2>&1 &
+            "$ANDROID_HOME/emulator/emulator" -avd krapet -no-window -no-audio -no-snapshot -no-boot-anim "${graphics[@]}" -accel on > work/p10-emulator.log 2>&1 &
           emulator_pid=$!
           for attempt in $(seq 1 90); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
@@ -160,9 +164,14 @@ jobs:
             P10_DEVICE_SCENARIOS="eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet"
           fi
           if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
-            P10_DEVICE_SCENARIOS="realRoomCatalogWalletAndPartnerReward eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet renderKraPetFramesOnAndroidCanvas redesignedRoomsShowAllFivePetsInBothThemes fittedRoomsShowRealWardrobeAndDecorInBothThemes redesignedRoomTargetsWorkInLandscape"
+            P10_DEVICE_SCENARIOS="eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet redesignedRoomsShowAllFivePetsInBothThemes fittedRoomsShowRealWardrobeAndDecorInBothThemes redesignedRoomTargetsWorkInLandscape renderKraPetFramesOnAndroidCanvas realRoomCatalogWalletAndPartnerReward"
           fi
           for scenario in $P10_DEVICE_SCENARIOS; do
+            if [ "$scenario" = realRoomCatalogWalletAndPartnerReward ] && [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+              adb shell wm user-rotation lock 0
+              adb shell wm size 320x640
+              adb shell am force-stop ru.krapiva.app.debug
+            fi
             if [ "$scenario" = redesignedRoomsShowAllFivePetsInBothThemes ]; then
               adb shell wm size 412x880
               adb shell am force-stop ru.krapiva.app.debug
@@ -186,7 +195,18 @@ jobs:
               adb shell am force-stop ru.krapiva.app.debug
               node --env-file=.env tools/p10/device-fixture.mjs --fund-starters
             fi
-            adb shell am instrument -w -r -e class "ru.krapiva.app.pets.PetAcceptanceTest#$scenario" ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "work/p10-$scenario.instrumentation"
+            if ! adb shell am instrument -w -r -e class "ru.krapiva.app.pets.PetAcceptanceTest#$scenario" ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "work/p10-$scenario.instrumentation" 2>&1; then
+              failed=1
+            fi
+            if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+              if ! timeout 10s adb get-state; then
+                tail -n 65 work/p10-emulator.log
+                cat "work/p10-$scenario.instrumentation"
+                exit 1
+              fi
+              mkdir -p work/p10-device-evidence
+              timeout 30s adb pull /sdcard/Download/KraPivaP3/. work/p10-device-evidence/ >/dev/null || true
+            fi
             if [ "$scenario" = coldStartWithNoBackendRestoresPetAndBalance ]; then
               adb reverse tcp:53000 tcp:53000
             fi
@@ -198,6 +218,9 @@ jobs:
         if: always()
         run: |
           mkdir -p work/p10-device-evidence
+          if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ] && [ -f work/p10-emulator.log ]; then
+            tail -n 100 work/p10-emulator.log > work/p10-device-evidence/emulator.txt
+          fi
           for result in work/p10-*.instrumentation; do
             [ -f "$result" ] || continue
             name=${result#work/p10-}
