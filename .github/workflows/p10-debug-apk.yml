@@ -1,7 +1,7 @@
 name: KraPet Android debug APK
 on:
   push:
-    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy]
+    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign]
     paths:
       - 'android/**'
       - 'assets/pets/**'
@@ -159,7 +159,19 @@ jobs:
           if [ "$GITHUB_REF_NAME" = p10/pet-onboarding-economy ]; then
             P10_DEVICE_SCENARIOS="eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet"
           fi
+          if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+            P10_DEVICE_SCENARIOS="realRoomCatalogWalletAndPartnerReward eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet renderKraPetFramesOnAndroidCanvas redesignedRoomsShowAllFivePetsInBothThemes redesignedRoomTargetsWorkInLandscape"
+          fi
           for scenario in $P10_DEVICE_SCENARIOS; do
+            if [ "$scenario" = redesignedRoomsShowAllFivePetsInBothThemes ]; then
+              adb shell wm size 412x880
+              adb shell am force-stop ru.krapiva.app.debug
+            fi
+            if [ "$scenario" = redesignedRoomTargetsWorkInLandscape ]; then
+              adb shell wm size 360x640
+              adb shell wm user-rotation lock 1
+              adb shell am force-stop ru.krapiva.app.debug
+            fi
             if [ "$scenario" = reinstalledClientRestoresConfirmedPetAndWallet ]; then
               adb uninstall ru.krapiva.app.debug
               adb install "${P10_APK}"

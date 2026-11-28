@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -150,6 +152,10 @@ class PetAcceptanceTest {
         }
         compose.waitUntil(75_000) { compose.onAllNodesWithText("2 KC",substring=true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(2,state().getInt("balance"))
+        compose.onNodeWithContentDescription("Открыть информацию о KrapiCoin").performClick()
+        awaitText("История KrapiCoin")
+        awaitText("Публикация чекина · 2 KC")
+        clickText("В комнату")
         clickText("Магазин")
         awaitTag("pet-item-cookie")
         TestEvidence.screenshot("p10-kra-shop.png")
@@ -160,12 +166,14 @@ class PetAcceptanceTest {
         TestEvidence.screenshot("p10-purchase.png")
         text(buy).performClick()
         awaitText("KraRoom")
+        awaitTag("pet-gesture-purchase")
         assertEquals(1,state().getInt("balance"))
-        reveal(compose.onNodeWithContentDescription("Подойти к столу")).performClick()
+        reveal(compose.onNodeWithContentDescription("Лакомства")).performClick()
         awaitTag("pet-item-cookie")
         TestEvidence.screenshot("p10-tasting-table.png")
         reveal(tag("pet-item-cookie")).performClick()
         awaitText("KraRoom")
+        awaitTag("pet-gesture-eat")
         assertEquals(0,state().getJSONArray("inventory").length())
 
         reveal(compose.onNodeWithContentDescription("Открыть шкаф")).performClick()
@@ -184,6 +192,10 @@ class PetAcceptanceTest {
         val replay=runBlocking { api.json("v1/pets/redeem","POST",JSONObject().put("code",data.getString("qr"))) }
         assertEquals(reward.getString("id"),replay.getString("itemId"))
         assertEquals(1,state().getJSONArray("inventory").length())
+        tag("pet-page-COLLECTION").performTouchInput { click(center) }
+        awaitText("Памятные награды")
+        awaitText("Тестовый сувенир клуба")
+        clickText("В комнату")
         reveal(event).performClick()
         awaitText("Код события")
         reveal(text("Код события")).performTextInput(data.getString("qr"))
@@ -286,6 +298,112 @@ class PetAcceptanceTest {
         awaitText("Питомец QA 1")
         compose.onNodeWithTag("pet-balance", useUnmergedTree = true).assertTextContains("2 KC", substring = true)
         text("Твой новый компаньон").assertDoesNotExist()
+    }
+
+    @Test fun redesignedRoomsShowAllFivePetsInBothThemes() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val accounts = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
+        ).use { JSONObject(String(it.readBytes())).getJSONArray("starterAccounts") }
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(75_000) { !model.state.value.busy }
+        val config = compose.runOnIdle { compose.activity.resources.configuration }
+        assertTrue("Expected the wider portrait viewport", config.screenWidthDp >= 400 && config.screenHeightDp > config.screenWidthDp)
+
+        for ((index, starter) in starters.withIndex()) {
+            val (_, id) = starter
+            val account = accounts.getJSONObject(index)
+            compose.runOnIdle { model.login(account.getString("email"), account.getString("password")) }
+            compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile != null }
+            val pet = runBlocking { model.api.json("v1/pets/state").getJSONObject("pet") }
+            assertEquals(id, pet.getString("definitionId"))
+
+            for ((theme, suffix) in listOf("Светлая" to "light", "Тёмная" to "dark")) {
+                compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.SETTINGS) }
+                clickText(theme)
+                awaitTag("nav-PETS")
+                tag("nav-PETS").performClick()
+                awaitTag("kra-room")
+                awaitText(pet.getString("name"))
+                awaitPet()
+                assertRoomTargets()
+                TestEvidence.screenshot("p105-$id-$suffix.png")
+            }
+
+            if (index == 0) {
+                val petTarget = compose.onNodeWithContentDescription("Питомец")
+                petTarget.performTouchInput { click(center) }
+                awaitTag("pet-gesture-react")
+                petTarget.performTouchInput { click(center) }
+                awaitTag("pet-gesture-alternate")
+                sampleRoomPerformance()
+            }
+            compose.runOnIdle { model.logout() }
+            compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile == null }
+        }
+    }
+
+    @Test fun redesignedRoomTargetsWorkInLandscape() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val account = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
+        ).use { JSONObject(String(it.readBytes())).getJSONArray("starterAccounts").getJSONObject(0) }
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(75_000) { !model.state.value.busy }
+        compose.runOnIdle { model.login(account.getString("email"), account.getString("password")) }
+        compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile != null }
+        val config = compose.runOnIdle { compose.activity.resources.configuration }
+        assertTrue("Expected a landscape viewport", config.screenWidthDp > config.screenHeightDp)
+        awaitTag("nav-PETS")
+        tag("nav-PETS").performClick()
+        awaitTag("kra-room")
+        awaitPet()
+        assertRoomTargets()
+
+        val sections = listOf("WARDROBE" to "Гардероб", "FOOD" to "Лакомства",
+            "COLLECTION" to "Коллекция", "DECOR" to "Интерьер", "WALLET" to "История KrapiCoin")
+        for ((target, title) in sections) {
+            reveal(tag("pet-page-$target")).performTouchInput { click(center) }
+            awaitText(title)
+            clickText("В комнату")
+            awaitTag("kra-room")
+        }
+        TestEvidence.screenshot("p105-landscape.png")
+    }
+
+    private fun assertRoomTargets() {
+        val scene = tag("kra-room").fetchSemanticsNode()
+        val sceneBounds = Rect(scene.positionInRoot, scene.size.toSize())
+        assertTrue("Room keeps the art aspect ratio",
+            kotlin.math.abs(scene.size.width / scene.size.height.toFloat() - RoomWidth / RoomHeight) < .01f)
+        val minTarget = with(compose.density) { 48.dp.roundToPx() }
+        val targets = listOf("WARDROBE" to "Открыть шкаф", "FOOD" to "Лакомства",
+            "COLLECTION" to "Коллекция наград", "DECOR" to "Настроить интерьер")
+        for ((route, label) in targets) {
+            val node = tag("pet-page-$route").assertHasClickAction().assertContentDescriptionEquals(label).fetchSemanticsNode()
+            val bounds = Rect(node.positionInRoot, node.size.toSize())
+            assertTrue("$route must fit inside the artwork", bounds.left >= sceneBounds.left &&
+                bounds.top >= sceneBounds.top && bounds.right <= sceneBounds.right && bounds.bottom <= sceneBounds.bottom)
+            assertTrue("$route must have a 48 dp touch area", node.size.width >= minTarget && node.size.height >= minTarget)
+        }
+        tag("pet-page-WALLET").assertHasClickAction().assertContentDescriptionEquals("Открыть информацию о KrapiCoin")
+    }
+
+    private fun sampleRoomPerformance() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.packageName
+        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command)
+        ).use { String(it.readBytes()) }
+        shell("dumpsys gfxinfo $app reset")
+        SystemClock.sleep(3_500)
+        val frameLabels = listOf("Total frames rendered", "Janky frames", "50th percentile", "95th percentile")
+        val timings = shell("dumpsys gfxinfo $app").lineSequence()
+            .map(String::trim).filter { line -> frameLabels.any { line.startsWith(it) } }.joinToString(" | ")
+        assertTrue("Animation must submit frames", timings.contains(Regex("Total frames rendered: [1-9]")))
+        val pss = shell("dumpsys meminfo $app").lineSequence().map(String::trim)
+            .firstOrNull { it.startsWith("TOTAL PSS:") }
+        Log.i("KraPetPerf", "P10.5 room 3.5 s | $timings | ${pss.orEmpty()}")
     }
 
     @Test fun fittedRoomsShowRealWardrobeAndDecorInBothThemes() {

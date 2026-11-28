@@ -1,8 +1,10 @@
 package ru.krapiva.app.pets
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -11,10 +13,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -24,34 +34,42 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 
-private const val SceneSize = 360f
+internal const val RoomWidth = 360f
+internal const val RoomHeight = 420f
+internal const val RoomPetX = 184f
+internal const val RoomPetFloor = 365f
+internal const val RoomPetHeight = 172f
 
 internal data class RoomArea(val x: Float, val y: Float, val width: Float, val height: Float) {
     fun modifier(scope: BoxWithConstraintsScope) = with(scope) {
-        Modifier.offset(maxWidth * (x / SceneSize), maxHeight * (y / SceneSize))
-            .size(maxWidth * (width / SceneSize), maxHeight * (height / SceneSize))
+        Modifier.offset(maxWidth * (x / RoomWidth), maxHeight * (y / RoomHeight))
+            .size(maxWidth * (width / RoomWidth), maxHeight * (height / RoomHeight))
     }
 }
 
-private val shelfArea = RoomArea(70f, 48f, 202f, 113f)
-private val wardrobeArea = RoomArea(278f, 116f, 74f, 170f)
-private val foodArea = RoomArea(9f, 219f, 97f, 101f)
+private enum class RoomSymbol { TROPHY, HANGER, BOWL, LAMP }
 
-// Furnishing artwork is contained inside the opening and aligned with its supporting surface.
+private val shelfArea = RoomArea(45f, 82f, 222f, 88f)
+private val wardrobeArea = RoomArea(275f, 132f, 80f, 193f)
+private val foodArea = RoomArea(7f, 253f, 106f, 103f)
+private val interiorArea = RoomArea(271f, 40f, 82f, 82f)
+private val petArea = RoomArea(114f, 204f, 154f, 175f)
+
+// Artwork fits within these openings and rests on the bottom edge.
 internal val roomDecorAreas = mapOf(
-    "shelf_slot_01" to RoomArea(84f, 59f, 48f, 40f),
-    "shelf_slot_02" to RoomArea(164f, 59f, 48f, 40f),
-    "shelf_slot_03" to RoomArea(107f, 112f, 48f, 41f),
-    "shelf_slot_04" to RoomArea(201f, 112f, 48f, 41f),
-    "wall_left" to RoomArea(12f, 103f, 46f, 65f),
-    "wall_center" to RoomArea(139f, 3f, 77f, 41f),
-    "wall_right" to RoomArea(293f, 56f, 53f, 56f),
-    "table_top" to RoomArea(25f, 203f, 36f, 37f),
-    "floor_left" to RoomArea(8f, 286f, 55f, 58f),
-    "floor_right" to RoomArea(280f, 273f, 69f, 63f),
-    "lighting" to RoomArea(161f, -12f, 38f, 56f),
+    "shelf_slot_01" to RoomArea(49f, 84f, 44f, 37f),
+    "shelf_slot_02" to RoomArea(135f, 84f, 51f, 37f),
+    "shelf_slot_03" to RoomArea(78f, 127f, 46f, 37f),
+    "shelf_slot_04" to RoomArea(185f, 127f, 48f, 37f),
+    "wall_left" to RoomArea(6f, 133f, 35f, 67f),
+    "wall_center" to RoomArea(113f, 35f, 132f, 41f),
+    "wall_right" to RoomArea(282f, 46f, 57f, 70f),
+    "table_top" to RoomArea(27f, 247f, 35f, 37f),
+    "floor_left" to RoomArea(6f, 348f, 65f, 57f),
+    "floor_right" to RoomArea(283f, 339f, 65f, 63f),
+    "lighting" to RoomArea(151f, 0f, 64f, 35f),
 )
-internal val roomServingArea = RoomArea(58f, 211f, 31f, 29f)
+internal val roomServingArea = RoomArea(65f, 255f, 32f, 30f)
 
 @Composable
 internal fun KraRoom(
@@ -67,6 +85,7 @@ internal fun KraRoom(
     onWardrobe: () -> Unit,
     onShelf: () -> Unit,
     onFood: () -> Unit,
+    onInterior: () -> Unit,
 ) {
     val fits = adornments.mapNotNull { (slot, item) ->
         key(slot, item.optString("id")) {
@@ -86,44 +105,106 @@ internal fun KraRoom(
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
     val clothing = fits.joinToString { adornments.getValue(it.slot).getString("name") }
+    val window = LocalConfiguration.current
+    val aspect = RoomWidth / RoomHeight
+    // Short windows can scroll. Keep enough scene width for the smallest touch target to be 48 dp.
+    val sceneWidth = if (window.screenWidthDp > window.screenHeightDp) {
+        ((window.screenHeightDp - 92) * aspect).dp.coerceIn(216.dp, 440.dp)
+    } else {
+        440.dp
+    }
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f)
-                .clip(RoundedCornerShape(20.dp)).testTag("kra-room")
+            Modifier.widthIn(max = sceneWidth).fillMaxWidth().aspectRatio(aspect)
+                .clip(RoundedCornerShape(18.dp)).testTag("kra-room")
                 .semantics { if (furniture.isNotEmpty()) stateDescription = "Интерьер: $furniture" },
         ) {
-            Canvas(Modifier.matchParentSize()) {
-                drawKraBar(SceneSize, dark, wardrobeOpen, artwork)
+            Canvas(Modifier.matchParentSize().graphicsLayer()) {
+                drawKraBar(dark, wardrobeOpen, artwork)
             }
             rig?.let {
-                AnimatedPet(
-                    it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true,
-                )
+                AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true)
                 RoomTarget(
-                    RoomArea(106f, 160f, 155f, 171f).modifier(this)
-                        .testTag("pet-gesture-${gesture.clip}"),
+                    petArea.modifier(this).testTag("pet-gesture-${gesture.clip}"),
                     "Питомец", onPet,
                     state = if (fits.isEmpty()) null else "Предметов надето: ${fits.size}. $clothing",
                 )
             }
             if (food != null || "table_top" in artwork || "floor_left" in artwork || "floor_right" in artwork) {
-                Canvas(Modifier.matchParentSize()) {
-                    drawKraBarForeground(SceneSize, artwork, food)
+                Canvas(Modifier.matchParentSize().graphicsLayer()) {
+                    drawKraBarForeground(artwork, food)
                 }
             }
-            RoomTarget(shelfArea.modifier(this), "Осмотреть полку", onShelf)
-            RoomTarget(wardrobeArea.modifier(this), "Открыть шкаф", onWardrobe)
-            RoomTarget(foodArea.modifier(this), "Подойти к столу", onFood)
+            RoomTarget(shelfArea.modifier(this).testTag("pet-page-COLLECTION"), "Коллекция наград", onShelf,
+                RoomSymbol.TROPHY, Alignment.CenterEnd)
+            RoomTarget(interiorArea.modifier(this).testTag("pet-page-DECOR"), "Настроить интерьер", onInterior,
+                RoomSymbol.LAMP, Alignment.BottomCenter)
+            RoomTarget(wardrobeArea.modifier(this).testTag("pet-page-WARDROBE"), "Открыть шкаф", onWardrobe,
+                RoomSymbol.HANGER)
+            RoomTarget(foodArea.modifier(this).testTag("pet-page-FOOD"), "Лакомства", onFood,
+                RoomSymbol.BOWL)
         }
     }
 }
 
 @Composable
-private fun RoomTarget(modifier: Modifier, label: String, onClick: () -> Unit, state: String? = null) {
-    Box(modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
-        .semantics {
-            contentDescription = label
-            state?.let { stateDescription = it }
-        })
+private fun RoomTarget(
+    modifier: Modifier,
+    label: String,
+    onClick: () -> Unit,
+    symbol: RoomSymbol? = null,
+    markerAlignment: Alignment = Alignment.Center,
+    state: String? = null,
+) {
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                state?.let { stateDescription = it }
+            }.padding(8.dp),
+        contentAlignment = markerAlignment,
+    ) {
+        if (symbol != null) RoomMarker(symbol)
+    }
+}
+
+@Composable
+private fun RoomMarker(symbol: RoomSymbol) {
+    Canvas(Modifier.size(26.dp).background(Color(0xe626231f), CircleShape).padding(5.dp)) {
+        val stroke = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        scale(size.width / 24f, size.height / 24f, Offset.Zero) {
+            val icon = Path().apply {
+                when (symbol) {
+                    RoomSymbol.TROPHY -> {
+                        moveTo(7f, 4f); lineTo(17f, 4f); lineTo(17f, 9f)
+                        cubicTo(17f, 16f, 7f, 16f, 7f, 9f); close()
+                        moveTo(7f, 6f); lineTo(3f, 6f); quadTo(3f, 12f, 7f, 12f)
+                        moveTo(17f, 6f); lineTo(21f, 6f); quadTo(21f, 12f, 17f, 12f)
+                        moveTo(12f, 15f); lineTo(12f, 20f)
+                        moveTo(8f, 20f); lineTo(16f, 20f)
+                    }
+                    RoomSymbol.HANGER -> {
+                        moveTo(9f, 6f); cubicTo(9f, 2f, 16f, 2f, 15f, 7f)
+                        quadTo(14f, 9f, 12f, 10f); lineTo(12f, 12f)
+                        lineTo(3f, 17f); quadTo(2f, 19f, 5f, 19f)
+                        lineTo(19f, 19f); quadTo(22f, 19f, 21f, 17f); lineTo(12f, 12f)
+                    }
+                    RoomSymbol.BOWL -> {
+                        moveTo(3f, 11f); lineTo(21f, 11f); quadTo(20f, 20f, 12f, 20f)
+                        quadTo(4f, 20f, 3f, 11f); close()
+                        moveTo(7f, 7f); quadTo(9f, 5f, 7f, 3f)
+                        moveTo(12f, 7f); quadTo(14f, 5f, 12f, 3f)
+                        moveTo(17f, 7f); quadTo(19f, 5f, 17f, 3f)
+                    }
+                    RoomSymbol.LAMP -> {
+                        moveTo(8f, 4f); lineTo(16f, 4f); lineTo(20f, 13f); lineTo(4f, 13f); close()
+                        moveTo(12f, 13f); lineTo(12f, 20f)
+                        moveTo(7f, 20f); lineTo(17f, 20f)
+                    }
+                }
+            }
+            drawPath(icon, Color.White, style = stroke)
+        }
+    }
 }

@@ -33,6 +33,11 @@ internal fun KrapiCoinMark(modifier: Modifier = Modifier.size(22.dp)) {
 }
 
 @Composable
+internal fun KrapiCoinActivityRule() {
+    Text("За первую подходящую активность в сутки начисляются 2 KrapiCoin (KC). Можно сохранить новое заведение, добавить новую позицию в список желаний или опубликовать запись в дневнике. Сутки начинаются в 00:00 UTC.")
+}
+
+@Composable
 private fun StarterCard(item: JSONObject, selected: Boolean, choose: () -> Unit, modifier: Modifier) {
     val id = item.getString("id")
     val assets = LocalContext.current.assets
@@ -99,7 +104,7 @@ internal fun PetOnboarding(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
         3 -> {
             KrapiCoinMark(Modifier.size(58.dp))
-            Text("За первую подходящую активность в сутки начисляются 2 KrapiCoin (KC). Можно сохранить новое заведение, добавить новую позицию в список желаний или опубликовать запись в дневнике. Сутки начинаются в 00:00 UTC.")
+            KrapiCoinActivityRule()
             Text("В магазине монеты можно потратить на одежду и декор. Купленную одежду найдёшь в гардеробе, памятные предметы событий — в коллекции.")
             Text("KrapiCoin действуют только внутри KraPiva. У монет нет денежной стоимости, обмена на деньги и вывода. Во время перерыва баланс сохраняется.")
         }

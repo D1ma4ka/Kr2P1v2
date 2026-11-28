@@ -133,9 +133,10 @@ internal class PetRig private constructor(
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun drawGrounded(canvas: AndroidCanvas, width: Float, height: Float, draw: () -> Unit) {
-        val scale = minOf(width, height) * .50f / this.height
+        val sceneScale = minOf(width / RoomWidth, height / RoomHeight)
+        val scale = sceneScale * RoomPetHeight / this.height
         canvas.save()
-        canvas.translate(width * .515f - root.x * scale, height * .89f - footY * scale)
+        canvas.translate(RoomPetX * sceneScale - root.x * scale, RoomPetFloor * sceneScale - footY * scale)
         canvas.scale(scale, scale)
         draw()
         canvas.restore()
