@@ -160,7 +160,7 @@ jobs:
             P10_DEVICE_SCENARIOS="eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet"
           fi
           if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
-            P10_DEVICE_SCENARIOS="realRoomCatalogWalletAndPartnerReward eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet renderKraPetFramesOnAndroidCanvas redesignedRoomsShowAllFivePetsInBothThemes redesignedRoomTargetsWorkInLandscape"
+            P10_DEVICE_SCENARIOS="realRoomCatalogWalletAndPartnerReward eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet renderKraPetFramesOnAndroidCanvas redesignedRoomsShowAllFivePetsInBothThemes fittedRoomsShowRealWardrobeAndDecorInBothThemes redesignedRoomTargetsWorkInLandscape"
           fi
           for scenario in $P10_DEVICE_SCENARIOS; do
             if [ "$scenario" = redesignedRoomsShowAllFivePetsInBothThemes ]; then
@@ -182,6 +182,8 @@ jobs:
               adb shell am force-stop ru.krapiva.app.debug
             fi
             if [ "$scenario" = fittedRoomsShowRealWardrobeAndDecorInBothThemes ]; then
+              adb shell wm size 320x640
+              adb shell am force-stop ru.krapiva.app.debug
               node --env-file=.env tools/p10/device-fixture.mjs --fund-starters
             fi
             adb shell am instrument -w -r -e class "ru.krapiva.app.pets.PetAcceptanceTest#$scenario" ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "work/p10-$scenario.instrumentation"
@@ -216,4 +218,4 @@ jobs:
         if: always()
         run: |
           adb emu kill || true
-          docker compose stop db mailpit
+          if [ -f .env ]; then docker compose stop db mailpit; fi

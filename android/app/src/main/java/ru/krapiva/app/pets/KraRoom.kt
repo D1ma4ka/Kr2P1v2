@@ -179,23 +179,23 @@ private fun RoomMarker(symbol: RoomSymbol) {
                     RoomSymbol.TROPHY -> {
                         moveTo(7f, 4f); lineTo(17f, 4f); lineTo(17f, 9f)
                         cubicTo(17f, 16f, 7f, 16f, 7f, 9f); close()
-                        moveTo(7f, 6f); lineTo(3f, 6f); quadTo(3f, 12f, 7f, 12f)
-                        moveTo(17f, 6f); lineTo(21f, 6f); quadTo(21f, 12f, 17f, 12f)
+                        moveTo(7f, 6f); lineTo(3f, 6f); quadraticTo(3f, 12f, 7f, 12f)
+                        moveTo(17f, 6f); lineTo(21f, 6f); quadraticTo(21f, 12f, 17f, 12f)
                         moveTo(12f, 15f); lineTo(12f, 20f)
                         moveTo(8f, 20f); lineTo(16f, 20f)
                     }
                     RoomSymbol.HANGER -> {
                         moveTo(9f, 6f); cubicTo(9f, 2f, 16f, 2f, 15f, 7f)
-                        quadTo(14f, 9f, 12f, 10f); lineTo(12f, 12f)
-                        lineTo(3f, 17f); quadTo(2f, 19f, 5f, 19f)
-                        lineTo(19f, 19f); quadTo(22f, 19f, 21f, 17f); lineTo(12f, 12f)
+                        quadraticTo(14f, 9f, 12f, 10f); lineTo(12f, 12f)
+                        lineTo(3f, 17f); quadraticTo(2f, 19f, 5f, 19f)
+                        lineTo(19f, 19f); quadraticTo(22f, 19f, 21f, 17f); lineTo(12f, 12f)
                     }
                     RoomSymbol.BOWL -> {
-                        moveTo(3f, 11f); lineTo(21f, 11f); quadTo(20f, 20f, 12f, 20f)
-                        quadTo(4f, 20f, 3f, 11f); close()
-                        moveTo(7f, 7f); quadTo(9f, 5f, 7f, 3f)
-                        moveTo(12f, 7f); quadTo(14f, 5f, 12f, 3f)
-                        moveTo(17f, 7f); quadTo(19f, 5f, 17f, 3f)
+                        moveTo(3f, 11f); lineTo(21f, 11f); quadraticTo(20f, 20f, 12f, 20f)
+                        quadraticTo(4f, 20f, 3f, 11f); close()
+                        moveTo(7f, 7f); quadraticTo(9f, 5f, 7f, 3f)
+                        moveTo(12f, 7f); quadraticTo(14f, 5f, 12f, 3f)
+                        moveTo(17f, 7f); quadraticTo(19f, 5f, 17f, 3f)
                     }
                     RoomSymbol.LAMP -> {
                         moveTo(8f, 4f); lineTo(16f, 4f); lineTo(20f, 13f); lineTo(4f, 13f); close()
