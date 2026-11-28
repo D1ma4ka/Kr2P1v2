@@ -181,7 +181,6 @@ jobs:
             fi
             if [ "$scenario" = redesignedRoomTargetsWorkInLandscape ]; then
               adb shell wm size 360x640
-              adb shell wm user-rotation lock 1
               adb shell am force-stop ru.krapiva.app.debug
             fi
             if [ "$scenario" = reinstalledClientRestoresConfirmedPetAndWallet ]; then

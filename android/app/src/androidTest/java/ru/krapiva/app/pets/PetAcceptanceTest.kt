@@ -1,5 +1,7 @@
 package ru.krapiva.app.pets
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -344,6 +346,12 @@ class PetAcceptanceTest {
     }
 
     @Test fun redesignedRoomTargetsWorkInLandscape() {
+        compose.activityRule.scenario.onActivity {
+            it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        compose.waitUntil(20_000) {
+            compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val account = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
