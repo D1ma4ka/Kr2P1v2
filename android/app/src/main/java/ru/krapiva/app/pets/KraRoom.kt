@@ -57,11 +57,11 @@ internal data class RoomArea(val x: Float, val y: Float, val width: Float, val h
 
 private enum class RoomSymbol { TROPHY, HANGER, BOWL, LAMP }
 
-private val shelfArea = RoomArea(45f, 82f, 220f, 88f)
+private val shelfArea = RoomArea(45f, 82f, 214f, 88f)
 private val wardrobeArea = RoomArea(275f, 132f, 80f, 193f)
 private val foodArea = RoomArea(7f, 253f, 106f, 103f)
 private val interiorArea = RoomArea(271f, 40f, 82f, 82f)
-private val petArea = RoomArea(114f, 204f, 154f, 175f)
+private val petArea = RoomArea(114f, 204f, 148f, 175f)
 
 // Artwork fits within these openings and rests on the bottom edge.
 internal val roomDecorAreas = mapOf(

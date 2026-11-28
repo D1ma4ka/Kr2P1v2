@@ -238,7 +238,7 @@ internal fun PetScreen(
         ) {
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             val maxSceneWidth = if (landscape) {
-                ((maxHeight - 24.dp) * RoomAspect).coerceIn(188.dp, 440.dp)
+                ((maxHeight - 24.dp) * RoomAspect).coerceIn(160.dp, 440.dp)
             } else {
                 440.dp
             }
