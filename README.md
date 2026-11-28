@@ -1,6 +1,10 @@
 # Kr2P1v2
 A modern social platform for craft beer enthusiasts and bars
 
+## Питомец и KrapiCoin · P10.4
+
+Выбор питомца, повтор знакомства из настроек, правила начисления двух монет и результаты проверки описаны в [передаче P10.4](docs/p10/P10_4_HANDOFF.md).
+
 ## Карта и места рядом · P10.3
 
 Android использует Яндекс MapKit Lite. Для настройки ключа, проверки условий использования и локального запуска см. [инструкцию владельца](docs/places/YANDEX_MAPKIT.md) и [передачу P10.3](docs/p10/P10_3_HANDOFF.md).
