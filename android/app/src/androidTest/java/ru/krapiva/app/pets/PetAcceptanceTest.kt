@@ -31,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.test.filters.SdkSuppress
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import ru.krapiva.app.MainActivity
@@ -60,6 +61,15 @@ class PetAcceptanceTest {
         compose.onAllNodes(expected).fetchSemanticsNodes().isNotEmpty()
     }
     private fun clickText(value:String) { awaitText(value);reveal(text(value)).performClick() }
+
+    private fun nextStep() {
+        awaitTag("pet-next")
+        reveal(tag("pet-next")).performClick()
+    }
+
+    private fun awaitPreview(id: String) = compose.waitUntil(15_000) {
+        compose.onAllNodesWithTag("pet-preview-$id", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun reveal(target: SemanticsNodeInteraction): SemanticsNodeInteraction {
         // Compose 1.8.0 performScrollTo reads live layout coordinates on the instrumentation thread.
@@ -111,13 +121,17 @@ class PetAcceptanceTest {
             assertFalse(state().has("pet") && !state().isNull("pet"))
 
             tag("nav-PETS").performClick()
-            awaitTag("pet-name")
+            awaitText("Твой новый компаньон")
+            nextStep()
             for((name,id) in starters) {
                 reveal(text(name)).performClick()
-                awaitTag("pet-preview-$id")
+                awaitPreview(id)
                 TestEvidence.screenshot("p10-$id.png")
             }
+            nextStep()
             reveal(tag("pet-name")).performTextInput("Финик")
+            nextStep()
+            awaitText("Знакомство с KrapiCoin")
             reveal(tag("pet-adopt")).performClick()
             awaitTag("kra-room")
             awaitText("Финик")
@@ -212,10 +226,14 @@ class PetAcceptanceTest {
             awaitTag("nav-HOME")
             tag("kra-room").assertDoesNotExist()
             tag("nav-PETS").performClick()
-            awaitTag("pet-name")
+            awaitText("Твой новый компаньон")
+            nextStep()
             clickText(label)
-            awaitTag("pet-preview-$id")
+            awaitPreview(id)
+            nextStep()
             reveal(tag("pet-name")).performTextInput(name)
+            nextStep()
+            awaitText("Знакомство с KrapiCoin")
             reveal(tag("pet-adopt")).performClick()
             awaitTag("kra-room")
             awaitText(name)
@@ -223,10 +241,51 @@ class PetAcceptanceTest {
             val pet = runBlocking { model.api.json("v1/pets/state").getJSONObject("pet") }
             assertEquals(id, pet.getString("definitionId"))
             assertEquals(name, pet.getString("name"))
+            if (index == 0) {
+                val path = "v1/me/wishlist/" + fixture.getString("position")
+                runBlocking {
+                    repeat(2) { model.api.json(path, "PUT") }
+                    assertEquals(2, model.api.json("v1/pets/state").getInt("balance"))
+                }
+                tag("nav-HOME").performClick()
+                awaitTag("home-settings")
+                tag("home-settings").performClick()
+                clickText("Знакомство с питомцем")
+                awaitText("Твой новый компаньон")
+                nextStep()
+                clickText("Крышечка")
+                nextStep()
+                reveal(tag("pet-name")).performTextReplacement("Другое имя")
+                nextStep()
+                reveal(tag("pet-adopt")).performClick()
+                awaitTag("kra-room")
+                awaitText(name)
+                val restored = runBlocking { model.api.json("v1/pets/state") }
+                assertEquals(pet.getString("id"), restored.getJSONObject("pet").getString("id"))
+                assertEquals(2, restored.getInt("balance"))
+            }
             TestEvidence.screenshot("p10-adopted-$id.png")
             compose.runOnIdle { model.logout() }
             compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile == null }
         }
+    }
+
+    @Test fun reinstalledClientRestoresConfirmedPetAndWallet() {
+        val device = InstrumentationRegistry.getInstrumentation()
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            device.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
+        ).use { JSONObject(String(it.readBytes())) }
+        val account = fixture.getJSONArray("starterAccounts").getJSONObject(0)
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) { !model.state.value.busy }
+        assertNull(model.state.value.profile)
+        compose.runOnIdle { model.login(account.getString("email"), account.getString("password")) }
+        awaitTag("nav-PETS")
+        tag("nav-PETS").performClick()
+        awaitTag("kra-room")
+        awaitText("Питомец QA 1")
+        compose.onNodeWithTag("pet-balance", useUnmergedTree = true).assertTextContains("2 KC", substring = true)
+        text("Твой новый компаньон").assertDoesNotExist()
     }
 
     @Test fun fittedRoomsShowRealWardrobeAndDecorInBothThemes() {

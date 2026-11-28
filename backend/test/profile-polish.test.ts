@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {cp,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
@@ -14,7 +14,7 @@ test('P10.2 profile: Unicode, GeoNames choices, four networks, privacy and upgra
  const migrations=await mkdtemp(join(tmpdir(),'krapiva-profile-'));
  const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
  try {
-  await cp('migrations',migrations,{recursive:true,filter:path=>!path.endsWith('020_profile_locations_and_links.sql')});
+  await cp('migrations',migrations,{recursive:true,filter:path=>!path.endsWith('.sql') || basename(path)<'020'});
   await migrate(db.pool,migrations);
   const {a,b}=await fixtures(db.pool);
   const telegram={url:'https://t.me/kra_profile',visibility:'private'};

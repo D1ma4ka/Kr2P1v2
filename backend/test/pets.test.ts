@@ -79,15 +79,15 @@ test('KraPet real PostgreSQL: account isolation, verified publication, wallet, c
     assert.equal((await pet('wallet')).json().items.filter((e:{reason:string})=>e.reason==='checkin').length,1);
 
     await db.pool.query("UPDATE kra_wallet_entries SET created_at=now()-interval '1 day' WHERE user_id=$1 AND reason='checkin'",[f.a.id]);
-    await db.pool.query("INSERT INTO kra_economy(version,reward,opening_balance,daily_limit,removal_policy) VALUES(2,2,0,3,'recover_available')");
+    await db.pool.query("INSERT INTO kra_economy(version,reward,opening_balance,daily_limit,removal_policy) VALUES(3,2,0,3,'recover_available')");
     const first=(await checkin(randomUUID())).json();
     await checkin(randomUUID());
-    assert.equal(await balance(),3);
+    assert.equal(await balance(),2);
     await db.pool.query('UPDATE checkins SET hidden_at=now() WHERE id=$1',[first.id]);
-    assert.equal(await balance(),1);
+    assert.equal(await balance(),0);
     await db.pool.query('UPDATE checkins SET hidden_at=NULL WHERE id=$1',[first.id]);
     await db.pool.query('UPDATE checkins SET hidden_at=now() WHERE id=$1',[first.id]);
-    assert.equal(await balance(),1);
+    assert.equal(await balance(),0);
   } finally { await app.close(); await db.close(); }
 });
 
@@ -144,5 +144,49 @@ test('KraPet content import serves checked WebP and supports audited adjustments
     assert.equal(disabled.decor.shelf_slot_01,undefined);
     assert.equal(disabled.inventory[0].id,accepted.json().itemId);
     assert.equal((await call('catalog')).json().items.find((item:{id:string})=>item.id==='partner_badge').assetHash,null);
+  } finally { await app.close(); await db.close(); }
+});
+
+test('P10.4 awards once per UTC day across activities, restores on a fresh session and isolates accounts',async()=>{
+  const db=await testDatabase();
+  const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
+  try {
+    await migrate(db.pool);
+    const {a,b,position}=await fixtures(db.pool);
+    const {issueSession}=await import('../src/identity/sessions.js');
+    const device=await issueSession(db.pool,a.id);
+    const call=(path:string,token:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',body?:unknown)=>
+      app.inject({url:'/v1/'+path,method,headers:{authorization:'Bearer '+token},
+        ...(body ? {payload:body as object} : {})});
+    const venue=(await db.pool.query("INSERT INTO venues(name,type,city,source,status) VALUES('QA','bar','Synthetic','fixture','verified') RETURNING id")).rows[0].id;
+    const saved='me/saved-venues/'+venue;
+    const wish='me/wishlist/'+position;
+    const state=async(token:string)=>(await call('pets/state',token)).json();
+    const journal=async(token:string)=>(await call('pets/wallet',token)).json().items as {reason:string;eventId:string;amount:number}[];
+    for(const account of [a,b]) {
+      assert.equal((await call('pets/adopt',account.token,'POST',{definitionId:'starter_nettle',name:'Мята'})).statusCode,200);
+    }
+    assert.equal((await call(saved,a.token,'PUT')).statusCode,200);
+    assert.equal((await call(saved,device,'PUT')).statusCode,200);
+    assert.equal((await state(device)).balance,2);
+    assert.equal((await state(b.token)).balance,0);
+    assert.equal((await call(wish,b.token,'PUT')).statusCode,200);
+    assert.equal((await state(b.token)).balance,2);
+    assert.deepEqual((await journal(b.token)).filter(e=>e.amount>0).map(e=>e.reason),['wishlist']);
+    await db.pool.query("UPDATE kra_wallet_entries SET created_at=now()-interval '24 hours' WHERE user_id=$1",[a.id]);
+    await call(saved,device,'DELETE');
+    await call(saved,device,'PUT');
+    assert.equal((await state(a.token)).balance,2);
+    const post=app.inject({url:'/v1/checkins',method:'POST',headers:{authorization:'Bearer '+a.token,'idempotency-key':randomUUID()},
+      payload:{positionId:position,ratingQuarters:null,body:'',occurredAt:new Date().toISOString(),visibility:'private'}});
+    const results=await Promise.all([post,call(wish,device,'PUT')]);
+    assert.deepEqual(results.map(r=>r.statusCode),[201,200]);
+    const restored=await issueSession(db.pool,a.id);
+    assert.deepEqual(await state(restored),await state(device));
+    assert.equal((await state(restored)).balance,4);
+    const entries=await journal(restored);
+    assert.deepEqual(entries.filter(e=>e.reason==='save_venue').map(e=>[e.eventId,e.amount]),[[venue,2]]);
+    assert.deepEqual(entries.filter(e=>['checkin','wishlist'].includes(e.reason)).map(e=>e.amount).sort(),[0,2]);
+    assert.deepEqual(await journal(restored),await journal(a.token));
   } finally { await app.close(); await db.close(); }
 });

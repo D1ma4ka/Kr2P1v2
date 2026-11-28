@@ -62,20 +62,19 @@ export async function animations(pool:pg.Pool) {
   return {items:(await pool.query('SELECT id, version, duration_ms AS "durationMs", priority FROM kra_animation_definitions ORDER BY id')).rows};
 }
 
-export async function creditPublishedCheckin(db:pg.PoolClient,user:string,checkin:string) {
+export async function creditActivity(db:pg.PoolClient,user:string,source:'checkin'|'save_venue'|'wishlist',eventId:string) {
   await lockAccount(db,user);
   if(!await active(db,user)) return;
   await wallet(db,user);
   const settings=await config(db);
-  let amount=settings.reward;
-  if(settings.daily_limit!==null) {
-    const {amount:today}=(await db.query<{amount:number}>(`SELECT coalesce(sum(amount),0)::integer AS amount
-      FROM kra_wallet_entries WHERE user_id=$1 AND reason='checkin'
-      AND created_at >= date_trunc('day', now(), 'UTC')`,[user])).rows[0]!;
-    amount=Math.max(0,Math.min(amount,settings.daily_limit-today));
-  }
-  // Record a zero grant too, so a repeated event never benefits from a new config or day.
-  await entry(db,user,'checkin',checkin,amount,settings.version);
+  const {awarded}=(await db.query<{awarded:boolean}>(`SELECT EXISTS(
+    SELECT 1 FROM kra_wallet_entries WHERE user_id=$1 AND reason IN ('checkin','save_venue','wishlist')
+    AND amount>0 AND created_at >= date_trunc('day',now(),'UTC')
+    AND created_at < date_trunc('day',now(),'UTC') + interval '24 hours'
+  ) AS awarded`,[user])).rows[0]!;
+  // The event remains consumed even if the day's award was already granted.
+  const enabled=settings.reward===2 && (settings.daily_limit===null || settings.daily_limit>=2);
+  await entry(db,user,source,eventId,enabled && !awarded ? 2 : 0,settings.version);
 }
 export async function adopt(pool:pg.Pool,user:string,definition:string,name:string) {
   name=name.trim();

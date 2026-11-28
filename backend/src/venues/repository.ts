@@ -1,3 +1,4 @@
+import {creditActivity} from '../pets/repository.js';
 import type pg from 'pg';
 import {createHash} from 'node:crypto';
 import {transaction} from '../db/pool.js';
@@ -99,7 +100,8 @@ export async function changeSaved(pool:pg.Pool,user:string,id:string,saved:boole
  return transaction(pool,async db=>{
   const venue=await db.query("SELECT id FROM venues WHERE id=$1 AND status='verified' AND (NOT is_test OR $2) FOR SHARE",[id,allowTest]);
   if(!venue.rowCount) throw notFound();
-  await db.query('INSERT INTO user_saved_venues(user_id,venue_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[user,id]);
+  const inserted=await db.query('INSERT INTO user_saved_venues(user_id,venue_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[user,id]);
+  if(inserted.rowCount) await creditActivity(db,user,'save_venue',id);
   return {saved:true};
  });
 }

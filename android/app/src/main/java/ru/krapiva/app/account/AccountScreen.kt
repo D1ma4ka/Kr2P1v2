@@ -102,7 +102,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     }
     val selected = when(state.screen) {
         AccountScreen.HOME -> ClubDestination.HOME
-        AccountScreen.PETS -> ClubDestination.PETS
+        AccountScreen.PETS, AccountScreen.PET_GUIDE -> ClubDestination.PETS
         AccountScreen.CATALOG -> ClubDestination.CATALOG
         AccountScreen.DIARY -> ClubDestination.COLLECTION
         AccountScreen.SOCIAL -> ClubDestination.FEED
@@ -134,10 +134,12 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
         return
     }
-    if (state.screen == AccountScreen.PETS && authenticated) {
+    if (state.screen in setOf(AccountScreen.PETS, AccountScreen.PET_GUIDE) && authenticated) {
         val owner = state.profile!!.getString("userId")
-        savedScreens.SaveableStateProvider("pets-$owner") {
-            ru.krapiva.app.pets.PetScreen(model.api, owner, model::sessionExpired) { navigation { it() } }
+        val review = state.screen == AccountScreen.PET_GUIDE
+        savedScreens.SaveableStateProvider("pets-$owner-$review") {
+            ru.krapiva.app.pets.PetScreen(model.api, owner, model::sessionExpired, reviewGuide = review,
+                onGuideFinished = { model.navigate(AccountScreen.PETS) }) { navigation { it() } }
         }
         return
     }
@@ -218,8 +220,11 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                         AccountScreen.FORGOT, AccountScreen.RESET -> AuthForm(state, model)
                         AccountScreen.PROFILE -> Profile(state, model)
                         AccountScreen.EDIT -> ProfileEditor(state, model)
-                        AccountScreen.SETTINGS -> Settings(state, model)
-                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS -> Unit
+                        AccountScreen.SETTINGS -> Settings(state, model) {
+                            savedScreens.removeState("pets-${state.profile?.optString("userId")}-true")
+                            model.navigate(AccountScreen.PET_GUIDE)
+                        }
+                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE -> Unit
                     }
                 }
             }
@@ -422,7 +427,7 @@ private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optS
     Link("Настройки аккаунта", !state.busy) { model.navigate(AccountScreen.SETTINGS) }
 }
 private fun visibilityLabel(value: String) = when(value) { "public" -> "Все пользователи"; "friends" -> "Друзья"; else -> "Только я" }
-@Composable private fun Settings(state: AccountState, model: AccountViewModel) {
+@Composable private fun Settings(state: AccountState, model: AccountViewModel, openPetGuide: () -> Unit) {
     var deleteDialog by remember { mutableStateOf(false) }
     var licenses by remember {mutableStateOf(false)}
     val licenseContext = androidx.compose.ui.platform.LocalContext.current
@@ -473,6 +478,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Text("Профиль", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Имя, аватар и информация о себе") }
+    OutlinedButton(openPetGuide, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Знакомство с питомцем") }
     Text("Конфиденциальность", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Видимость профиля и фото") }

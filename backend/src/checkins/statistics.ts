@@ -1,3 +1,4 @@
+import {creditActivity} from '../pets/repository.js';
 import {reconcile} from '../badges/repository.js';
 import type pg from 'pg';
 import * as d from './queries.js';
@@ -61,7 +62,9 @@ export async function wishlistChange(pool:pg.Pool,user:string,id:string,add:bool
  const source=(await client.query('SELECT id,status,merged_into_id FROM beer_positions WHERE id=$1 FOR SHARE',[id])).rows[0];
  if(!source)throw notFound();const canonical=source.status==='merged'?source.merged_into_id:id;
  if(add){const p=await client.query("SELECT id FROM beer_positions WHERE id=$1 AND status='verified' FOR SHARE",[canonical]);if(!p.rowCount)throw notFound();
- await client.query('INSERT INTO wishlist_items(user_id,position_id)VALUES($1,$2) ON CONFLICT DO NOTHING',[user,canonical]);}
+ const inserted=await client.query('INSERT INTO wishlist_items(user_id,position_id)VALUES($1,$2) ON CONFLICT DO NOTHING',[user,canonical]);
+ if(inserted.rowCount) await creditActivity(client,user,'wishlist',canonical);
+ }
  else await client.query('DELETE FROM wishlist_items WHERE user_id=$1 AND position_id=$2',[user,canonical]);
  return{positionId:canonical,wished:add};
  });

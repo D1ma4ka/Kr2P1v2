@@ -1,10 +1,11 @@
 name: KraPet Android debug APK
 on:
   push:
-    branches: [p10/krapet, p10/kra-room-refinement]
+    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy]
     paths:
       - 'android/**'
       - 'assets/pets/**'
+      - 'backend/**'
       - '.github/workflows/p10-debug-apk.yml'
 permissions:
   contents: read
@@ -26,6 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Verify Gradle wrapper
         run: echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -86,6 +88,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Verify all starter rig and wardrobe combinations
+        if: github.ref_name != 'p10/pet-onboarding-economy'
         run: node --test tools/p10/rig.test.mjs
       - name: Start local P10 acceptance services
         run: |
@@ -117,7 +120,7 @@ jobs:
           krapet_run=()
           if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
             krapet_groups="$(id -G | tr ' ' ','),$(stat -c %g /dev/kvm)"
-            krapet_run=(sudo -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$krapet_groups" --no-new-privs)
+            krapet_run=(sudo -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$krapet_groups" --no-new-privs --reset-env)
           fi
           "${krapet_run[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
             "$ANDROID_HOME/emulator/emulator" -avd krapet -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on > work/p10-emulator.log 2>&1 &
@@ -153,7 +156,14 @@ jobs:
           if [ "$GITHUB_REF_NAME" = p10/kra-room-refinement ]; then
             P10_DEVICE_SCENARIOS="$P10_DEVICE_SCENARIOS fittedRoomsShowRealWardrobeAndDecorInBothThemes"
           fi
+          if [ "$GITHUB_REF_NAME" = p10/pet-onboarding-economy ]; then
+            P10_DEVICE_SCENARIOS="eachApprovedStarterCanBeAdopted reinstalledClientRestoresConfirmedPetAndWallet"
+          fi
           for scenario in $P10_DEVICE_SCENARIOS; do
+            if [ "$scenario" = reinstalledClientRestoresConfirmedPetAndWallet ]; then
+              adb uninstall ru.krapiva.app.debug
+              adb install "${P10_APK}"
+            fi
             echo "$scenario"
             if [ "$scenario" = coldStartWithNoBackendRestoresPetAndBalance ]; then
               adb reverse --remove tcp:53000

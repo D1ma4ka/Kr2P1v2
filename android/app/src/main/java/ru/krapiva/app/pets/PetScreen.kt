@@ -5,32 +5,23 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -41,9 +32,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.ApiFailure
-import ru.krapiva.app.designsystem.ClubGlyph
-import ru.krapiva.app.designsystem.ClubIcon
-import ru.krapiva.app.designsystem.takeCodePoints
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -68,6 +56,8 @@ internal fun PetScreen(
     api: AccountApi,
     owner: String,
     expired: () -> Unit,
+    reviewGuide: Boolean = false,
+    onGuideFinished: () -> Unit = {},
     rewardCamera: PetRewardCamera = { result, failure, accept -> DevicePetRewardCamera(result, failure, accept) },
     bottomBar: @Composable () -> Unit,
 ) {
@@ -82,8 +72,6 @@ internal fun PetScreen(
     var busy by remember(owner) { mutableStateOf(false) }
     var error by remember(owner) { mutableStateOf<String?>(null) }
     var page by rememberSaveable(owner) { mutableStateOf(PetPage.ROOM) }
-    var selected by rememberSaveable(owner) { mutableStateOf("starter_hop") }
-    var name by rememberSaveable(owner) { mutableStateOf("") }
     var code by rememberSaveable(owner) { mutableStateOf("") }
     var storeFilter by rememberSaveable(owner) { mutableStateOf("food") }
     var pageLimit by rememberSaveable(owner) { mutableIntStateOf(12) }
@@ -97,10 +85,11 @@ internal fun PetScreen(
     val inventory=snapshot?.optJSONArray("inventory")?.objects().orEmpty()
     val byDefinition=items.associateBy { it.getString("id") }
     val byInstance=inventory.associateBy { it.getString("id") }
-    val petId=pet?.getString("definitionId") ?: selected
+    val petId=pet?.getString("definitionId")
 
     val rig by produceState<PetRig?>(null,petId) {
         value=null
+        if(petId==null || reviewGuide) return@produceState
         try { value=PetRig.load(context.assets,petId,true) }
         catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { value=null }
@@ -135,8 +124,6 @@ internal fun PetScreen(
         definitions=starterList.getJSONArray("items").objects()
         items=shopList.getJSONArray("items").objects()
         offline=cached
-        if(confirmed.optJSONObject("pet")==null && definitions.none { it.optString("id")==selected })
-            selected=definitions.firstOrNull()?.getString("id") ?: selected
     }
     suspend fun load()=coroutineScope {
         val state=async { api.catalogGet(Api+"state") }
@@ -172,9 +159,14 @@ internal fun PetScreen(
                 }
                 body.put("requestId",requests.getString(action))
             }
-            val result=api.json(Api+path,method,body)
+            val result=try { api.json(Api+path,method,body) } catch(failure: ApiFailure) {
+                // An adoption confirmed on another device wins over an unfinished local guide.
+                if(path=="adopt" && failure.status==409) load()
+                throw failure
+            }
             load()
             // Keep the request ID until the confirmed state can replace the checkout UI.
+            if(offline) return@run
             if(action!=null) api.editLocalDocument("krapet_requests",owner) { it.remove(action) }
             if(path=="redeem" && result.optBoolean("replayed")) {
                 error="Эта награда уже в коллекции"
@@ -201,8 +193,11 @@ internal fun PetScreen(
             act(if(state?.optJSONObject("pet")!=null) "return" else "greet",2)
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if(snapshot!=null && !busy) run { load() }
+    }
     LaunchedEffect(pet?.optString("id"),page,offline) {
-        if(pet!=null && !offline && page in setOf(PetPage.ROOM,PetPage.WARDROBE)) {
+        if(pet!=null && !reviewGuide && !offline && page in setOf(PetPage.ROOM,PetPage.WARDROBE)) {
             val view=if(page==PetPage.ROOM) "room" else "wardrobe"
             try { api.json(Api+"visit","POST",JSONObject().put("view",view)) }
             catch(cancel:CancellationException) { throw cancel }
@@ -247,31 +242,15 @@ internal fun PetScreen(
             if(snapshot==null) {
                 Text("Питомец",style=MaterialTheme.typography.headlineSmall)
                 if(!busy) Button({run {load()}}){Text("Загрузить")}
-            } else if(pet==null) {
-                Text("Знакомьтесь, KraPet",style=MaterialTheme.typography.headlineSmall)
-                Text("Заведите питомца бесплатно и обустройте его мини-бар. Вернуться к выбору можно в любое время.")
-                Box(Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
-                    rig?.let { AnimatedPet(it,gesture,Modifier.fillMaxSize().testTag("pet-preview-$petId").clickable { act("greet",2) }) }
-                }
-                Row(Modifier.testTag("pet-candidates").horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    definitions.forEach { item ->
-                        FilterChip(selected==item.getString("id"),{
-                            selected=item.getString("id")
-                            gesture=PetGesture("greet",2,gesture.sequence+1)
-                        },{Text(item.getString("name"))})
+            } else if(pet==null || reviewGuide) {
+                key(owner, pet?.optString("id")) {
+                    PetOnboarding(definitions, pet, !offline, busy, onStep = { scope.launch { scroll.scrollTo(0) } }) { definition, petName ->
+                        if(pet!=null) onGuideFinished()
+                        else mutate("adopt", JSONObject().put("definitionId",definition).put("name",petName),clip="appear") {
+                            if(reviewGuide) onGuideFinished()
+                        }
                     }
                 }
-                definitions.find { it.optString("id")==selected }?.let {
-                    Text(it.getString("personality"),style=MaterialTheme.typography.titleMedium)
-                }
-                OutlinedTextField(name, { name = it.replace("\r", "").replace("\n", "").replace("\u0000", "").takeCodePoints(32) },
-                    Modifier.fillMaxWidth().testTag("pet-name"), label = { Text("Имя питомца") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-                Button({mutate("adopt",JSONObject().put("definitionId",selected).put("name",name.trim()),clip="appear")},
-                    enabled=!busy && !offline && name.isNotBlank() && definitions.any { it.optString("id")==selected },
-                    modifier=Modifier.fillMaxWidth().testTag("pet-adopt")) { Text("Выбрать питомца") }
             } else {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -281,6 +260,7 @@ internal fun PetScreen(
                     TextButton({
                         drill(PetPage.WALLET)
                         run {
+                            load()
                             val entries=api.json(Api+"wallet")
                             history=entries.getJSONArray("items").objects()
                             historyCursor=entries.optString("next").takeUnless { it.isBlank() || it=="null" }
@@ -413,6 +393,7 @@ internal fun PetScreen(
                         history.forEach { item ->
                             val note=when(item.optString("reason")) {
                                 "checkin"->"Публикация чекина";"starter"->"Открытие кошелька";"purchase"->"Покупка"
+                                "save_venue"->"Сохранение заведения";"wishlist"->"Добавление в список желаний"
                                 "checkin_removal"->"Корректировка чекина";else->"Корректировка"
                             }
                             Text("$note · ${item.optInt("amount")} KC")
@@ -468,16 +449,4 @@ internal fun rememberItemArt(api:AccountApi,item:JSONObject,offline:Boolean):Bit
         if(hash.matches(Regex("[0-9a-f]{64}"))) value=loadArt(api,File(directory,hash+".webp"),hash,offline)
     }
     return art
-}
-
-@Composable
-private fun KrapiCoinMark() {
-    Box(Modifier.size(20.dp),contentAlignment=Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Color(0xff93622b))
-            drawCircle(Color(0xffe9b45d),size.minDimension*.44f)
-            drawCircle(Color(0xfff6cf82),size.minDimension*.35f)
-        }
-        ClubGlyph(ClubIcon.LEAF,Modifier.size(12.dp),Color(0xff5a462d))
-    }
 }
