@@ -39,6 +39,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     private var requestJob: Job? = null
     private var lastRequest = -1
     var editorSnapshot: JSONObject? = null
+    private val draftLogin = api.sessionIdentity()
     private val draftMutex = Mutex()
     private val uploads = mutableMapOf<String,String>()
     private fun task(block: suspend () -> Unit) {
@@ -76,7 +77,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     private suspend fun load(more: Boolean = false) {
         val old = mutable.value
         if(old.page in setOf(DiaryPage.COLLECTIONS,DiaryPage.TASTE,DiaryPage.DISCOVERY,DiaryPage.YEAR,DiaryPage.NOTIFICATIONS)) return
-        if(old.page == DiaryPage.DRAFTS) { mutable.value = old.copy(items = api.drafts().objects()); return }
+        if(old.page == DiaryPage.DRAFTS) { mutable.value = old.copy(items = api.drafts(draftLogin).objects()); return }
         val path = when(old.page) {
             DiaryPage.HOME -> "v1/me/home"
             DiaryPage.DIARY -> "v1/checkins?${old.filters.query(old.page,if(more)old.next else null)}"
@@ -90,7 +91,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         val (data,offline) = api.catalogGet(path)
         when(old.page) {
             DiaryPage.HOME -> {
-                val draftCount = runCatching { api.drafts().length() }.getOrDefault(0)
+                val draftCount = runCatching { api.drafts(draftLogin).length() }.getOrDefault(0)
                 mutable.value = mutable.value.copy(statistics = data.getJSONObject("statistics"),items = data.getJSONObject("recent").getJSONArray("items").objects(),offline = offline,
                     notice = draftCount.takeIf { it > 0 }?.let { "У вас $it неопубликованных чекина 🍺 · проверьте их в разделе «Черновики»" })
             }
@@ -145,7 +146,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         data.put("status","saved_offline")
         persistDraft(data); mutable.value = mutable.value.copy(notice = "Черновик сохранён на устройстве · не отправлено")
     }
-    private suspend fun persistDraft(data: JSONObject) = draftMutex.withLock { api.saveDraft(data) }
+    private suspend fun persistDraft(data: JSONObject) = draftMutex.withLock { api.saveDraft(data, draftLogin) }
     fun leaveEditor(action: () -> Unit) {
         if(mutable.value.busy)return
         mutable.value=mutable.value.copy(busy=true,error=null)
@@ -171,7 +172,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             }
         }
     }
-    fun removeDraft(id: String) = task { api.removeDraft(id); load() }
+    fun removeDraft(id: String) = task { api.removeDraft(id, draftLogin); load() }
     fun dismissSuccess() { mutable.value = mutable.value.copy(success = false) }
     fun preparePublish(data: JSONObject) = task {
         if (data.text("id") != null) {
@@ -201,14 +202,14 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     }
     private suspend fun publishChanges(data: JSONObject) {
         data.put("status","sending")
-        api.saveDraft(data)
+        api.saveDraft(data, draftLogin)
         try {
         val id = data.text("id")
         // Recover an acknowledged-or-lost create before applying an edited payload with its existing UUID.
         if(id == null) {
             val previous = api.json("v1/me/checkin-requests/${data.getString("requestId")}").text("checkinId")
             if(previous != null) {
-                val row = api.json("v1/checkins/$previous"); api.invalidateDiary(); data.put("status","published"); api.saveDraft(data)
+                val row = api.json("v1/checkins/$previous"); api.invalidateDiary(); data.put("status","published"); api.saveDraft(data, draftLogin)
                 mutable.value = DiaryState(page = DiaryPage.DETAIL,data = row,success = true,notice = "Этот запрос уже сохранён. Локальная копия оставлена в черновиках для сверки.")
                 return
             }
@@ -222,12 +223,12 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         body.put("mediaIds",JSONArray(media))
         if(id == null) body.put("positionId",data.getString("positionId")) else body.put("version",data.getInt("version"))
         val result = api.json(if(id == null)"v1/checkins" else "v1/checkins/$id",if(id == null)"POST" else "PATCH",body,requestId = if(id == null)data.getString("requestId") else null)
-        api.invalidateDiary(); api.removeDraft(data.getString("draftId")); uploads.clear()
+        api.invalidateDiary(); api.removeDraft(data.getString("draftId"), draftLogin); uploads.clear()
         mutable.value = DiaryState(page = DiaryPage.DETAIL,data = result,success = id == null,notice = "Чекин сохранён на сервере")
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             data.put("status","error")
-            runCatching { api.saveDraft(data) }
+            runCatching { api.saveDraft(data, draftLogin) }
             throw error
         }
     }

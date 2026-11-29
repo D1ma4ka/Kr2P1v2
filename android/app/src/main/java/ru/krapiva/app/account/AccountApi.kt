@@ -172,9 +172,18 @@ class AccountApi(private val store: AccountStore) {
         Unit
     }
     suspend fun invalidateDiary() = withContext(Dispatchers.IO) { session?.getString("userId")?.let(store::invalidateDiary); Unit }
-    suspend fun drafts(): org.json.JSONArray = withContext(Dispatchers.IO) { session?.getString("userId")?.let(store::drafts) ?: org.json.JSONArray() }
-    suspend fun saveDraft(data: JSONObject) = withContext(Dispatchers.IO) { session?.getString("userId")?.let { store.saveDraft(it,data.getString("draftId"),data) }; Unit }
-    suspend fun removeDraft(id: String) = withContext(Dispatchers.IO) { session?.getString("userId")?.let { store.removeDraft(it,id) }; Unit }
+    suspend fun drafts(expectedLogin: Any? = sessionIdentity()): org.json.JSONArray = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) { store.drafts(requireSameLogin(expectedLogin).data.getString("userId")) }
+    }
+    suspend fun saveDraft(data: JSONObject, expectedLogin: Any? = sessionIdentity()) = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) {
+            val owner = requireSameLogin(expectedLogin).data.getString("userId")
+            store.saveDraft(owner, data.getString("draftId"), data)
+        }
+    }
+    suspend fun removeDraft(id: String, expectedLogin: Any? = sessionIdentity()) = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) { store.removeDraft(requireSameLogin(expectedLogin).data.getString("userId"), id) }
+    }
     suspend fun cached(): JSONObject? = withContext(Dispatchers.IO) { session?.let { store.cached(it.getString("userId")) } }
     suspend fun cache(profile: JSONObject) = withContext(Dispatchers.IO) { store.cache(profile.getString("userId"), profile) }
     suspend fun photo(mediaId: String, offline: Boolean = false): ByteArray? = withContext(Dispatchers.IO) {

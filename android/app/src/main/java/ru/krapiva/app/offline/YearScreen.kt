@@ -17,6 +17,7 @@ import java.time.Year
 import java.util.Locale
 
 @Composable fun YearScreen(api:AccountApi) {
+    val shareOwner = api.ownerId() ?: return
     var input by rememberSaveable{mutableStateOf(Year.now().value.toString())}
     var chosen by rememberSaveable{mutableIntStateOf(Year.now().value)}
     var zoneName by rememberSaveable{mutableStateOf(ZoneId.systemDefault().id)}
@@ -44,7 +45,7 @@ import java.util.Locale
             if(badges.isEmpty())Text("В доступном кэше нет подтверждённых значков с датой получения в этом году. Откройте достижения при наличии связи.",color=KraPivaColors.Muted)
             badges.forEach { Text(it.first) }
             Button({share=true},enabled=s.checkins>0){Text("Предпросмотр изображения года")}
-            if(share)SharePreview("Мой $chosen в KraPiva",listOf("На основе доступных записей", "Часовой пояс: $chosenZone", "Чекинов: ${s.checkins} · позиций: ${s.uniquePositions}","Моя средняя: ${s.average?.let{String.format(Locale.forLanguageTag("ru"),"%.2f",it)} ?: "Нет оценок"}","Стиль: ${s.styles.firstOrNull()?.first ?: "Нет данных"}","Пивоварня: ${s.breweries.firstOrNull()?.first ?: "Нет данных"}"),onClose={share=false})
+            if(share)SharePreview(shareOwner, "Мой $chosen в KraPiva",listOf("На основе доступных записей", "Часовой пояс: $chosenZone", "Чекинов: ${s.checkins} · позиций: ${s.uniquePositions}","Моя средняя: ${s.average?.let{String.format(Locale.forLanguageTag("ru"),"%.2f",it)} ?: "Нет оценок"}","Стиль: ${s.styles.firstOrNull()?.first ?: "Нет данных"}","Пивоварня: ${s.breweries.firstOrNull()?.first ?: "Нет данных"}"),onClose={share=false})
         }
     }
 }

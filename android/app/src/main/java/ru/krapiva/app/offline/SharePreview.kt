@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.krapiva.app.designsystem.KraPivaColors
 
-@Composable internal fun SharePreview(title:String,lines:List<String>,warning:String?=null,photo:Bitmap?=null,onClose:()->Unit) {
+@Composable internal fun SharePreview(owner: String, title:String,lines:List<String>,warning:String?=null,photo:Bitmap?=null,onClose:()->Unit) {
     val context=LocalContext.current
     var bitmap by remember(title,lines,photo){mutableStateOf<Bitmap?>(null)}
     var error by remember{mutableStateOf<String?>(null)}
@@ -29,5 +29,5 @@ import ru.krapiva.app.designsystem.KraPivaColors
             error?.let{Text(it,color=KraPivaColors.Error)}
             Text("Будет отправлено только это изображение через выбранное вами приложение.",style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton={TextButton({try{bitmap?.let{ShareImages.share(context,it)}}catch(e:Exception){error="Не удалось открыть отправку. Повторите попытку."}},enabled=bitmap!=null){Text("Поделиться изображением")}},dismissButton={TextButton(onClose){Text("Закрыть")}})
+    },confirmButton={TextButton({try{bitmap?.let{ShareImages.share(context,owner,it)}}catch(e:Exception){error="Не удалось открыть отправку. Повторите попытку."}},enabled=bitmap!=null){Text("Поделиться изображением")}},dismissButton={TextButton(onClose){Text("Закрыть")}})
 }

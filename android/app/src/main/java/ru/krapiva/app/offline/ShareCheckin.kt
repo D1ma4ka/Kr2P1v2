@@ -18,6 +18,7 @@ import ru.krapiva.app.diary.DiaryNumbers
 import ru.krapiva.app.diary.DiaryDates
 
 @Composable fun ShareCheckin(api:AccountApi,data:JSONObject) {
+    val shareOwner = api.ownerId() ?: return
     val id=data.text("id") ?: return
     if(data.text("userId")!=api.ownerId())return
     var opened by rememberSaveable(id){mutableStateOf(false)}
@@ -48,7 +49,7 @@ import ru.krapiva.app.diary.DiaryDates
     if(opened&&preview) {
         val lines=listOfNotNull(data.text("breweryName"),if(data.isNull("ratingQuarters"))"Без оценки" else "Моя оценка: ${DiaryNumbers.rating(data.getInt("ratingQuarters"))} / 5",
             data.text("occurredAt")?.let{DiaryDates.display(it)},if(includeNote)data.text("body")?.take(220) else null)
-        SharePreview(data.optString("positionName"),lines,
+        SharePreview(shareOwner, data.optString("positionName"),lines,
             warning=if(data.optString("visibility")!="public")"В изображении есть сведения из записи ограниченного доступа. Отправляйте только выбранным получателям." else null,
             photo=if(includePhoto)photo else null,onClose={preview=false;opened=false})
     }

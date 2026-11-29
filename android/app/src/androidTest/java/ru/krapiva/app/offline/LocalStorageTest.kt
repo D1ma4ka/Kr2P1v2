@@ -32,8 +32,14 @@ class LocalStorageTest {
                 assertEquals(1,repo.all()[0].getJSONArray("members").objects().count{!it.optBoolean("deleted")})
                 val bytes=store.readableDatabase.rawQuery("SELECT payload FROM local_documents",null).use{it.moveToFirst();it.getBlob(0)}
                 assertFalse(String(bytes).contains("PRIVATE-COLLECTION"))
+                val oldLogin = api.sessionIdentity()
                 api.clear(true);api.accept(JSONObject().put("userId","owner-b"))
                 assertTrue(repo.all().isEmpty())
+                val late = runCatching { api.saveDraft(JSONObject().put("draftId","late from A"), oldLogin) }
+                assertTrue(late.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                assertEquals(0, api.drafts().length())
+                repo.create("B collection")
+                api.saveDraft(JSONObject().put("draftId", "B draft"))
                 // An in-flight profile response from A must not repopulate the cache after logout.
                 store.cache("owner-a", JSONObject().put("userId", "owner-a"))
                 assertNull(store.cached("owner-a"))
@@ -44,6 +50,15 @@ class LocalStorageTest {
                 repo.delete(first)
                 assertEquals(1,repo.all().size)
                 assertTrue(repo.pendingCollections().any{it.optBoolean("deleted")})
+                store.eraseLocalOwner("owner-a")
+                assertNull(store.session())
+                assertEquals(0, store.drafts("owner-a").length())
+                store.saveDraft("owner-a","late",JSONObject().put("draftId","late"))
+                assertEquals(0, store.drafts("owner-a").length())
+                assertFalse(AccountApi(store).restore())
+                api.accept(JSONObject().put("userId","owner-b"))
+                assertEquals("B collection",repo.all().single().getString("name"))
+                assertEquals("B draft",api.drafts().getJSONObject(0).getString("draftId"))
             }
         } finally { context.dispose() }
     }

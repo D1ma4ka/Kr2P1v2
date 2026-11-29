@@ -291,8 +291,13 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         val owner = requireNotNull(api.ownerId())
         val response = api.json("v1/me/deletion-request", "POST", JSONObject().put("password", password).put("confirmed", true))
         ru.krapiva.app.offline.ReminderJobs.cancel(getApplication(), owner)
-        withContext(Dispatchers.IO) { store.eraseLocalOwner(owner) }
-        clearSession(); mutable.value = AccountState(screen = AccountScreen.LOGIN, notice = response.getString("message"))
+        val filesCleared = withContext(Dispatchers.IO) {
+            store.eraseLocalOwner(owner)
+            runCatching { ru.krapiva.app.offline.ShareImages.removeOwnerCopies(getApplication(), owner) }.isSuccess
+        }
+        clearSession()
+        mutable.value = AccountState(screen = AccountScreen.LOGIN, notice = response.getString("message"),
+            error = if (filesCleared) null else "Очистите кэш KraPiva в системных настройках, чтобы удалить временные копии изображений.")
     }
     override fun onCleared() { catalogOwner.viewModelStore.clear(); store.close(); super.onCleared() }
 }

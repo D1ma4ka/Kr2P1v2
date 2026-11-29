@@ -1,3 +1,4 @@
+import {fixtures} from './fixtures.js';
 import {eraseDueAccounts} from '../src/operations/erase-accounts.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -93,6 +94,14 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   assert.equal((await call('/v1/me/deletion-request',{},final.accessToken)).status,400);
   assert.equal((await call('/v1/me/deletion-request',{password,confirmed:true},final.accessToken)).status,403);
   assert.equal((await call('/v1/me',undefined,final.accessToken)).status,200);
+  const {position}=await fixtures(db.pool,'erasure');
+  const insertCheckin=async(owner:string)=>(await db.pool.query(
+    "INSERT INTO checkins(user_id,position_id,body,occurred_at) VALUES($1,$2,'Synthetic erasure',now()) RETURNING id",[owner,position])).rows[0].id;
+  const removedCheckin=await insertCheckin(user), retainedCheckin=await insertCheckin(second.userId);
+  await db.pool.query("INSERT INTO comments(author_user_id,checkin_id,body) VALUES($1,$2,'gone'),($3,$4,'reply to removed post')",[user,retainedCheckin,second.userId,removedCheckin]);
+  await db.pool.query("INSERT INTO reactions(actor_user_id,checkin_id) VALUES($1,$2),($3,$4)",[user,retainedCheckin,second.userId,removedCheckin]);
+  await db.pool.query("INSERT INTO kra_item_definitions(id,name,kind,category,rarity,render) VALUES('test_hat','Test','wear','hat','common','{}')");
+  await db.pool.query("INSERT INTO kra_items(user_id,definition_id,source) VALUES($1,'test_hat','purchase')",[user]);
   const deletion=await call('/v1/me/deletion-request',{password:'New 123!',confirmed:true},final.accessToken);assert.equal(deletion.status,202);assert.ok(deletion.body.eraseAfter);
   assert.equal((await call('/v1/me',undefined,final.accessToken)).status,401);
   assert.equal((await call('/v1/users/'+user,undefined,second.accessToken)).status,404);
@@ -111,10 +120,13 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:2});
   for(const suffix of ['original','thumbnail']) await assert.rejects(storage.get(asset.id+'-'+suffix+'.jpg'),{code:'ENOENT'});
   assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:0});
-  for(const table of ['sessions','refresh_tokens','kra_wallets','kra_pets','user_profiles','account_deletion_requests'])
+  for(const table of ['sessions','refresh_tokens','kra_wallets','kra_pets','kra_items','user_profiles','account_deletion_requests'])
     assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE user_id=$1`,[user])).rowCount,0);
   assert.equal((await db.pool.query('SELECT 1 FROM users WHERE id=$1',[user])).rowCount,0);
   assert.equal((await call('/v1/me',undefined,second.accessToken)).status,200);
+  assert.deepEqual((await db.pool.query('SELECT id FROM checkins WHERE id=ANY($1::uuid[])',[[removedCheckin,retainedCheckin]])).rows,[{id:retainedCheckin}]);
+  for(const table of ['comments','reactions']) assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE checkin_id=ANY($1::uuid[])`,[[removedCheckin,retainedCheckin]])).rowCount,0);
+  assert.equal((await db.pool.query('SELECT 1 FROM friendships WHERE user_low=$1 OR user_high=$1',[user])).rowCount,0);
   assert.equal((await fetch(address+'/account/delete')).status,200);
   assert.equal((await call('/v1/auth/deletion-request',{email:other,password,confirmed:false})).status,400);
   assert.equal((await call('/v1/auth/deletion-request',{email:other,password,confirmed:true})).status,202);

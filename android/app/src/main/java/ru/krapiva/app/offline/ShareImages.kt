@@ -42,9 +42,23 @@ object ShareImages {
     fun cleanup(directory: File, now:Long=System.currentTimeMillis()) {
         directory.listFiles()?.filter{it.isFile&&now-it.lastModified()>86_400_000L}?.forEach{it.delete()}
     }
-    fun share(context: Context, bitmap: Bitmap) {
+    private fun ownerPrefix(owner: String) = UUID.nameUUIDFromBytes(owner.toByteArray(Charsets.UTF_8)).toString() + "_"
+
+    fun removeOwnerCopies(context: Context, owner: String) {
+        val prefix = ownerPrefix(owner)
+        // Older releases wrote unscoped transient PNG copies directly into the share cache.
+        File(context.cacheDir, "shares").listFiles()?.filter {
+            it.isFile && it.extension == "png" && (it.name.startsWith(prefix) || '_' !in it.name)
+        }?.forEach { file ->
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.shares", file)
+            context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            check(file.delete() || !file.exists()) { "Не удалось очистить временное изображение" }
+        }
+    }
+
+    fun share(context: Context, owner: String, bitmap: Bitmap) {
         val directory=File(context.cacheDir,"shares").apply{mkdirs()};cleanup(directory)
-        val file=File(directory,"${UUID.randomUUID()}.png")
+        val file=File(directory,"${ownerPrefix(owner)}${UUID.randomUUID()}.png")
         try {
             file.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)){"Не удалось создать изображение"}}
             val uri=FileProvider.getUriForFile(context,"${context.packageName}.shares",file)
