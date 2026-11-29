@@ -37,7 +37,7 @@ class CatalogRetentionTest {
         compose.runOnIdle { root.navigate(AccountScreen.CATALOG) }
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Поиск пива").fetchSemanticsNodes().isNotEmpty() }
         lateinit var catalog: CatalogViewModel
-        compose.runOnIdle { catalog = ViewModelProvider(root.catalogOwner).get("catalog-$user",CatalogViewModel::class.java) }
+        compose.runOnIdle { catalog = ViewModelProvider(root.catalogOwner).get("catalog-$user-false",CatalogViewModel::class.java) }
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.items.isNotEmpty() }
         compose.runOnIdle { catalog.filters(CatalogFilters(q="темный",sort="name")); catalog.refresh() }
         compose.waitUntil(15_000) { !catalog.state.value.busy }
@@ -51,7 +51,7 @@ class CatalogRetentionTest {
             assertNotSame(oldActivity,compose.activity)
             val reopenedRoot = ViewModelProvider(compose.activity)[AccountViewModel::class.java]
             assertSame(root,reopenedRoot)
-            val reopenedCatalog = ViewModelProvider(reopenedRoot.catalogOwner).get("catalog-$user",CatalogViewModel::class.java)
+            val reopenedCatalog = ViewModelProvider(reopenedRoot.catalogOwner).get("catalog-$user-false",CatalogViewModel::class.java)
             assertSame(catalog,reopenedCatalog)
             assertEquals(CatalogPage.POSITION,reopenedCatalog.state.value.page)
             assertEquals("темный",reopenedCatalog.state.value.filters.q)

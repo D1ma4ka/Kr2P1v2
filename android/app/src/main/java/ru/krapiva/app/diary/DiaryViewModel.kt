@@ -138,6 +138,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     fun edit(data: JSONObject) {
         if(mutable.value.busy) return
         val value = JSONObject(data.toString()).put("draftId",data.optString("draftId",UUID.randomUUID().toString())).put("localPhotos",data.optJSONArray("localPhotos") ?: JSONArray())
+        editorSnapshot = value
         mutable.value = DiaryState(page = DiaryPage.EDITOR,editor = value); tags()
     }
     fun saveDraft(data: JSONObject) = task {

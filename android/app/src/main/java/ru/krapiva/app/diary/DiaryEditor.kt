@@ -32,8 +32,11 @@ import java.time.OffsetDateTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun DiaryEditor(state: DiaryState,model: DiaryViewModel,onClose: () -> Unit,onChangePosition: () -> Unit) {
-    val initial = state.editor ?: return
-    val id = initial.getString("draftId")
+    val opened = state.editor ?: return
+    val id = opened.getString("draftId")
+    // Re-entering the composable can precede delivery of the next navigation request.
+    // Seed the existing editor from its last edits so autosave cannot restore a blank form.
+    val initial = remember(opened) { model.editorSnapshot?.takeIf { it.optString("draftId") == id } ?: opened }
     var body by rememberSaveable(id) { mutableStateOf(initial.optString("body")) }
     var rating by rememberSaveable(id) { mutableStateOf(initial.text("ratingInput") ?: if(initial.isNull("ratingQuarters")) "" else DiaryNumbers.rating(initial.getInt("ratingQuarters"))) }
     var occurred by rememberSaveable(id) { mutableStateOf(initial.text("occurredInput") ?: DiaryDates.display(initial.getString("occurredAt"))) }
