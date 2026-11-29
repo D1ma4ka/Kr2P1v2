@@ -237,6 +237,7 @@ internal fun PetScreen(
             Modifier.padding(padding).consumeWindowInsets(padding).safeDrawingPadding().fillMaxSize(),
         ) {
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val useSideLayout = landscape && maxWidth >= 500.dp
             val maxSceneWidth = if (landscape) {
                 ((maxHeight - 24.dp) * RoomAspect).coerceIn(160.dp, 440.dp)
             } else {
@@ -312,8 +313,7 @@ internal fun PetScreen(
                             ) { Text(own.optString("name")) }
                         }
                     }
-                    val wideRoom = page == PetPage.ROOM && landscape && maxWidth >= 500.dp
-                    if (wideRoom) {
+                    if (page == PetPage.ROOM && useSideLayout) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
