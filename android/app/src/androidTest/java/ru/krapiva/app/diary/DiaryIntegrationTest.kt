@@ -42,7 +42,8 @@ class DiaryIntegrationTest {
         val ownerId = store.session()!!.getString("userId")
         val model = DiaryViewModel(api,{ uri -> runBlocking { val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }; api.jsonBytesForTest(bytes) } },{ error("Session expired") })
         try {
-            compose.setContent { KraPivaTheme { DiaryApp(api,store.session()!!.getString("userId"),1,"HOME",null,{ error("Supplied model") },{},{},{},{},model) } }
+            var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
+            compose.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; KraPivaTheme { DiaryApp(api,store.session()!!.getString("userId"),1,"HOME",null,{ error("Supplied model") },{},{},{},{},model) } }
             ready(model);waitForText("Попробованное");compose.onNodeWithText("Всего чекинов: 0").assertExists();shot("p5-home-empty.png")
             // Open the actual editor through the home CTA and actual catalog selection.
             compose.onNodeWithText("Чекин").performClick();ready(model)
@@ -51,7 +52,7 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
             compose.onNodeWithText("Бутылка").performScrollTo().performClick()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
-            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.runOnIdle { keyboard?.hide() }
             // Real native photo picker: cancel and select a generated own image.
             val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,"p5-synthetic.png");put(MediaStore.Images.Media.MIME_TYPE,"image/png");put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/KraPivaP5");put(MediaStore.Images.Media.IS_PENDING,1) }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!

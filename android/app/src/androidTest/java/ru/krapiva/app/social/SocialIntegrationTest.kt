@@ -72,10 +72,11 @@ class SocialIntegrationTest {
         val api = AccountApi(store);runBlocking { api.accept(a) }
         val model = SocialViewModel(api,{ error("Expired session") })
         try {
-            compose.setContent { KraPivaTheme { SocialApp(api,a.getString("userId"),{},{},{},{},providedModel = model) } }
+            var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
+            compose.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; KraPivaTheme { SocialApp(api,a.getString("userId"),{},{},{},{},providedModel = model) } }
             ready(model);compose.onNodeWithText("Лента друзей").assertExists()
             compose.onNodeWithText("Поиск").performClick();ready(model)
-            compose.onNodeWithText("Имя или никнейм").performTextInput("P6 Android B");androidx.test.espresso.Espresso.closeSoftKeyboard();click("Найти");ready(model)
+            compose.onNodeWithText("Имя или никнейм").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
             click("Открыть профиль");ready(model);click("Добавить в друзья");ready(model)
             val pending = request("v1/friend-requests",tb).getJSONArray("items").getJSONObject(0)
             request("v1/friend-requests/${pending.getString("id")}/decision",tb,"PUT",JSONObject().put("status","accepted"))
@@ -95,7 +96,7 @@ class SocialIntegrationTest {
             assertEquals(1,request("v1/social/checkins/${checkin.getString("id")}",tb).getInt("likeCount"))
             scrollTo("Ваш комментарий")
             compose.onNodeWithText("Ваш комментарий").performScrollTo().performTextInput("P6 Android comment")
-            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.runOnIdle { keyboard?.hide() }
             click("Отправить комментарий");ready(model)
             assertEquals("P6 Android comment",request("v1/social/checkins/${checkin.getString("id")}/comments",tb).getJSONArray("items").getJSONObject(0).getString("body"))
             scrollTo("P6 Android comment");compose.onNodeWithText("P6 Android comment").assertExists();TestEvidence.screenshot("p6-comments.png")
