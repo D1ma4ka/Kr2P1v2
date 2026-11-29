@@ -530,8 +530,10 @@ internal fun PetScreen(
                                 }
                             }
                             PetRewardScanner(!busy && !offline,rewardCamera) { code=it }
-                            OutlinedTextField(code,{code=it.take(195)},Modifier.fillMaxWidth(),label={Text("Код события")},singleLine=true)
+                            OutlinedTextField(code,{code=it.take(195)},
+                                Modifier.fillMaxWidth().testTag("pet-reward-code"),label={Text("Код события")},singleLine=true)
                             Button({mutate("redeem",JSONObject().put("code",code.trim()),clip="celebrate"){code="";page=PetPage.ROOM}},
+                                modifier=Modifier.testTag("pet-redeem"),
                                 enabled=!offline && !busy && isPetRewardCode(code.trim())) {Text("Получить награду")}
                         }
                         PetPage.WALLET -> {

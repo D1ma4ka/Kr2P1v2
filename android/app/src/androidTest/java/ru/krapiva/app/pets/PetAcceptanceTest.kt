@@ -249,9 +249,16 @@ class PetAcceptanceTest {
             awaitTag("pet-item-$id")
             reveal(tag("pet-item-$id")).performClick()
         }
-        fun buy() {
-            awaitTag("pet-buy")
-            reveal(tag("pet-buy")).performClick()
+        fun action(name: String) {
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(hasTestTag(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            reveal(tag(name)).assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        }
+        fun redeem() {
+            awaitTag("pet-reward-code")
+            reveal(tag("pet-reward-code")).performTextReplacement(fixture.getString("qr"))
+            action("pet-redeem")
         }
         tag("nav-PETS").performClick()
         awaitTag("kra-room")
@@ -261,7 +268,7 @@ class PetAcceptanceTest {
         awaitTag("pet-item-burger")
         TestEvidence.screenshot("p106-shop-food.png")
         card("burger")
-        buy()
+        action("pet-buy")
         awaitText("Куплено · 1")
         assertEquals(22,state().getInt("balance"))
         clickText("В комнату")
@@ -284,11 +291,11 @@ class PetAcceptanceTest {
         card("crew_tee")
         reveal(tag("pet-buy"))
         TestEvidence.screenshot("p106-shop-fitting.png")
-        buy()
+        action("pet-buy")
         awaitText("Куплено")
         clickText("Мои вещи")
         card("crew_tee")
-        clickText("Надеть")
+        action("pet-equip")
         awaitText("Надето")
         reveal(text("Снять"))
         TestEvidence.screenshot("p106-wardrobe-equipped.png")
@@ -318,24 +325,26 @@ class PetAcceptanceTest {
         awaitTag("pet-item-green_fern")
         tag("pet-item-burger").assertDoesNotExist()
         card("green_fern")
-        buy()
+        action("pet-buy")
         awaitText("Куплено")
         clickText("Мой декор")
         card("green_fern")
-        clickText("Разместить")
+        action("pet-place")
         awaitText("Размещено")
         assertTrue(state().getJSONObject("decor").has("floor_left"))
 
         clickText("В комнату")
         enter("EVENTS")
-        awaitText("Код события")
-        reveal(text("Код события")).performTextInput(fixture.getString("qr"))
-        clickText("Получить награду")
+        redeem()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("kra-room").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("pet-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("pet-error").assertDoesNotExist()
         awaitTag("kra-room")
         enter("COLLECTION")
         card("partner_badge")
-        awaitTag("pet-place")
-        reveal(tag("pet-place")).assertIsDisplayed().assertIsEnabled().performClick()
+        action("pet-place")
         compose.waitUntil(15_000) {
             compose.onAllNodesWithText("На полке").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodesWithTag("pet-error").fetchSemanticsNodes().isNotEmpty()
@@ -347,9 +356,7 @@ class PetAcceptanceTest {
         val reward = state().getJSONObject("decor").getString("shelf_slot_01")
         clickText("В комнату")
         enter("EVENTS")
-        awaitText("Код события")
-        reveal(text("Код события")).performTextInput(fixture.getString("qr"))
-        clickText("Получить награду")
+        redeem()
         awaitText("Эта награда уже в коллекции")
         assertEquals(reward,state().getJSONObject("decor").getString("shelf_slot_01"))
         assertEquals(1,state().getJSONArray("inventory").objects().count { it.getString("source")=="partner" })

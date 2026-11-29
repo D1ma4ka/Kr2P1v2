@@ -39,7 +39,7 @@ async function readArtwork(root:string,art:Art) {
   if(!file.startsWith(root+sep) || (await stat(file)).size>1048576) throw new Error(`Invalid asset: ${art.asset}`);
   const bytes=await readFile(file);
   const metadata=await sharp(bytes,{limitInputPixels:1024*1024}).metadata();
-  if(metadata.format!=='webp' || (metadata.pages??1)!==1 ||
+  if(metadata.format!=='webp' || (metadata.pages??1)!==1 || (metadata.width??0)>1024 || (metadata.height??0)>1024 ||
     createHash('sha256').update(bytes).digest('hex')!==art.sha256)
     throw new Error(`Asset verification failed: ${art.asset}`);
   await sharp(bytes,{limitInputPixels:1024*1024}).raw().toBuffer();
