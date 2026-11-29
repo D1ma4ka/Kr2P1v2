@@ -128,11 +128,14 @@ internal fun PetScreen(
         if(next==PetPage.FOOD) act("sit",3)
         else if(gesture.clip=="sit") gesture=PetGesture("idle",sequence=gesture.sequence+1)
     }
+    fun showCatalog(shopList: JSONObject) {
+        items=shopList.getJSONArray("items").objects()
+        campaigns=shopList.optJSONArray("campaigns")?.objects().orEmpty()
+    }
     fun show(confirmed: JSONObject, starterList: JSONObject, shopList: JSONObject, cached: Boolean) {
         snapshot=confirmed
         definitions=starterList.getJSONArray("items").objects()
-        items=shopList.getJSONArray("items").objects()
-        campaigns=shopList.optJSONArray("campaigns")?.objects().orEmpty()
+        showCatalog(shopList)
         offline=cached
     }
     suspend fun load()=coroutineScope {
@@ -174,7 +177,22 @@ internal fun PetScreen(
                 if(path=="adopt" && failure.status==409) load()
                 throw failure
             }
-            load()
+            if (result.optJSONArray("inventory") != null) {
+                // Adoption, pet switches and placement return the committed state.
+                api.rememberPetState(owner, result)
+                snapshot=result
+            } else {
+                val (confirmed, cached)=api.catalogGet(Api+"state")
+                snapshot=confirmed
+                offline=cached
+                if (path=="redeem" && !cached && confirmed.getJSONArray("inventory").objects().any {
+                        it.getString("definitionId") !in byDefinition
+                    }) {
+                    val (shop, cachedShop)=api.catalogGet(Api+"catalog")
+                    showCatalog(shop)
+                    offline=cachedShop
+                }
+            }
             // Keep the request ID until the confirmed state can replace the checkout UI.
             if(offline) return@run
             if(action!=null) api.editLocalDocument("krapet_requests",owner) { it.remove(action) }

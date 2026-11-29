@@ -123,6 +123,11 @@ class AccountApi(private val store: AccountStore) {
             if (ownerId() == expectedOwner) store.cachedCatalog(expectedOwner, path) else null
         }
     }
+    suspend fun rememberPetState(owner: String, data: JSONObject) = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) {
+            if (ownerId() == owner) store.cacheCatalog(owner, "v1/pets/state", data)
+        }
+    }
     suspend fun catalogGet(path: String): Pair<JSONObject, Boolean> = withContext(Dispatchers.IO) {
         val initial = login ?: throw ApiFailure(401, "Требуется вход")
         val user = initial.data.getString("userId")

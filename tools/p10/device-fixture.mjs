@@ -56,6 +56,8 @@ if (process.argv[2] === '--fund-starters') {
 const qr = (await readFile(process.argv[2],'utf8')).trim()
 if (!/^krapiva:reward:[A-Za-z0-9_-]{16,180}$/.test(qr)) throw new Error('Provide the local test reward code file')
 const account = await createAccount()
+const shopFixture = process.argv.includes('--shop-fixture')
+const matrixAccount = shopFixture ? await createAccount() : undefined
 const starterAccounts = []
 if (process.argv.includes('--all-starters')) {
   for (let index = 0; index < 5; index++) starterAccounts.push(await createAccount())
@@ -64,7 +66,7 @@ if (process.argv.includes('--all-starters')) {
 const pool = createPool(process.env.DATABASE_URL)
 let position
 try {
-  if (process.argv.includes('--shop-fixture')) {
+  if (shopFixture) {
     const { adopt } = await import('../../backend/dist/src/pets/repository.js')
     const { rows: [user] } = await pool.query('SELECT id FROM users WHERE email=$1', [account.email])
     await adopt(pool, user.id, 'starter_nettle', 'Мята')
@@ -86,5 +88,5 @@ try {
 }
 
 await mkdir('work',{recursive:true})
-await writeFile('work/p10-device-fixture.json',JSON.stringify({...account,position,qr,starterAccounts}),{mode:0o600,flag:'wx'})
+await writeFile('work/p10-device-fixture.json',JSON.stringify({...account,position,qr,starterAccounts,matrixAccount}),{mode:0o600,flag:'wx'})
 console.log('Synthetic account confirmed and fixture written to work/p10-device-fixture.json')

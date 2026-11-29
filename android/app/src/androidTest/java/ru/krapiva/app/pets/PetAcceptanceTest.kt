@@ -224,7 +224,7 @@ class PetAcceptanceTest {
         clickText("Светлая")
     }
 
-    private fun shopFixture(): Pair<AccountViewModel, JSONObject> {
+    private fun shopFixture(matrix: Boolean = false): Pair<AccountViewModel, JSONObject> {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val fixture = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json"),
@@ -232,7 +232,8 @@ class PetAcceptanceTest {
         lateinit var model: AccountViewModel
         compose.runOnIdle { model=ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
         compose.waitUntil(75_000) { !model.state.value.busy }
-        compose.runOnIdle { model.login(fixture.getString("email"),fixture.getString("password")) }
+        val account = if (matrix) fixture.getJSONObject("matrixAccount") else fixture
+        compose.runOnIdle { model.login(account.getString("email"),account.getString("password")) }
         compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile!=null }
         awaitTag("nav-PETS")
         return model to fixture
@@ -363,7 +364,7 @@ class PetAcceptanceTest {
     }
 
     @Test fun renderP106WardrobeMatrixOnAndroidCanvas() {
-        val (model, _) = shopFixture()
+        val (model, _) = shopFixture(matrix=true)
         val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
         val indexed = runBlocking { model.api.json("v1/pets/catalog").getJSONArray("items").objects() }
             .associateBy { it.getString("id") }
