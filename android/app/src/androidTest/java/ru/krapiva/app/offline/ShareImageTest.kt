@@ -4,17 +4,57 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.content.FileProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
 import java.io.File
 import java.util.UUID
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.pets.PetRig
 import ru.krapiva.app.pets.renderPetRoom
 import kotlinx.coroutines.runBlocking
+import ru.krapiva.app.account.AccountApi
+import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.designsystem.KraPivaTheme
+import ru.krapiva.app.designsystem.ThemeMode
 
 class ShareImageTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun previewFormatAndThemePickerRenderOnDevice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val api = AccountApi(AccountStore(context))
+        val appTheme = mutableStateOf(ThemeMode.DARK)
+        compose.setContent {
+            KraPivaTheme(mode = appTheme.value) {
+                SharePreview(api, "sample", ShareCard(
+                    ShareCardKind.CHECKIN, "Вечерний портер", "Лесная пивоварня · Портер",
+                    listOf(CardLine("Моя оценка · 4,25 / 5"), CardLine("Шоколадные ноты", CardDetail.COMMENT)),
+                ), onClose = {})
+            }
+        }
+        fun awaitImage() = compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Изображение для экспорта").fetchSemanticsNodes().isNotEmpty()
+        }
+        awaitImage()
+        TestEvidence.screenshot("p108-preview-green.png")
+        compose.onNodeWithText("Формат · История · 9:16").performScrollTo().performClick()
+        compose.onNodeWithText("Квадрат · 1:1").performClick()
+        compose.onNodeWithText("Оформление · Зелёный").performScrollTo().performClick()
+        compose.onNodeWithText("Светлый").performClick()
+        awaitImage()
+        compose.runOnIdle { appTheme.value = ThemeMode.LIGHT }
+        compose.onNodeWithContentDescription("Изображение для экспорта").performScrollTo()
+        TestEvidence.screenshot("p108-preview-light.png")
+        compose.onNodeWithText("Формат · Квадрат · 1:1").assertExists()
+        compose.onNodeWithText("Сохранить").assertExists()
+        compose.onNodeWithText("Поделиться").assertExists()
+    }
+
     @Test fun realPngLongTitlesAndContentUriWithoutExternalStorage() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val bitmap = ShareImages.render(context, ShareCard(

@@ -47,14 +47,21 @@ import java.util.Locale
         }
     }
     LaunchedEffect(api){try{data=CachedPersonalSource(api).snapshot()}catch(e:Exception){if(e is CancellationException)throw e;error="Локальная история недоступна"}}
-    val summary=remember(data,chosen,chosenZone){data?.let{PersonalAnalytics.summarize(it.checkins,ZoneId.of(chosenZone),chosen)}}
+    val period = remember(data, fullPeriod, chosen, chosenZone) {
+        fullPeriod ?: data?.checkins.orEmpty().filter { it.occurredAt.atZone(ZoneId.of(chosenZone)).year == chosen }
+    }
+    val summary = remember(period, chosen, chosenZone) {
+        PersonalAnalytics.summarize(period, ZoneId.of(chosenZone), chosen)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("Мой год в KraPiva",style=MaterialTheme.typography.headlineMedium);Text(COVERAGE,color=KraPivaColors.Muted)
+        Text("Мой год в KraPiva",style=MaterialTheme.typography.headlineMedium)
+        if (fullPeriod == null) Text(COVERAGE, color = KraPivaColors.Muted)
         OutlinedTextField(input,{input=it.take(4)},label={Text("Календарный год")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         OutlinedTextField(zoneName,{zoneName=it.take(80)},label={Text("Часовой пояс, например Europe/Istanbul")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Button({val year=input.toIntOrNull();val zone=runCatching{ZoneId.of(zoneName)}.getOrNull();if(year==null||year !in 1900..9999||zone==null)error="Укажите год 1900–9999 и существующий часовой пояс" else{chosen=year;chosenZone=zone.id;error=null}}){Text("Показать выбранный год")}
         error?.let{Text(it,color=KraPivaColors.Error)}
-        summary?.let{s->
+        if (data != null || fullPeriod != null) {
+            val s = summary
             Text("$chosen · $chosenZone",style=MaterialTheme.typography.titleLarge)
             ClubCard {Text("Чекинов: ${s.checkins}");Text("Уникальных позиций: ${s.uniquePositions}");Text("Средняя: ${s.average?.let{String.format(Locale.forLanguageTag("ru"),"%.2f",it)} ?: "Нет оценок"}")}
             if(s.checkins==0)Text("Нет доступных записей за выбранный год. Загрузите собственную историю или выберите другой год.")
@@ -66,25 +73,18 @@ import java.util.Locale
             val badges=data?.confirmedBadges.orEmpty().filter { it.second.atZone(ZoneId.of(chosenZone)).year==chosen }
             if(badges.isEmpty())Text("В доступном кэше нет подтверждённых значков с датой получения в этом году. Откройте достижения при наличии связи.",color=KraPivaColors.Muted)
             badges.forEach { Text(it.first) }
-            val exportRows = fullPeriod ?: data?.checkins.orEmpty().filter {
-                it.occurredAt.atZone(ZoneId.of(chosenZone)).year == chosen
-            }
             if (checkingPeriod) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button({ share = true }, enabled = !checkingPeriod && exportRows.isNotEmpty()) { Text("Поделиться статистикой") }
+            Button({ share = true }, enabled = !checkingPeriod && period.isNotEmpty()) { Text("Поделиться статистикой") }
             if (share) {
-                val export = remember(exportRows, chosen, chosenZone) {
-                    PersonalAnalytics.summarize(exportRows, ZoneId.of(chosenZone), chosen)
-                }
-                val positionCount = exportRows.distinctBy { it.positionId }.size
                 val card = ShareCard(
                     ShareCardKind.STATS, "Мой $chosen в KraPiva",
                     if (fullPeriod == null) "По доступным записям · $chosenZone" else "Календарный год · $chosenZone",
                     listOfNotNull(
-                        CardLine("Уникальных позиций · $positionCount"),
-                        export.styles.filter { it.first != "Неизвестный стиль" }.topLine("Любимые стили"),
-                        export.breweries.topLine("Любимые пивоварни"),
-                        export.average?.let { CardLine("Средняя оценка · ${String.format(Locale.forLanguageTag("ru"), "%.2f", it)} / 5") },
-                        export.tags.topLine("Вкусовой профиль"),
+                        CardLine("Уникальных позиций · ${s.uniquePositions}"),
+                        s.styles.filter { it.first != "Неизвестный стиль" }.topLine("Любимые стили"),
+                        s.breweries.topLine("Любимые пивоварни"),
+                        s.average?.let { CardLine("Средняя оценка · ${String.format(Locale.forLanguageTag("ru"), "%.2f", it)} / 5") },
+                        s.tags.topLine("Вкусовой профиль"),
                     ),
                 )
                 SharePreview(api, shareOwner, card, onClose = { share = false })
@@ -99,15 +99,16 @@ private fun List<Pair<String, Int>>.topLine(label: String): CardLine? = take(3).
 
 private suspend fun loadStatsPeriod(api: AccountApi, owner: String, year: Int, zone: ZoneId): List<PersonalCheckin> {
     val start = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant()
-    val end = LocalDate.of(year, 12, 31).plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1000)
+    val localEnd = LocalDate.of(year, 12, 31).plusDays(1).atStartOfDay(zone).minusNanos(1000)
+    val end = if (year == 9999) localEnd.toOffsetDateTime().toString() else localEnd.toInstant().toString()
     val rows = mutableListOf<PersonalCheckin>()
     var cursor: String? = null
     do {
-        val query = "v1/checkins?limit=50&from=$start&to=$end" + (cursor?.let { "&cursor=$it" } ?: "")
+        val query = "v1/checkins?limit=50&from=$start&to=${end.replace("+", "%2B")}" + (cursor?.let { "&cursor=$it" } ?: "")
         val page = api.json(query)
         check(api.ownerId() == owner) { "Аккаунт изменился" }
         rows.addAll(page.getJSONArray("items").objects().mapNotNull { it.personalCheckin(owner) })
-        val next = page.text("next")
+        val next = page.text("nextCursor")
         check(next == null || next != cursor) { "История недоступна" }
         cursor = next
     } while (cursor != null)

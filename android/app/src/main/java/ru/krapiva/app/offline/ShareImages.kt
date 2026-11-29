@@ -67,7 +67,8 @@ object ShareImages {
             logo.recycle()
         }
 
-        var y = 206f + 18f * progress
+        val textOnly = artwork == null && card.kind != ShareCardKind.ACHIEVEMENT
+        var y = 206f + 18f * progress + if (textOnly) 224f * progress else 0f
         y = text(card.kind.label.uppercase(java.util.Locale.forLanguageTag("ru")), Left, y, 27f, 1, palette.accent, true) + 18f
         y = text(card.title, Left, y, 60f + 12f * progress, 2, palette.foreground, true) + 18f
         card.subtitle?.let { y = text(it, Left, y, 34f, 2, palette.muted) + 20f }
@@ -88,7 +89,7 @@ object ShareImages {
             drawMedallion(canvas, Width / 2f, y + size / 2, size / 2, palette.accent, paint)
             y += size + 27f
         } else {
-            y += 25f + 115f * progress
+            y += 25f + 72f * progress
         }
 
         canvas.drawRoundRect(Left, y, Left + 70, y + 5, 2.5f, 2.5f, fill(palette.accent))
