@@ -287,8 +287,11 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     }
     fun clearLocally() = task { clearSession(false); mutable.value = AccountState(screen = AccountScreen.LOGIN,
         notice = "Данные удалены с телефона, включая черновики, подборки, историю поиска и напоминания. Серверная сессия действует до истечения срока или сброса пароля.") }
-    fun deleteAccount() = task {
-        val response = api.json("v1/me/deletion-request", "POST", JSONObject())
+    fun deleteAccount(password: String) = task {
+        val owner = requireNotNull(api.ownerId())
+        val response = api.json("v1/me/deletion-request", "POST", JSONObject().put("password", password).put("confirmed", true))
+        ru.krapiva.app.offline.ReminderJobs.cancel(getApplication(), owner)
+        withContext(Dispatchers.IO) { store.eraseLocalOwner(owner) }
         clearSession(); mutable.value = AccountState(screen = AccountScreen.LOGIN, notice = response.getString("message"))
     }
     override fun onCleared() { catalogOwner.viewModelStore.clear(); store.close(); super.onCleared() }

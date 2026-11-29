@@ -33,7 +33,7 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  const messages=await(await fetch(mailbox+'/api/v1/search?query='+encodeURIComponent('to:'+email))).json() as {messages:{ID:string}[]};
  const message=await(await fetch(mailbox+'/api/v1/message/'+messages.messages[0]!.ID)).json() as {Text:string};
  await call('/v1/auth/verify-code','POST',{email,code:message.Text.match(/Код подтверждения: ([0-9]{6})\b/)![1]},undefined,204);
- return call('/v1/auth/login','POST',{email,password});
+ return {...await call('/v1/auth/login','POST',{email,password}),password};
  };
  try{
  const a=await register('P6 Alpha'),b=await register('P6 Beta'),ta=a.accessToken,tb=b.accessToken;
@@ -108,7 +108,7 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  await db.pool.query('UPDATE checkins SET hidden_at=now() WHERE id=$1',[first.id]);await call(path,'GET',undefined,tb,404);await call(path+'/comments','GET',undefined,tb,404);
  await call('/v1/checkins/'+second.id,'DELETE',{version:1},ta,204);assert.equal((await call('/v1/feed','GET',undefined,tb)).items.length,0);
  await db.pool.query('UPDATE checkins SET hidden_at=NULL WHERE id=$1',[first.id]);
- await call('/v1/me/deletion-request','POST',{},ta,202);await call(path,'GET',undefined,tb,404);assert.equal((await call('/v1/friends','GET',undefined,tb)).items.length,0);
+ await call('/v1/me/deletion-request','POST',{password:a.password,confirmed:true},ta,202);await call(path,'GET',undefined,tb,404);assert.equal((await call('/v1/friends','GET',undefined,tb)).items.length,0);
  assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM reactions WHERE checkin_id=$1',[first.id])).rows[0].n,1);
  }finally{await app.close();await db.close();await rm(dir,{recursive:true,force:true});}
 });

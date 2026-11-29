@@ -87,13 +87,17 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   assert.equal((await call('/v1/me',undefined,fresh.accessToken)).status,401);
   assert.equal((await call('/v1/auth/refresh',{refreshToken:fresh.refreshToken})).status,401);
   assert.equal((await call('/v1/auth/login',{email,password})).status,401);
+  assert.equal((await db.pool.query('SELECT consumed_at FROM password_reset_codes WHERE user_id=$1',[user])).rows[0].consumed_at instanceof Date,true);
   const final=(await call('/v1/auth/login',{email,password:'New 123!'})).body;
-  const deletion=await call('/v1/me/deletion-request',{},final.accessToken);assert.equal(deletion.status,202);assert.ok(deletion.body.eraseAfter);
+  assert.equal((await call('/v1/me/deletion-request',{},final.accessToken)).status,400);
+  assert.equal((await call('/v1/me/deletion-request',{password,confirmed:true},final.accessToken)).status,403);
+  assert.equal((await call('/v1/me',undefined,final.accessToken)).status,200);
+  const deletion=await call('/v1/me/deletion-request',{password:'New 123!',confirmed:true},final.accessToken);assert.equal(deletion.status,202);assert.ok(deletion.body.eraseAfter);
   assert.equal((await call('/v1/me',undefined,final.accessToken)).status,401);
   assert.equal((await call('/v1/users/'+user,undefined,second.accessToken)).status,404);
   const stored=(await db.pool.query('SELECT password_hash FROM users WHERE id=$1',[user])).rows[0].password_hash;
   assert.ok(stored.startsWith('scrypt-v1$'));assert.ok(!stored.includes(password));
-  assert.equal((await db.pool.query('SELECT consumed_at FROM password_reset_codes WHERE user_id=$1',[user])).rows[0].consumed_at instanceof Date,true);
+  assert.equal((await db.pool.query('SELECT 1 FROM password_reset_codes WHERE user_id=$1',[user])).rowCount,0);
   await db.pool.query("INSERT INTO auth_budgets(key_hash,window_start,count) VALUES($1,date_trunc('hour',now()),60) ON CONFLICT(key_hash) DO UPDATE SET count=60",[tokenHash('ip:127.0.0.1')]);
   assert.equal((await call('/v1/auth/login',{email:other,password})).status,429);
  } finally {await app.close();await db.close();await rm(directory,{recursive:true,force:true});}

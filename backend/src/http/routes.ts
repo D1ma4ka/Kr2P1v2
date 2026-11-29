@@ -1,3 +1,4 @@
+import {requestDeletion} from '../identity/deletion.js';
 import {petRoutes} from '../pets/routes.js';
 import {menuRoutes} from '../menus/routes.js';
 import {nearbyFindsRoutes} from "../nearby-finds/routes.js";
@@ -42,16 +43,10 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   app.get<{Querystring:{countryId:string;q?:string}}>('/v1/me/profile/locations/cities',{schema:{...secure,
     querystring:s.object({countryId:s.countryId,q:placeQuery},['countryId']),response:{...s.errors,200:s.citySuggestions}}},
     async request=>({items:await searchCities(request.query.countryId,request.query.q??'')}));
-  app.post('/v1/me/deletion-request',{schema:{...secure,response:{...s.errors,202:s.object({eraseAfter:s.timestamp,message:{type:'string'}})}}},async(request,reply)=>{
-    const {transaction}=await import('../db/pool.js');
-    const row=await transaction(pool,async client=>{
-      await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[request.userId]);
-      const result=await client.query('INSERT INTO account_deletion_requests(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING erase_after',[request.userId]);
-      await client.query("UPDATE users SET status='suspended',updated_at=now() WHERE id=$1",[request.userId]);
-      await client.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',[request.userId]);
-      return result.rows[0];
-    });
-    return reply.code(202).send({eraseAfter:row.erase_after,message:'Запрос принят. Доступ и публичность отключены. Удаление личных материалов — в течение 30 дней; обязательные по закону записи сохраняются только при законном основании.'});
+  app.post<{Body:{password:string; confirmed:boolean}}>('/v1/me/deletion-request',{
+    schema:{...secure,body:s.object({password:{type:'string',minLength:1,maxLength:128},confirmed:{type:'boolean',enum:[true]}}),
+      response:{...s.errors,202:s.object({eraseAfter:s.timestamp,message:{type:'string'}})}}},async(request,reply)=>{
+    return reply.code(202).send(await requestDeletion(pool,{userId:request.userId},request.body.password));
   });
   app.delete("/v1/session", { schema:{...secure,response:{...s.errors,204:{type:'null'}}} },async(request,reply)=>{
     await pool.query("UPDATE sessions SET revoked_at=now() WHERE token_hash=$1",[tokenHash(request.headers.authorization!.slice(7))]);

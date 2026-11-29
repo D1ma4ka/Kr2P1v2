@@ -113,6 +113,17 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
     fun cached(userId: String): JSONObject? = readableDatabase.rawQuery("SELECT payload FROM profile WHERE user_id=?", arrayOf(userId)).use {
         if (it.moveToFirst()) JSONObject(decrypt(it.getBlob(0))) else null
     }
+    @Synchronized fun eraseLocalOwner(owner: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (table in listOf("diary_drafts", "local_documents", "profile", "photos", "catalog"))
+                db.delete(table, "user_id=?", arrayOf(owner))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        if (session()?.optString("userId") == owner) sessionFile.delete()
+        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+    }
     @Synchronized fun clear(preserveDrafts: Boolean = false) {
         sessionFile.delete()
         if (!preserveDrafts) {

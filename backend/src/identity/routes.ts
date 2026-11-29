@@ -1,3 +1,5 @@
+import {requestDeletion} from './deletion.js';
+import {deletionPage} from './deletion-page.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import {Accounts} from './accounts.js';
@@ -11,6 +13,13 @@ const accepted=s.object({message:{type:'string'}});
 const pair=s.object({userId:s.uuid,accessToken:token,refreshToken:token,expiresAt:s.timestamp});
 export async function accountRoutes(app:FastifyInstance,pool:pg.Pool,mail:AccountMailer) {
  const accounts=new Accounts(pool,mail);
+ deletionPage(app);
+ app.post<{Body:{email:string;password:string;confirmed:boolean}}>('/v1/auth/deletion-request',{
+  schema:{body:s.object({email,password:{type:'string',minLength:1,maxLength:128},confirmed:{type:'boolean',enum:[true]}}),
+   response:{...s.errors,202:s.object({eraseAfter:s.timestamp,message:{type:'string'}})}}},async(req,reply)=>{
+  await accounts.budget(req.ip,req.body.email,'delete');
+  return reply.code(202).send(await requestDeletion(pool,{email:req.body.email},req.body.password));
+ });
  const generic={message:'Если данные подходят, письмо отправлено. Проверьте почту.'};
  app.post<{Body:{email:string;password:string;displayName:string;adultConfirmed:boolean;handle?:string}}>('/v1/auth/register',{
   schema:{body:s.object({email,password,displayName:{type:'string',minLength:1,maxLength:80,pattern:'\\S'},adultConfirmed:{type:'boolean'},handle:{type:'string',minLength:3,maxLength:24}},['email','password','displayName','adultConfirmed']),response:{...s.errors,202:accepted}}},async(req,reply)=>{

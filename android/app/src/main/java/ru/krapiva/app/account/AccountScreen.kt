@@ -535,10 +535,16 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Text("KraPiva ${BuildConfig.VERSION_NAME}")
     Link("Данные и конфиденциальность") { privacyInfo = true }
     Link("Лицензии и источники") { licenses = true }
-    if (deleteDialog) AlertDialog(onDismissRequest = { deleteDialog = false }, title = { Text("Удалить аккаунт?") },
-        text = { Text("Доступ и публичность отключатся сразу. Запрос на удаление личных материалов будет сохранён на сервере со сроком до 30 дней. Обязательные по закону записи могут сохраняться при законном основании.") },
-        confirmButton = { TextButton({ deleteDialog = false; model.deleteAccount() }) { Text("Отправить запрос") } },
+    if (deleteDialog) {
+        var password by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { deleteDialog = false }, title = { Text("Удалить аккаунт?") },
+        text = { Column {
+            Text("Сразу после подтверждения вы выйдете со всех устройств. Профиль, публикации, фотографии, питомец, инвентарь и кошелёк подлежат удалению. На этом телефоне будут очищены черновики и подборки аккаунта.")
+            Input("Текущий пароль", password, true, password = true) { password = it }
+        } },
+        confirmButton = { TextButton({ model.deleteAccount(password); deleteDialog = false }, enabled = password.isNotEmpty()) { Text("Отправить запрос") } },
         dismissButton = { TextButton({ deleteDialog = false }) { Text("Отмена") } })
+    }
 }
 
 @Composable
