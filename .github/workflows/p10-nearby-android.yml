@@ -71,9 +71,10 @@ jobs:
           fi
           "${run_emulator[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" "$ANDROID_HOME/emulator/emulator" \
             -avd nearby -port 5554 -accel on -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > work/p103-emulator.log 2>&1 &
+          # The sudo launcher can be alive under another UID. Check existence without sending a signal.
           emulator_pid=$!
           for attempt in $(seq 1 90); do
-            kill -0 "$emulator_pid" || { tail -40 work/p103-emulator.log; exit 1; }
+            ps -p "$emulator_pid" > /dev/null || { tail -40 work/p103-emulator.log; exit 1; }
             if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]]; then
               sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
               [[ "$NEARBY_IMAGE" == "system-images;android-$sdk;"* ]]
