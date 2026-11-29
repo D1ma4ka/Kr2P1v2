@@ -17,3 +17,5 @@
 ## Проверки
 
 Backend — `npm run build`, `npm run openapi`, `node --env-file=../.env --test --test-concurrency=1 dist/test/*.test.js` на отдельной PostgreSQL 17.7. Android — `./gradlew assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest`. GitHub Actions запускает существующую приёмку на Android 35 при push с изменениями Android или backend. [Снимки и PNG](evidence/p10-8/)
+
+Проверенный исходный код Android — `567544e`. Backend — полный прогон на `567544e` и повтор затронутых проверок на `3f2f484`. Четыре PNG и шесть снимков интерфейса сохранены в [папке доказательств](evidence/p10-8/).
