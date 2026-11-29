@@ -1,7 +1,7 @@
 name: P10.3 Android nearby acceptance
 on:
   push:
-    branches: [p10/yandex-maps-nearby]
+    branches: [p10/yandex-maps-nearby, p10/pre-release-quality-audit]
     paths:
       - 'android/**'
       - 'backend/**'
@@ -37,7 +37,7 @@ jobs:
       - name: Build the keyless client and instrumentation
         run: |
           echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          sdkmanager 'platforms;android-36' 'platforms;android-35' 'build-tools;35.0.0'
           cd android
           ./gradlew -Pandroid.injected.build.abi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Start an isolated KraPiva catalog

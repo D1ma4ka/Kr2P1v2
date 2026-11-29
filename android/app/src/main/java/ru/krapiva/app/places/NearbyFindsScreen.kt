@@ -571,7 +571,7 @@ private fun FindVenueCard(venue: FindVenue, open: () -> Unit, dismiss: (() -> Un
             venue.newReleaseNames.forEach { Text(it) }
             if (venue.styles.isNotEmpty()) Text(venue.styles.joinToString(" · "))
             val facts = buildList {
-                if (venue.wishlist > 0) add("Из wishlist · ${venue.wishlist}")
+                if (venue.wishlist > 0) add("Из списка желаний · ${venue.wishlist}")
                 if (venue.untried > 0) add("Непробованных · ${venue.untried}")
                 if (venue.favorite > 0) add("Любимых стилей · ${venue.favorite}")
             }

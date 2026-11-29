@@ -39,20 +39,20 @@ fun quoted(value: String) = "\"$value\""
 
 android {
     namespace = "ru.krapiva.app"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "ru.krapiva.app"
         minSdk = 26
         buildConfigField("String", "MAPKIT_API_KEY", quoted(mapkitKey))
-        targetSdk = 35
+        targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["class"] = "ru.krapiva.app.P3AcceptanceSuite"
-        versionCode = 2
+        versionCode = 3
         versionName = "0.1.0"
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"; versionNameSuffix = "-p10"
+            applicationIdSuffix = ".debug"; versionNameSuffix = "-p10.7"
             buildConfigField("String", "API_BASE_URL", quoted(devApi))
             buildConfigField("String", "API_ENVIRONMENT", quoted("development"))
             buildConfigField("boolean", "ALLOW_LOCAL_HTTP", "true")

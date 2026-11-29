@@ -50,12 +50,12 @@ class DiaryRetentionTest {
         compose.runOnIdle { assertNull(root.catalogPosition) }
         compose.waitUntil(20_000) { compose.onAllNodes(hasText("Хочу попробовать") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Хочу попробовать").performScrollTo().performClick()
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("Убрать из wishlist").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Убрать из списка желаний").fetchSemanticsNodes().isNotEmpty() }
         runBlocking {
             val client = ru.krapiva.app.account.AccountApi(AccountStore(instrumentation.targetContext));assertTrue(client.restore())
             assertTrue(client.json("v1/me/wishlist/${fixture.getString("positionId")}").getBoolean("wished"))
         }
-        compose.onNodeWithText("Убрать из wishlist").performScrollTo().performClick()
+        compose.onNodeWithText("Убрать из списка желаний").performScrollTo().performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Хочу попробовать").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Сделать чекин").performScrollTo().performClick()
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Заметка о пиве").fetchSemanticsNodes().isNotEmpty() }

@@ -71,7 +71,7 @@ import ru.krapiva.app.diary.objects
             }
         }
     }
-    deleting?.let { row -> AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить «${row.getString("name")}»?")},text={Text("Будет удалена только подборка. Чекины и wishlist сохранятся.")},confirmButton={TextButton({deleting=null;action {repository.delete(row.getString("id"))}},enabled=!busy){Text("Удалить")}},dismissButton={TextButton({deleting=null}){Text("Отмена")}}) }
+    deleting?.let { row -> AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить «${row.getString("name")}»?")},text={Text("Будет удалена только подборка. Чекины и список желаний сохранятся.")},confirmButton={TextButton({deleting=null;action {repository.delete(row.getString("id"))}},enabled=!busy){Text("Удалить")}},dismissButton={TextButton({deleting=null}){Text("Отмена")}}) }
 }
 
 @Composable fun AddToCollection(api: AccountApi, positionId: String) {

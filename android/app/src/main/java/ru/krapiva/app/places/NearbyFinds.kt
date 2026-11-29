@@ -13,7 +13,7 @@ import java.util.Locale
 
 internal enum class FindMode(val wire: String, val title: String) {
     NEW_RELEASES("new_releases", "Что нового рядом"),
-    WISHLIST("wishlist", "В моём wishlist"),
+    WISHLIST("wishlist", "В моём списке желаний"),
     UNTRIED("untried", "Ещё не пробовал"),
     FAVORITE("favorite", "Мои любимые стили"),
     RECOMMENDED("recommended", "Рекомендовано мне"),
@@ -24,7 +24,7 @@ internal enum class FindSort(val wire: String, val title: String) {
     DISTANCE("distance", "Ближе к точке поиска"),
     MATCHES("matches", "Больше совпадений"),
     UNTRIED("untried", "Больше непробованных позиций"),
-    WISHLIST("wishlist", "Больше совпадений с wishlist"),
+    WISHLIST("wishlist", "Больше совпадений со списком желаний"),
     RELEVANCE("relevance", "Лучше соответствие предпочтениям"),
     FRESHNESS("freshness", "Самое свежее меню"),
 }
@@ -58,7 +58,7 @@ internal data class FindMatch(
 ) {
     val explanation: String get() = reasons.mapNotNull {
         when (it) {
-            "wishlist" -> "Из wishlist"
+            "wishlist" -> "Из списка желаний"
             "untried" -> "Ещё не пробовал"
             "favorite" -> "Любимый стиль или семейство"
             "advisor" -> "Подбор KraPiva Advisor"

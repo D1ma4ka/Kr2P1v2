@@ -143,9 +143,9 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     fun submit(data: JSONObject, photo: String?) = task {
         if (photo != null) data.put("imageAssetId", uploads[photo] ?: upload(Uri.parse(photo)).also { uploads[photo] = it })
         val current = mutable.value.proposal
-        val response = if (current == null) repository.propose(data) else repository.edit(current.getString("id"), data.put("version", current.getInt("version")))
+        if (current == null) repository.propose(data) else repository.edit(current.getString("id"), data.put("version", current.getInt("version")))
         uploads.clear()
-        mutable.value = CatalogState(page = CatalogPage.PROPOSALS, notice = "Заявка ${response.getString("id")} сохранена на сервере.")
+        mutable.value = CatalogState(page = CatalogPage.PROPOSALS, notice = "Предложение отправлено на проверку.")
         history.clear()
         // Fetch explicitly here to preserve the successful submission notice.
         val (page, offline) = repository.read("v1/me/position-proposals?limit=20")

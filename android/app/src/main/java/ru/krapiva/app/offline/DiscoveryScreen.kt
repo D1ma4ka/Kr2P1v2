@@ -34,7 +34,7 @@ import ru.krapiva.app.designsystem.*
             block("Для тебя",recommendations.take(3).map{it.card to it.reason})
             block("Из любимых стилей",recommendations.filter{it.card.style in source.checkins.filter{r->(r.quarters ?: 0)>=16}.mapNotNull{r->r.style}}.map{it.card to (it.card.style ?: "")})
             block("Мои недавние находки",source.checkins.sortedByDescending{it.occurredAt}.distinctBy{it.positionId}.take(5).map{RecommendationCard(it.positionId,it.name,it.brewery,it.style) to "Из моих доступных записей"})
-            block("Хочу попробовать",cards.filter{it.id in source.wishlist}.map{it to "Из доступной копии wishlist"})
+            block("Хочу попробовать",cards.filter{it.id in source.wishlist}.map{it to "Из сохранённого списка желаний"})
             block("Может понравиться",recommendations.drop(3).map{it.card to it.reason})
         } ?: run { if(!error)LinearProgressIndicator(Modifier.fillMaxWidth()) }
         Button(openCatalog){Text("Перейти в каталог")}

@@ -364,7 +364,7 @@ private fun MenuPositionCard(
             Text(if (position.available) "В наличии по меню" else "Нет в наличии", color = KraPivaColors.Muted)
             if (finds != null) {
                 val tried = if (position.tried) "Пробовал" else "Ещё не пробовал"
-                Text(if (finds.wished) "$tried · В wishlist" else tried)
+                Text(if (finds.wished) "$tried · В списке желаний" else tried)
                 Text(finds.explanation, color = KraPivaColors.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }

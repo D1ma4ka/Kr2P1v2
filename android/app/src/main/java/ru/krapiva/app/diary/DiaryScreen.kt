@@ -296,16 +296,16 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
     data?.let { Summary(it) };if(offline)Text("Статистика · сохранённая копия",color = KraPivaColors.Muted)
     if(error)Text("Статистика недоступна. Откройте раздел и повторите запрос.",color = KraPivaColors.Muted)
     Row { TextButton({ open("DIARY") }) { Text("Коллекция") };TextButton({ open("STATISTICS") }) { Text("Статистика") } }
-    Row { TextButton({ open("UNIQUE") }) { Text("Уникальные") };TextButton({ open("WISHLIST") }) { Text("Wishlist") } }
+    Row { TextButton({ open("UNIQUE") }) { Text("Уникальные") };TextButton({ open("WISHLIST") }) { Text("Список желаний") } }
 }
 @Composable fun PositionDiaryActions(api: AccountApi,id: String,newCheckin: () -> Unit) {
     var stats by remember(id) { mutableStateOf<JSONObject?>(null) };var wished by remember(id) { mutableStateOf(false) };var busy by remember(id) { mutableStateOf(true) };var error by remember(id) { mutableStateOf<String?>(null) };var offline by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(id) { try { val s = api.catalogGet("v1/positions/$id/statistics");stats = s.first;offline = s.second;wished = api.catalogGet("v1/me/wishlist/$id").first.getBoolean("wished") }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = "Агрегаты или wishlist недоступны. Обновите карточку." }finally { busy = false } }
+    LaunchedEffect(id) { try { val s = api.catalogGet("v1/positions/$id/statistics");stats = s.first;offline = s.second;wished = api.catalogGet("v1/me/wishlist/$id").first.getBoolean("wished") }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = "Не удалось загрузить статистику или список желаний. Обновите карточку." }finally { busy = false } }
     DiaryButton("Сделать чекин",!busy,newCheckin)
     stats?.let { s -> DiaryCard { Text("Доступные вам чекины: ${s.getInt("totalCheckins")} · пользователей: ${s.getInt("users")}");Text("Оценок: ${s.getInt("ratedCheckins")} · средняя: ${DiaryNumbers.average(s.text("averageRating"))}");Text("Лично: ${s.getInt("personalCheckins")} чекинов · средняя ${DiaryNumbers.average(s.text("personalAverageRating"))}",color = KraPivaColors.Muted);if(offline)Text("Сохранённые агрегаты",color = KraPivaColors.Muted) } }
     error?.let { Text(it,color = KraPivaColors.Error) }
-    TextButton({ busy = true;scope.launch { try { val result = api.json("v1/me/wishlist/$id",if(wished)"DELETE" else "PUT");wished = result.getBoolean("wished");api.invalidateDiary();error = null }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = if(e is ru.krapiva.app.account.ApiFailure)e.message else if(e is java.io.IOException)"Не удалось изменить wishlist. Нужна связь с сервером." else "Не удалось изменить wishlist. Повторите запрос." }finally { busy = false } } },enabled = !busy && !offline) { Text(if(wished)"Убрать из wishlist" else "Хочу попробовать") }
+    TextButton({ busy = true;scope.launch { try { val result = api.json("v1/me/wishlist/$id",if(wished)"DELETE" else "PUT");wished = result.getBoolean("wished");api.invalidateDiary();error = null }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = if(e is ru.krapiva.app.account.ApiFailure)e.message else if(e is java.io.IOException)"Не удалось изменить список желаний. Нужна связь с сервером." else "Не удалось изменить список желаний. Повторите запрос." }finally { busy = false } } },enabled = !busy && !offline) { Text(if(wished)"Убрать из списка желаний" else "Хочу попробовать") }
 }
 
 

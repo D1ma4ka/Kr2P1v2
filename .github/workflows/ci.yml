@@ -1,5 +1,8 @@
 name: Foundation checks
 on:
+  push:
+    branches: [p10/pre-release-quality-audit]
+    paths: ['android/**', 'backend/**', '.github/workflows/ci.yml']
   pull_request:
     paths:
       - 'android/**'
@@ -36,7 +39,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+          if [[ "$EVENT_NAME" == workflow_dispatch || "$EVENT_NAME" == push ]]; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
           elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
             echo 'android=false' >> "$GITHUB_OUTPUT"
@@ -88,8 +91,8 @@ jobs:
           cmdline-tools-version: '12266719'
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
-      - name: Install pinned SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'platforms;android-35' 'build-tools;35.0.0'
       - name: Build and lint
         working-directory: android
         run: |

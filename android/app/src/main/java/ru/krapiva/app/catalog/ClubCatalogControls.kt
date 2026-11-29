@@ -65,7 +65,7 @@ import ru.krapiva.app.diary.DiaryNumbers
                 finally { busy = false }
             }
         },enabled = known && !busy && !offline) {
-            ClubGlyph(ClubIcon.BOOKMARK,color = if(wished)KraPivaColors.Amber else KraPivaColors.Cream,description = if(wished) "Убрать из wishlist" else "Хочу попробовать")
+            ClubGlyph(ClubIcon.BOOKMARK,color = if(wished)KraPivaColors.Amber else KraPivaColors.Cream,description = if(wished) "Убрать из списка желаний" else "Хочу попробовать")
         }
         if(failed) TextButton({busy=true;failed=false;revision++},enabled = !busy) {Text("Повторить",style = MaterialTheme.typography.bodySmall,color = KraPivaColors.Error)}
     }
