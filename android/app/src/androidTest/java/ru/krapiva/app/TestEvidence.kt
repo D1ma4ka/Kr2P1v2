@@ -17,8 +17,12 @@ object TestEvidence {
         check(!UiDevice.getInstance(instrumentation).hasObject(By.res("android", "aerr_close"))) {
             "An Android crash/ANR dialog obscures the screenshot; visual acceptance fails"
         }
-        val context = instrumentation.targetContext
         val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try { saveBitmap(name, bitmap) } finally { bitmap.recycle() }
+    }
+
+    fun saveBitmap(name: String, bitmap: Bitmap) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)

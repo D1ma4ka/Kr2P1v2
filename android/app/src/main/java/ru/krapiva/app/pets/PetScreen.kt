@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -16,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -43,7 +41,7 @@ import java.util.UUID
 private const val Api = "v1/pets/"
 private val Slots = mapOf(
     "head" to "Головной убор", "face" to "Очки", "torso_base" to "Базовая одежда", "torso_outer" to "Верхняя одежда",
-    "neck" to "Шея", "wrist" to "Запястье", "accessory" to "Аксессуар", "effect" to "Эффект",
+    "legs" to "Нижняя одежда", "footwear" to "Обувь", "neck" to "Шея", "wrist" to "Запястье", "accessory" to "Аксессуар", "effect" to "Эффект",
     "shelf_slot_01" to "Полка 1", "shelf_slot_02" to "Полка 2", "shelf_slot_03" to "Полка 3", "shelf_slot_04" to "Полка 4",
     "wall_left" to "Стена слева", "wall_center" to "Стена в центре", "wall_right" to "Стена справа",
     "table_top" to "Столешница", "floor_left" to "Пол слева", "floor_right" to "Пол справа",
@@ -69,6 +67,7 @@ internal fun PetScreen(
     var snapshot by remember(owner) { mutableStateOf<JSONObject?>(null) }
     var definitions by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var items by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var campaigns by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var history by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var historyCursor by remember(owner) { mutableStateOf<String?>(null) }
     var offline by remember(owner) { mutableStateOf(false) }
@@ -76,11 +75,12 @@ internal fun PetScreen(
     var error by remember(owner) { mutableStateOf<String?>(null) }
     var page by rememberSaveable(owner) { mutableStateOf(PetPage.ROOM) }
     var code by rememberSaveable(owner) { mutableStateOf("") }
-    var storeFilter by rememberSaveable(owner) { mutableStateOf("food") }
+    var storeFilter by rememberSaveable(owner) { mutableStateOf(PetCategory.FOOD) }
+    var sectionShop by rememberSaveable(owner) { mutableStateOf(false) }
     var pageLimit by rememberSaveable(owner) { mutableIntStateOf(12) }
     var serving by remember(owner) { mutableStateOf<JSONObject?>(null) }
-    var fitting by remember(owner) { mutableStateOf<JSONObject?>(null) }
-    var fittingSlot by remember(owner) { mutableStateOf<String?>(null) }
+    var selection by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var selectedSlot by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var gesture by remember(owner) { mutableStateOf(PetGesture("greet")) }
     var lastGesture by remember(owner) { mutableLongStateOf(0) }
     var tapped by remember(owner) { mutableStateOf(false) }
@@ -114,9 +114,15 @@ internal fun PetScreen(
         }
         act(next,gesture.priority)
     }
+    fun resetSelection() {
+        selection=null
+        selectedSlot=null
+        pageLimit=12
+    }
     fun drill(next: PetPage) {
-        fitting=null
-        fittingSlot=null
+        resetSelection()
+        sectionShop=false
+        if(next==PetPage.SHOP) storeFilter=PetCategory.FOOD
         error=null
         page=next
         if(next==PetPage.FOOD) act("sit",3)
@@ -126,6 +132,7 @@ internal fun PetScreen(
         snapshot=confirmed
         definitions=starterList.getJSONArray("items").objects()
         items=shopList.getJSONArray("items").objects()
+        campaigns=shopList.optJSONArray("campaigns")?.objects().orEmpty()
         offline=cached
     }
     suspend fun load()=coroutineScope {
@@ -213,7 +220,12 @@ internal fun PetScreen(
             serving=null
         }
     }
-    BackHandler(page!=PetPage.ROOM) { drill(PetPage.ROOM) }
+    BackHandler(page!=PetPage.ROOM) {
+        if(sectionShop) {
+            sectionShop=false
+            resetSelection()
+        } else drill(PetPage.ROOM)
+    }
 
     val adornments=mutableMapOf<String,JSONObject>()
     snapshot?.optJSONObject("equipped")?.let { equipped ->
@@ -221,14 +233,12 @@ internal fun PetScreen(
             byDefinition[instance.optString("definitionId")]?.let { adornments[slot]=it }
         } }
     }
-    if(fitting?.optString("kind")=="wear") fittingSlot?.let { adornments[it]=fitting!! }
     val decorations=mutableMapOf<String,JSONObject>()
     snapshot?.optJSONObject("decor")?.let { decor ->
         decor.keys().forEach { slot -> byInstance[decor.optString(slot)]?.let { instance ->
             byDefinition[instance.optString("definitionId")]?.let { decorations[slot]=it }
         } }
     }
-    if(fitting?.optString("kind")=="decor") fittingSlot?.let { decorations[it]=fitting!! }
 
     val scroll=rememberScrollState()
     LaunchedEffect(page) { scroll.scrollTo(0) }
@@ -288,13 +298,17 @@ internal fun PetScreen(
                                 KrapiCoinMark()
                                 Text(" ${snapshot?.optInt("balance")} KC", modifier = Modifier.testTag("pet-balance"))
                             }
-                            if (page != PetPage.SHOP) TextButton({ drill(PetPage.SHOP) }) { Text("Магазин") }
+                            if (page == PetPage.ROOM) TextButton(
+                                { drill(PetPage.SHOP) }, Modifier.testTag("pet-page-SHOP"),
+                            ) { Text("Магазин") }
                         }
                     }
-                    val room: @Composable () -> Unit = {
+                    val room: @Composable (Map<String, JSONObject>, Map<String, JSONObject>, Boolean) -> Unit = {
+                            displayedDecor, displayedWear, interactive ->
                         KraRoom(
-                            api, rig, gesture, adornments, decorations, offline, page == PetPage.WARDROBE, serving,
-                            maxSceneWidth = maxSceneWidth,
+                            api, rig, gesture, displayedWear, displayedDecor, offline, false, serving,
+                            maxSceneWidth = if (interactive) maxSceneWidth else 216.dp,
+                            interactive = interactive,
                             onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
                             onWardrobe = { drill(PetPage.WARDROBE) },
                             onShelf = { drill(PetPage.COLLECTION) },
@@ -323,7 +337,7 @@ internal fun PetScreen(
                                 header(Modifier.fillMaxWidth())
                                 roomActions()
                             }
-                            Box(Modifier.weight(1f)) { room() }
+                            Box(Modifier.weight(1f)) { room(decorations, adornments, true) }
                         }
                     } else {
                         val headerModifier = if (page == PetPage.ROOM) {
@@ -331,107 +345,189 @@ internal fun PetScreen(
                         } else Modifier.fillMaxWidth()
                         header(headerModifier)
                         if (page != PetPage.ROOM) TextButton({ drill(PetPage.ROOM) }) { Text("В комнату") }
-                        if (page in setOf(PetPage.ROOM, PetPage.WARDROBE, PetPage.FOOD) || fitting != null) room()
                         if (page == PetPage.ROOM) {
+                            room(decorations, adornments, true)
                             Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
                                 roomActions()
                             }
                         }
                     }
-                    val preview:(JSONObject)->Unit={ item ->
-                        fitting=item
-                        fittingSlot=item.getJSONArray("slots").optString(0).takeIf { it.isNotBlank() }
-                    }
                     when(page) {
                         PetPage.ROOM -> Unit
-                        PetPage.SHOP -> {
-                            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                listOf("food" to "Лакомства","wear" to "Одежда","decor" to "Интерьер").forEach { (key,label) ->
-                                    FilterChip(storeFilter==key,{storeFilter=key;pageLimit=12;fitting=null;fittingSlot=null},{Text(label)})
-                                }
+                        PetPage.SHOP, PetPage.WARDROBE, PetPage.DECOR, PetPage.COLLECTION, PetPage.FOOD -> {
+                            val category = when (page) {
+                                PetPage.WARDROBE -> PetCategory.WEAR
+                                PetPage.DECOR -> PetCategory.DECOR
+                                PetPage.FOOD -> PetCategory.FOOD
+                                else -> storeFilter
                             }
-                            val listed=items.filter { it.optBoolean("forSale") && it.optString("kind")==storeFilter }.filter { item ->
-                                val compatible=item.getJSONArray("compatiblePets")
-                                (compatible.length()==0 || (0 until compatible.length()).any { compatible.getString(it)==petId }) &&
-                                    (item.optString("kind")=="food" || inventory.none { it.optString("definitionId")==item.optString("id") })
-                            }
-                            fitting?.let { item ->
-                                val price=item.optInt("price")
-                                fittingSlot?.let { Text(Slots[it] ?: it) }
-                                Button({mutate("purchase",JSONObject().put("definitionId",item.getString("id")),clip="purchase"){
-                                    fitting=null;fittingSlot=null;page=PetPage.ROOM
-                                }},enabled=!busy && !offline && item.optBoolean("forSale") && (snapshot?.optInt("balance") ?: 0)>=price) {
-                                    Text("Купить «${item.getString("name")}» за $price KC")
-                                }
-                                TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
-                            }
-                            if(listed.isEmpty()) Text("Сейчас нет предложений.")
-                            listed.take(pageLimit).forEach { item ->
-                                PetItemRow(api,item,offline,if(storeFilter=="food")"Выбрать" else "Примерить") {preview(item)}
-                            }
-                            if(listed.size>pageLimit) TextButton({pageLimit+=12}) {Text("Ещё предметы")}
-                        }
-                        PetPage.WARDROBE,PetPage.DECOR,PetPage.COLLECTION,PetPage.FOOD -> {
-                            val kind=when(page){PetPage.WARDROBE->"wear";PetPage.DECOR->"decor";PetPage.FOOD->"food";else->null}
-                            val relevant=inventory.mapNotNull { instance -> byDefinition[instance.optString("definitionId")]?.let { instance to it } }
-                                .filter { kind==null || it.second.optString("kind")==kind }
                             val collection = page == PetPage.COLLECTION
-                            val rewards = if (collection) relevant.filter { it.first.optString("source") == "partner" } else emptyList()
-                            if (collection) {
-                                Text("Памятные награды", style = MaterialTheme.typography.titleMedium)
-                                if (rewards.isEmpty()) Text("Здесь появятся награды партнёрских событий.")
-                                TextButton({ drill(PetPage.EVENTS) }) { Text("Получить награду") }
-                            } else if (relevant.isEmpty()) {
-                                Text("Здесь появятся ваши предметы.")
-                                TextButton({ drill(PetPage.SHOP) }) { Text("Открыть магазин") }
-                            }
-                            val otherItems = if (collection) relevant - rewards.toSet() else relevant
-                            (rewards + otherItems).forEachIndexed { index, (instance, item) ->
-                                if (collection && index == rewards.size) {
-                                    Text("Другие предметы", style = MaterialTheme.typography.titleMedium)
+                            val shopping = page == PetPage.SHOP || sectionShop
+                            if (page == PetPage.SHOP) {
+                                PetShopCategories(category) {
+                                    storeFilter=it
+                                    resetSelection()
                                 }
-                                val target=instance.getString("id")
-                                val slotMap=snapshot?.optJSONObject(if(kind=="decor")"decor" else "equipped")
-                                val current=slotMap?.keys()?.asSequence()?.firstOrNull { slotMap.optString(it)==target }
-                                val action=when {
-                                    kind=="food" -> "Угостить"
-                                    current!=null -> "Снять"
-                                    kind!=null -> "Примерить"
+                            } else if (!collection) {
+                                PetCatalogTabs(category, shopping) {
+                                    sectionShop=it
+                                    resetSelection()
+                                    if (page==PetPage.FOOD && it) gesture=PetGesture("idle",sequence=gesture.sequence+1)
+                                    if (page==PetPage.FOOD && !it) act("sit",3)
+                                }
+                            }
+                            val owned = inventory.groupBy { it.getString("definitionId") }
+                            val equipped = snapshot?.optJSONObject("equipped") ?: JSONObject()
+                            val placed = snapshot?.optJSONObject("decor") ?: JSONObject()
+                            val balance = snapshot?.optInt("balance") ?: 0
+                            fun currentSlot(map: JSONObject, id: String?) =
+                                map.keys().asSequence().firstOrNull { id != null && map.optString(it) == id }
+                            val cards = if (shopping) items.filter { item ->
+                                item.optString("kind")==category.kind && item.optBoolean("enabled",true) &&
+                                    !item.isNull("price") && (category!=PetCategory.WEAR || item.canWear(rig))
+                            }.map { item ->
+                                val instances = owned[item.getString("id")].orEmpty()
+                                val status = when {
+                                    category==PetCategory.WEAR && instances.any { currentSlot(equipped,it.getString("id"))!=null } -> "Надето"
+                                    category==PetCategory.DECOR && instances.any { currentSlot(placed,it.getString("id"))!=null } -> "Размещено"
+                                    category!=PetCategory.FOOD && instances.isNotEmpty() -> "Куплено"
+                                    !item.optBoolean("forSale") -> "Недоступно"
+                                    balance<item.getInt("price") -> "Недостаточно монет"
+                                    instances.isNotEmpty() -> "Куплено · ${instances.size}"
                                     else -> null
                                 }
-                                PetItemRow(api,item,offline,action) {
-                                    when {
-                                        kind=="food" -> mutate("consume",JSONObject().put("itemId",target),clip="eat"){
-                                            serving=item
-                                            page=PetPage.ROOM
+                                PetCatalogCard(item,status=status,count=instances.size)
+                            } else inventory.mapNotNull { instance ->
+                                val item = byDefinition[instance.getString("definitionId")] ?: return@mapNotNull null
+                                val kind = item.getString("kind")
+                                val id = instance.getString("id")
+                                val relevant = if (collection) {
+                                    instance.optString("source")=="partner" || item.optBoolean("collectible")
+                                } else kind==category.kind && (category!=PetCategory.WEAR || item.canWear(rig))
+                                if (!relevant) return@mapNotNull null
+                                val status = when {
+                                    !item.optBoolean("enabled",true) -> "Недоступно"
+                                    currentSlot(equipped,id)!=null -> "Надето"
+                                    currentSlot(placed,id)!=null -> "На полке".takeIf { collection } ?: "Размещено"
+                                    else -> null
+                                }
+                                PetCatalogCard(item,instance,status)
+                            }
+                            val selected = cards.firstOrNull { it.id == selection }
+                            val item = selected?.item
+                            val kind = item?.optString("kind")
+                            val target = selected?.instance?.getString("id")
+                            val allowedSlots = when {
+                                item==null -> emptyList()
+                                collection -> item.strings("shelfSlots").ifEmpty {
+                                    if (kind=="decor") item.strings("slots").filter { it.startsWith("shelf_slot_") }
+                                    else emptyList()
+                                }
+                                else -> item.strings("slots")
+                            }
+                            val wearing = currentSlot(equipped,target)
+                            val placement = currentSlot(placed,target)
+                            val slot = selectedSlot?.takeIf { it in allowedSlots }
+                                ?: (if (collection || kind=="decor") placement else wearing).takeIf { it in allowedSlots }
+                                ?: allowedSlots.firstOrNull()
+                            val furniturePreview = slot!=null && (kind=="decor" || collection)
+                            if (furniturePreview && item!=null && slot!=null) {
+                                val staged=decorations.filterKeys { it!=placement } + (slot to item)
+                                room(staged,adornments.filterKeys { it!=wearing },false)
+                            } else {
+                                val staged = if (!collection && kind=="wear" && item!=null && slot!=null) {
+                                    adornments + (slot to item)
+                                } else adornments
+                                PetShowcase(api,rig,gesture,staged,item?.takeIf { kind!="wear" || collection },offline)
+                            }
+                            if (item!=null) {
+                                Text(item.getString("name"), style=MaterialTheme.typography.titleMedium)
+                                if (collection) item.optString("series").takeIf { it.isNotBlank() && it!="null" }?.let {
+                                    Text(it,style=MaterialTheme.typography.labelMedium)
+                                }
+                                selected.status?.let { Text(it,style=MaterialTheme.typography.labelLarge) }
+                                if (allowedSlots.size>1) {
+                                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        allowedSlots.forEach { option ->
+                                            FilterChip(option==slot,{selectedSlot=option},{Text(Slots[option] ?: option)})
                                         }
-                                        current!=null -> mutate("${if(kind=="decor")"decor" else "wear"}/$current",JSONObject().put("itemId",JSONObject.NULL),"PUT")
-                                        else -> preview(item)
+                                    }
+                                }
+                                val enabled = !offline && !busy && item.optBoolean("enabled",true)
+                                when {
+                                    shopping && (kind=="food" || selected.count==0) -> {
+                                        val price=item.getInt("price")
+                                        Button({
+                                            mutate("purchase",JSONObject().put("definitionId",item.getString("id")),clip="purchase")
+                                        }, modifier=Modifier.testTag("pet-buy"),
+                                            enabled=enabled && item.optBoolean("forSale") && balance>=price) {
+                                            Text("Купить за $price KC")
+                                        }
+                                    }
+                                    !shopping && !collection && kind=="food" && target!=null -> {
+                                        Button({
+                                            mutate("consume",JSONObject().put("itemId",target),clip="eat") {
+                                                serving=item
+                                                drill(PetPage.ROOM)
+                                            }
+                                        },enabled=enabled) { Text("Угостить") }
+                                    }
+                                    !shopping && slot!=null && target!=null -> {
+                                        val decorating=collection || kind=="decor"
+                                        val endpoint=if (decorating) "decor" else "wear"
+                                        val original=if (decorating) placement else wearing
+                                        val reaction=when {
+                                            decorating -> "inspect"
+                                            slot=="head" -> "adjust_hat"
+                                            slot=="face" -> "adjust_glasses"
+                                            else -> "adjust_clothes"
+                                        }
+                                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            if (original!=slot) Button({
+                                                mutate("$endpoint/$slot",JSONObject().put("itemId",target),"PUT",reaction)
+                                            },enabled=enabled) { Text(if (decorating) "Разместить" else "Надеть") }
+                                            if (original!=null) OutlinedButton({
+                                                mutate("$endpoint/$original",JSONObject().put("itemId",JSONObject.NULL),"PUT") {
+                                                    selection=null
+                                                    selectedSlot=null
+                                                }
+                                            },enabled=!busy && !offline) { Text("Снять") }
+                                        }
                                     }
                                 }
                             }
-                            fitting?.takeIf { kind in setOf("wear","decor") }?.let { item ->
-                                val own=relevant.firstOrNull { it.second.optString("id")==item.optString("id") }?.first
-                                fittingSlot?.let { slot ->
-                                    val slots=item.getJSONArray("slots")
-                                    if(slots.length()>1) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                        (0 until slots.length()).map { slots.getString(it) }.forEach { newSlot ->
-                                            FilterChip(newSlot==slot,{fittingSlot=newSlot},{Text(Slots[newSlot] ?: newSlot)})
-                                        }
-                                    }
-                                    Button({
-                                        val reaction=when { kind=="decor"->"inspect";slot=="head"->"adjust_hat";slot=="face"->"adjust_glasses";else->"adjust_clothes" }
-                                        mutate("$kind/$slot",JSONObject().put("itemId",own?.getString("id")),"PUT",reaction) {
-                                            page=PetPage.ROOM;fitting=null;fittingSlot=null
-                                        }
-                                    },enabled=own!=null && !busy && !offline) { Text("Применить · ${Slots[slot] ?: slot}") }
-                                }
-                                TextButton({fitting=null;fittingSlot=null}){Text("Закрыть примерку")}
+                            if (cards.isEmpty()) {
+                                Text(when {
+                                    collection -> "Здесь появятся памятные вещи и трофеи."
+                                    shopping -> "Сейчас нет предложений."
+                                    else -> "У вас пока нет предметов в этом разделе."
+                                })
                             }
+                            if (collection) TextButton({ drill(PetPage.EVENTS) }) { Text("Получить награду") }
+                            PetCatalogGrid(api,cards.take(pageLimit),selection,offline,shopping) {
+                                selection=it
+                                selectedSlot=null
+                                error=null
+                                scope.launch { scroll.scrollTo(0) }
+                            }
+                            if (cards.size>pageLimit) TextButton({ pageLimit+=12 }) { Text("Ещё предметы") }
                         }
                         PetPage.EVENTS -> {
                             Text("Партнёрская награда",style=MaterialTheme.typography.titleMedium)
                             Text("Введите код события или отсканируйте QR.")
+                            campaigns.forEach { campaign ->
+                                val item = byDefinition[campaign.optString("itemId")]
+                                if (item != null) {
+                                    Text(item.getString("name"), style=MaterialTheme.typography.titleSmall)
+                                    Text(when (campaign.optString("status")) {
+                                        "available" -> "За подтверждённое участие"
+                                        "upcoming" -> "Скоро"
+                                        "ended" -> "Событие завершено"
+                                        "exhausted" -> "Награды закончились"
+                                        else -> "Недоступно"
+                                    }, style=MaterialTheme.typography.labelMedium)
+                                }
+                            }
                             PetRewardScanner(!busy && !offline,rewardCamera) { code=it }
                             OutlinedTextField(code,{code=it.take(195)},Modifier.fillMaxWidth(),label={Text("Код события")},singleLine=true)
                             Button({mutate("redeem",JSONObject().put("code",code.trim()),clip="celebrate"){code="";page=PetPage.ROOM}},
@@ -465,23 +561,9 @@ internal fun PetScreen(
     }
 }
 
-@Composable
-private fun PetItemRow(api:AccountApi,item:JSONObject,offline:Boolean,action:String?,select:()->Unit) {
-    val image=rememberItemArt(api,item,offline)
-    Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        image?.let { Image(it.asImageBitmap(),null,Modifier.size(44.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(item.getString("name"),style=MaterialTheme.typography.titleSmall)
-            if(item.optBoolean("forSale")) Text("${item.optInt("price")} KC",style=MaterialTheme.typography.labelSmall)
-        }
-        if(action!=null) TextButton(select,Modifier.testTag("pet-item-${item.optString("id")}"),enabled=!offline || action=="Примерить") {Text(action)}
-    }
-}
-
 private suspend fun loadArt(api:AccountApi,file:File,hash:String,offline:Boolean):Bitmap? = withContext(Dispatchers.IO) {
     if(!hash.matches(Regex("[0-9a-f]{64}"))) return@withContext null
-    if(file.isFile) return@withContext BitmapFactory.decodeFile(file.path)
+    if(file.isFile) BitmapFactory.decodeFile(file.path)?.let { return@withContext it }
     if(offline) return@withContext null
     try {
         val bytes=api.bytes(Api+"art/$hash")
@@ -495,9 +577,12 @@ private suspend fun loadArt(api:AccountApi,file:File,hash:String,offline:Boolean
       catch(_:Exception) { null }
 }
 @Composable
-internal fun rememberItemArt(api:AccountApi,item:JSONObject,offline:Boolean):Bitmap? {
+internal fun rememberItemArt(api:AccountApi,item:JSONObject,offline:Boolean):Bitmap? =
+    rememberPetArt(api,item.optString("assetHash"),offline)
+
+@Composable
+internal fun rememberPetArt(api:AccountApi,hash:String,offline:Boolean):Bitmap? {
     val context=LocalContext.current
-    val hash=item.optString("assetHash")
     val art by produceState<Bitmap?>(null,hash,offline) {
         value=null
         val directory=File(context.cacheDir,"krapet-assets").apply { mkdirs() }

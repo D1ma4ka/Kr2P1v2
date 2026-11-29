@@ -15622,6 +15622,8 @@ paths:
               - wrist
               - accessory
               - effect
+              - legs
+              - footwear
           in: path
           name: slot
           required: true

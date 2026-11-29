@@ -362,6 +362,56 @@
       "rotation": 0,
       "scale": 1.13,
       "depth": 100
+    },
+    "legs": {
+      "bone": "root",
+      "position": [
+        427,
+        899
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "depth": 30
+    },
+    "leg_left": {
+      "bone": "leg_left",
+      "position": [
+        362,
+        967
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "depth": 26
+    },
+    "shoe_left": {
+      "bone": "leg_left",
+      "position": [
+        362,
+        1046
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "depth": 28
+    },
+    "leg_right": {
+      "bone": "leg_right",
+      "position": [
+        665,
+        966
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "depth": 27
+    },
+    "shoe_right": {
+      "bone": "leg_right",
+      "position": [
+        665,
+        1045
+      ],
+      "rotation": 0,
+      "scale": 1,
+      "depth": 29
     }
   },
   "clips": {

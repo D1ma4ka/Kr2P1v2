@@ -221,6 +221,209 @@ class PetAcceptanceTest {
         clickText("Светлая")
     }
 
+    private fun shopFixture(): Pair<AccountViewModel, JSONObject> {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json"),
+        ).use { JSONObject(String(it.readBytes())) }
+        lateinit var model: AccountViewModel
+        compose.runOnIdle { model=ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(75_000) { !model.state.value.busy }
+        compose.runOnIdle { model.login(fixture.getString("email"),fixture.getString("password")) }
+        compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile!=null }
+        awaitTag("nav-PETS")
+        return model to fixture
+    }
+
+    @Test fun p106ShopWardrobeAndCollectibles() {
+        val (model, fixture) = shopFixture()
+        fun state() = runBlocking { model.api.json("v1/pets/state") }
+        fun enter(section: String) {
+            awaitTag("pet-page-$section")
+            reveal(tag("pet-page-$section")).performClick()
+        }
+        fun card(id: String) {
+            awaitTag("pet-item-$id")
+            reveal(tag("pet-item-$id")).performClick()
+        }
+        fun buy() {
+            awaitTag("pet-buy")
+            reveal(tag("pet-buy")).performClick()
+        }
+        tag("nav-PETS").performClick()
+        awaitTag("kra-room")
+        assertEquals(23,state().getInt("balance"))
+
+        enter("SHOP")
+        awaitTag("pet-item-burger")
+        TestEvidence.screenshot("p106-shop-food.png")
+        card("burger")
+        buy()
+        awaitText("Куплено · 1")
+        assertEquals(22,state().getInt("balance"))
+        clickText("В комнату")
+        enter("FOOD")
+        awaitTag("pet-shop-tab")
+        tag("pet-shop-tab").performClick()
+        awaitTag("pet-item-fries")
+        tag("pet-item-crew_tee").assertDoesNotExist()
+        clickText("Мои лакомства")
+        card("burger")
+        clickText("Угостить")
+        awaitTag("kra-room")
+        assertEquals(0,state().getJSONArray("inventory").length())
+
+        enter("WARDROBE")
+        awaitText("Мои вещи")
+        tag("pet-shop-tab").performClick()
+        awaitTag("pet-item-crew_tee")
+        tag("pet-item-burger").assertDoesNotExist()
+        card("crew_tee")
+        reveal(tag("pet-buy"))
+        TestEvidence.screenshot("p106-shop-fitting.png")
+        buy()
+        awaitText("Куплено")
+        clickText("Мои вещи")
+        card("crew_tee")
+        clickText("Надеть")
+        awaitText("Надето")
+        reveal(text("Снять"))
+        TestEvidence.screenshot("p106-wardrobe-equipped.png")
+        val shirt = state().getJSONObject("equipped").getString("torso_base")
+        clickText("В комнату")
+        awaitPet(equipped=1,itemName="Футболка")
+        compose.activityRule.scenario.recreate()
+        awaitTag("nav-PETS")
+        tag("nav-PETS").performClick()
+        awaitPet(equipped=1,itemName="Футболка")
+        assertEquals(shirt,state().getJSONObject("equipped").getString("torso_base"))
+        enter("WARDROBE")
+        card("crew_tee")
+        clickText("Снять")
+        compose.waitUntil(75_000) {
+            compose.onAllNodesWithText("Снять").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(0,state().getJSONObject("equipped").length())
+        tag("pet-shop-tab").performClick()
+        card("hoodie")
+        awaitText("Недостаточно монет")
+        tag("pet-buy").assertIsNotEnabled()
+
+        clickText("В комнату")
+        enter("DECOR")
+        tag("pet-shop-tab").performClick()
+        awaitTag("pet-item-green_fern")
+        tag("pet-item-burger").assertDoesNotExist()
+        card("green_fern")
+        buy()
+        awaitText("Куплено")
+        clickText("Мой декор")
+        card("green_fern")
+        clickText("Разместить")
+        awaitText("Размещено")
+        assertTrue(state().getJSONObject("decor").has("floor_left"))
+
+        clickText("В комнату")
+        enter("EVENTS")
+        awaitText("Код события")
+        reveal(text("Код события")).performTextInput(fixture.getString("qr"))
+        clickText("Получить награду")
+        awaitTag("kra-room")
+        enter("COLLECTION")
+        card("partner_badge")
+        clickText("Разместить")
+        awaitText("На полке")
+        reveal(text("Снять"))
+        TestEvidence.screenshot("p106-collection.png")
+        val reward = state().getJSONObject("decor").getString("shelf_slot_01")
+        clickText("В комнату")
+        enter("EVENTS")
+        awaitText("Код события")
+        reveal(text("Код события")).performTextInput(fixture.getString("qr"))
+        clickText("Получить награду")
+        awaitText("Эта награда уже в коллекции")
+        assertEquals(reward,state().getJSONObject("decor").getString("shelf_slot_01"))
+        assertEquals(1,state().getJSONArray("inventory").objects().count { it.getString("source")=="partner" })
+    }
+
+    @Test fun renderP106WardrobeMatrixOnAndroidCanvas() {
+        val (model, _) = shopFixture()
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val indexed = runBlocking { model.api.json("v1/pets/catalog").getJSONArray("items").objects() }
+            .associateBy { it.getString("id") }
+        val tee="crew_tee"
+        val hoodie="hoodie"
+        val shirt="linen_shirt"
+        val jeans="blue_jeans"
+        val hat="baseball_cap"
+        val glasses="round_glasses"
+        val watch="field_watch"
+        val shoes="sneakers"
+        val rows = listOf(
+            "Без одежды" to emptyList(),
+            "Футболка" to listOf(tee),
+            "Худи" to listOf(hoodie),
+            "Рубашка" to listOf(shirt),
+            "Джинсы" to listOf(jeans),
+            "Кепка" to listOf(hat),
+            "Очки" to listOf(glasses),
+            "Часы" to listOf(watch),
+            "Кроссовки" to listOf(shoes),
+            "Комплект с худи" to listOf(tee,hoodie,jeans,hat,glasses,watch,shoes),
+            "Комплект с рубашкой" to listOf(tee,shirt,jeans,hat,glasses,watch,shoes),
+        )
+        val cell = 198
+        val side = 190
+        val top = 105
+        val bitmap = Bitmap.createBitmap(side+starters.size*cell+12,top+rows.size*cell+12,Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val cache = mutableMapOf<String,Bitmap>()
+        fun label(value: String, x: Float, y: Float, size: Float) {
+            paint.color = 0xff282a24.toInt()
+            paint.textSize = size
+            canvas.drawText(value,x,y,paint)
+        }
+        try {
+            bitmap.eraseColor(0xffeee8d9.toInt())
+            label("KraPiva · P10.6", 18f, 37f, 30f)
+            label("Посадка базовых предметов гардероба", 18f, 68f, 20f)
+            for ((column, starter) in starters.withIndex()) {
+                val rig = runBlocking { PetRig.load(assets,starter.second,full=true) }
+                val left = side+column*cell
+                label(starter.first,left+9f,96f,20f)
+                for ((row, entry) in rows.withIndex()) {
+                    val y=top+row*cell
+                    if (column==0) label(entry.first,18f,y+cell/2f,16f)
+                    paint.color = if (row % 2 == 0) 0xfffaf6e8.toInt() else 0xffe3e8d6.toInt()
+                    canvas.drawRoundRect(left+2f,y+2f,left+cell-2f,y+cell-2f,13f,13f,paint)
+                    val fits = entry.second.flatMap { id ->
+                        val item = indexed.getValue(id)
+                        val specs = item.wearSpecs(rig,item.strings("slots").single())
+                        assertTrue("$id must display on ${rig.id}",specs.isNotEmpty())
+                        specs.map { spec ->
+                            val part = cache.getOrPut(spec.hash) {
+                                val bytes=runBlocking { model.api.bytes("v1/pets/art/${spec.hash}") }
+                                checkNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                            }
+                            PetFit(spec.anchor,part,spec.render)
+                        }
+                    }
+                    val scale = (cell-14f) / rig.width
+                    canvas.save()
+                    canvas.translate(left+7f,y+7f)
+                    canvas.scale(scale,scale)
+                    rig.renderer(fits)(canvas,"",0f)
+                    canvas.restore()
+                }
+            }
+            TestEvidence.saveBitmap("p106-wardrobe-matrix.png",bitmap)
+        } finally {
+            cache.values.forEach { it.recycle() }
+            bitmap.recycle()
+        }
+    }
+
     @Test fun eachApprovedStarterCanBeAdopted() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val fixture = ParcelFileDescriptor.AutoCloseInputStream(

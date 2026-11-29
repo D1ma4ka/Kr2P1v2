@@ -1,7 +1,7 @@
 name: KraPet Android debug APK
 on:
   push:
-    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign]
+    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign, p10/pet-shop-wardrobe-collectibles]
     paths:
       - 'android/**'
       - 'assets/pets/**'
@@ -123,7 +123,7 @@ jobs:
             krapet_run=(sudo -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$krapet_groups" --no-new-privs --reset-env)
           fi
           graphics=(-gpu swiftshader_indirect)
-          if [ "$GITHUB_REF_NAME" = p10/pet-room-visual-redesign ]; then
+          if [[ "$GITHUB_REF_NAME" == p10/pet-room-visual-redesign || "$GITHUB_REF_NAME" == p10/pet-shop-wardrobe-collectibles ]]; then
             graphics=(-gpu off -feature -Vulkan -cores 2 -no-metrics)
           fi
           "${krapet_run[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
@@ -150,7 +150,12 @@ jobs:
         env:
           P10_DEVICE_SCENARIOS: realRoomCatalogWalletAndPartnerReward systemStatusBarMatchesRoomThemeAcrossRecreation coldStartWithNoBackendRestoresPetAndBalance eachApprovedStarterCanBeAdopted renderKraPetFramesOnAndroidCanvas partnerScannerRedeemsDecodedQrOnlyOnce
         run: |
-          node --env-file=.env tools/p10/device-fixture.mjs work/p10-reward.txt --all-starters
+          if [ "$GITHUB_REF_NAME" = p10/pet-shop-wardrobe-collectibles ]; then
+            node --env-file=.env tools/p10/device-fixture.mjs work/p10-reward.txt --shop-fixture
+            P10_DEVICE_SCENARIOS="renderP106WardrobeMatrixOnAndroidCanvas p106ShopWardrobeAndCollectibles"
+          else
+            node --env-file=.env tools/p10/device-fixture.mjs work/p10-reward.txt --all-starters
+          fi
           adb reverse tcp:53000 tcp:53000
           adb install "${P10_APK}"
           if [ -f p10-downloaded/KraPiva-P10-debug.apk ]; then

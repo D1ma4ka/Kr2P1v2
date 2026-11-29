@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { drawList, placeItem, pose } from './rig.mjs'
@@ -122,48 +123,61 @@ test('glasses align with both eyes and the knit hat fits the neutral canvas', as
 test('all permitted catalogue outfits fit the room across the animated library', async t => {
   const catalogue = await json(new URL('items/catalog.json', catalogURL))
   const motion = await json(new URL('motion.json', catalogURL))
-  const wear = await Promise.all(catalogue.items.filter(item => item.kind === 'wear' && item.enabled !== false).map(async item => {
-    const file = await readFile(new URL(`items/${item.asset}`, catalogURL))
-    assert.equal(file.toString('ascii', 8, 16), 'WEBPVP8L', item.asset)
-    const bits = file.readUInt32LE(21)
-    const width = item.render.displayWidth ?? 300
-    const height = width * (1 + ((bits >>> 14) & 0x3fff)) / (1 + (bits & 0x3fff))
-    return { ...item, width, height }
-  }))
+  const wear = catalogue.items.filter(item => item.kind === 'wear' && item.enabled !== false)
+  const dimensions = new Map()
+  async function sprite({asset, sha256}) {
+    if (dimensions.has(asset)) return dimensions.get(asset)
+    const bytes = await readFile(new URL(`items/${asset}`, catalogURL))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, asset)
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8L', asset)
+    const bits = bytes.readUInt32LE(21)
+    const size = [1 + (bits & 0x3fff), 1 + ((bits >>> 14) & 0x3fff)]
+    dimensions.set(asset, size)
+    return size
+  }
   let outfits = 0
   let poses = 0
+  let shopOutfits = 0
   for (const entry of catalog.pets) {
     const rig = await json(new URL(entry.rig, catalogURL))
     rig.clips = { ...motion, ...rig.clips }
-    const wardrobe = wear.filter(item => !item.compatiblePets.length || item.compatiblePets.includes(rig.id))
-    const options = Object.keys(rig.anchors).map(slot => [null, ...wardrobe.filter(item => item.slots.includes(slot))])
-    const worn = new Set()
-    function countChoices(index) {
-      if (index === options.length) {
-        outfits++
-        return
-      }
-      for (const item of options[index]) {
-        if (item && worn.has(item.id)) continue
-        if (item) worn.add(item.id)
-        countChoices(index + 1)
-        if (item) worn.delete(item.id)
-      }
-    }
-    countChoices(0)
+    const wardrobe = wear.filter(item => (!item.compatiblePets.length || item.compatiblePets.includes(rig.id)) &&
+      (!item.fits || item.fits[rig.id]?.length))
+    const slots = [...new Set(wear.flatMap(item => item.slots))]
+    const options = slots.map(slot => [null, ...wardrobe.filter(item => item.slots.includes(slot))])
+    const combinations = choices => choices.reduce((total, items) => total * items.length, 1)
+    outfits += combinations(options)
+    shopOutfits += combinations(options.map(items => items.filter(item => !item || item.price !== null)))
+    assert.equal(wardrobe.filter(item => item.price !== null && item.fits?.[rig.id]?.length).length, 8, rig.id)
     const depth = slot => rig.anchors[slot].depth
-    assert.equal(new Set(Object.keys(rig.anchors).map(depth)).size, options.length)
+    assert.equal(new Set(Object.keys(rig.anchors).map(depth)).size, Object.keys(rig.anchors).length)
     assert.ok(depth('torso_base') < depth('torso_outer') && depth('torso_outer') < depth('neck'))
     assert.ok(depth('face') < depth('head'))
+    for (const side of ['left', 'right']) {
+      assert.equal(rig.anchors[`shoe_${side}`].bone, `leg_${side}`)
+      assert.ok(depth(`leg_${side}`) < depth(`shoe_${side}`))
+      assert.ok(depth(`shoe_${side}`) < depth('legs'))
+    }
 
-    // Each part has its own slot and depth. Its bounds and attachment are independent of other equipped parts.
-    const pieces = Object.entries(rig.anchors).flatMap(([slot, anchor]) => wardrobe
-      .filter(item => item.slots.includes(slot)).map(item => {
-        const { width, height, render } = item
-        const origin = [width * (render.originX ?? .5), height * (render.originY ?? .5)]
-        const offset = [render.dx ?? 0, render.dy ?? 0]
-        return { item, slot, anchor, origin, offset, corners: [[0, 0], [width, 0], [width, height], [0, height]] }
-      }))
+    // Independent pieces stay in bounds for every allowed outfit without redrawing all combinations.
+    const pieces = []
+    for (const item of wardrobe) {
+      for (const fit of item.fits?.[rig.id] ?? item.slots.map(anchor => ({anchor}))) {
+        const render = { ...item.render, ...fit.render }
+        const [sourceWidth, sourceHeight] = await sprite(fit.asset ? fit : item)
+        const width = render.displayWidth ?? 300
+        const height = width * sourceHeight / sourceWidth
+        const slot = fit.anchor
+        const anchor = rig.anchors[slot]
+        assert.ok(anchor, `${rig.id}/${item.id}: ${slot}`)
+        pieces.push({
+          item, slot, anchor, render, width, height,
+          origin: [width * (render.originX ?? .5), height * (render.originY ?? .5)],
+          offset: [render.dx ?? 0, render.dy ?? 0],
+          corners: [[0, 0], [width, 0], [width, height], [0, height]],
+        })
+      }
+    }
     const [, canvasHeight] = rig.canvas
     const footY = rig.neutral.offset[1] + rig.neutral.size[1]
     const roomViews = [320, 394, 480, 600].map(screenWidth => {
@@ -191,16 +205,16 @@ test('all permitted catalogue outfits fit the room across the animated library',
         const frame = pose(rig, clip, time, { room: true })
         poses++
         for (const piece of pieces) {
-          const { item, slot, anchor, origin, offset, corners } = piece
-          const { transform, hemScale } = placeItem(rig, frame, slot, { origin, offset, scale: item.render.scale, rotation: item.render.rotation })
+          const { item, slot, anchor, render, width, height, origin, offset, corners } = piece
+          const { transform, hemScale } = placeItem(rig, frame, slot, { origin, offset, scale: render.scale, rotation: render.rotation })
           assert.ok(hemScale > 0 && hemScale <= 1)
           if (slot.startsWith('torso_')) assert.ok(hemScale < 1)
           const [x, y] = point(transform, origin)
           const [anchorX, anchorY] = point(frame.bones[anchor.bone], [anchor.position[0] + offset[0], anchor.position[1] + offset[1]])
           assert.ok(Math.hypot(x - anchorX, y - anchorY) < 0.000001)
           for (const [localX, localY] of corners) {
-            const meshX = item.width / 2 + (localX - item.width / 2) *
-              (1 + (hemScale - 1) * (localY / item.height) ** 2)
+            const meshX = width / 2 + (localX - width / 2) *
+              (1 + (hemScale - 1) * (localY / height) ** 2)
             const [u, v] = point(transform, [meshX, localY])
             for (const view of roomViews) {
               const px = view.left + u * view.scale
@@ -215,5 +229,6 @@ test('all permitted catalogue outfits fit the room across the animated library',
       }
     }
   }
-  t.diagnostic(`${outfits} permitted outfits, including empty slots, and ${poses} poses from all five rigs`)
+  assert.equal(shopOutfits, 960)
+  t.diagnostic(`${shopOutfits} base shop outfits, ${outfits} including legacy items, and ${poses} poses from all five rigs`)
 })

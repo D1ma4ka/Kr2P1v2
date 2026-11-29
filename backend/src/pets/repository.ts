@@ -3,12 +3,18 @@ import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError, conflict, notFound} from '../http/errors.js';
 
-export const wearSlots = ['head','face','torso_base','torso_outer','neck','wrist','accessory','effect'];
-export const decorSlots = ['shelf_slot_01','shelf_slot_02','shelf_slot_03','shelf_slot_04','wall_left',
+export const wearSlots = ['head','face','torso_base','torso_outer','neck','wrist','accessory','effect','legs','footwear'];
+export const shelfSlots = ['shelf_slot_01','shelf_slot_02','shelf_slot_03','shelf_slot_04'];
+export const decorSlots = [...shelfSlots,'wall_left',
   'wall_center','wall_right','table_top','floor_left','floor_right','lighting','wallpaper','flooring'];
 type Economy = {version:number; reward:number; opening_balance:number; daily_limit:number|null; removal_policy:string};
-type Definition = {id:string; kind:string; price:number|null; slots:string[]; compatible_pets:string[]; enabled:boolean};
+type Definition = {id:string; kind:string; price:number|null; slots:string[]; compatible_pets:string[]; fits:Record<string,unknown>|null; shelf_slots:string[]; enabled:boolean};
 type Queryable = pg.Pool | pg.PoolClient;
+function fitsPet(item:Definition,pet:string) {
+  return (!item.compatible_pets.length || item.compatible_pets.includes(pet)) &&
+    (item.fits===null || Object.hasOwn(item.fits,pet));
+}
+
 const missingPet = () => new ApiError(409,'PET_REQUIRED','Сначала выберите питомца');
 
 async function config(db:Queryable) {
@@ -115,8 +121,13 @@ export async function state(pool:pg.Pool,user:string) {
     (SELECT coalesce(json_agg(json_build_object('id',id,'definitionId',definition_id,'name',name) ORDER BY acquired_at,id),'[]')
      FROM kra_pets WHERE user_id=$1) AS pets,
     (SELECT balance FROM kra_wallets WHERE user_id=$1) AS balance,
-    (SELECT coalesce(json_agg(json_build_object('id',i.id,'definitionId',i.definition_id,'source',i.source) ORDER BY i.created_at,i.id),'[]')
-     FROM kra_items i WHERE i.user_id=$1 AND i.consumed_at IS NULL) AS inventory,
+    (SELECT coalesce(json_agg(jsonb_build_object('id',i.id,'definitionId',i.definition_id,'source',i.source) ||
+       CASE WHEN r.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('reward',
+         jsonb_build_object('partnerId',r.partner_id,'eventId',r.event_id,'campaignId',r.campaign_id)) END
+       ORDER BY i.created_at,i.id),'[]')
+     FROM kra_items i LEFT JOIN kra_redemptions x ON x.item_id=i.id
+     LEFT JOIN kra_partner_rewards r ON r.id=x.reward_id
+     WHERE i.user_id=$1 AND i.consumed_at IS NULL) AS inventory,
     (SELECT coalesce(json_object_agg(e.slot,e.item_id),'{}') FROM kra_equipped e JOIN kra_rooms r ON r.active_pet_id=e.pet_id
      JOIN kra_items i ON i.id=e.item_id JOIN kra_item_definitions d ON d.id=i.definition_id
      WHERE e.user_id=$1 AND d.enabled) AS equipped,
@@ -126,11 +137,36 @@ export async function state(pool:pg.Pool,user:string) {
 }
 export async function catalog(pool:pg.Pool) {
   const {rows}=await pool.query(`SELECT id,name,kind,category,rarity,price,slots,render,
-   compatible_pets AS "compatiblePets",asset_version AS "assetVersion",CASE WHEN enabled THEN asset_hash END AS "assetHash",series,partner_id AS "partnerId",
+   compatible_pets AS "compatiblePets",asset_version AS "assetVersion",
+   CASE WHEN enabled THEN asset_hash END AS "assetHash",series,partner_id AS "partnerId",
+   enabled, transferable, collectible, shelf_slots AS "shelfSlots",
+   CASE WHEN enabled THEN fits END AS fits, shop_order AS "shopOrder",
+   available_from AS "availableFrom",available_until AS "availableUntil",
    enabled AND (available_from IS NULL OR available_from<=now())
     AND (available_until IS NULL OR available_until>now()) AND price IS NOT NULL AS "forSale"
-   FROM kra_item_definitions ORDER BY kind,price NULLS LAST,id`);
-  return {items:rows,economyVersion:(await config(pool)).version};
+   FROM kra_item_definitions ORDER BY kind,shop_order NULLS LAST,price NULLS LAST,id`);
+  const {rows:campaigns}=await pool.query(`SELECT r.item_id AS "itemId",r.partner_id AS "partnerId",
+    r.event_id AS "eventId",r.campaign_id AS "campaignId",greatest(min(r.starts_at),d.available_from) AS "availableFrom",
+    least(max(r.ends_at),d.available_until) AS "availableUntil",'confirmed_attendance' AS requirement,
+    CASE
+      WHEN NOT bool_or(r.enabled AND d.enabled) THEN 'disabled'
+      WHEN bool_or(r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND
+        (d.available_from IS NULL OR d.available_from<=now()) AND
+        (d.available_until IS NULL OR d.available_until>now())) THEN
+        CASE WHEN
+          (SELECT count(DISTINCT redemption.user_id) FROM kra_redemptions redemption
+           JOIN kra_partner_rewards token ON token.id=redemption.reward_id
+           WHERE NOT token.test_only AND (token.partner_id,token.event_id,token.campaign_id,token.item_id)=
+             (r.partner_id,r.event_id,r.campaign_id,r.item_id)) < max(r.supply)
+          THEN 'available' ELSE 'exhausted' END
+      WHEN bool_or(r.enabled AND r.ends_at>now()) AND
+        (d.available_until IS NULL OR d.available_until>now()) THEN 'upcoming'
+      ELSE 'ended' END AS status
+    FROM kra_partner_rewards r JOIN kra_item_definitions d ON d.id=r.item_id
+    WHERE NOT r.test_only
+    GROUP BY r.item_id,r.partner_id,r.event_id,r.campaign_id,d.available_from,d.available_until
+    ORDER BY min(r.starts_at),r.item_id,r.campaign_id`);
+  return {items:rows,campaigns,economyVersion:(await config(pool)).version};
 }
 export async function history(pool:pg.Pool,user:string,before?:string) {
   const {rows}=await pool.query(`SELECT id::text,reason,event_id AS "eventId",amount,
@@ -162,7 +198,7 @@ export async function purchase(pool:pg.Pool,user:string,key:string,definition:st
     if(balance<row.price) throw new ApiError(409,'INSUFFICIENT_KC','Недостаточно KrapiCoin');
     if(row.kind==='wear') {
       const {definition_id}=await requirePet(db,user);
-      if(row.compatible_pets.length && !row.compatible_pets.includes(definition_id))
+      if(!fitsPet(row,definition_id))
         throw new ApiError(409,'INCOMPATIBLE_ITEM','Предмет не подходит питомцу');
     }
     if(row.kind!=='food' && (await db.query(
@@ -196,15 +232,20 @@ export async function arrange(pool:pg.Pool,user:string,kind:'wear'|'decor',slot:
       const row=(await db.query<Definition>(`SELECT d.* FROM kra_items i JOIN kra_item_definitions d ON d.id=i.definition_id
         WHERE i.user_id=$1 AND i.id=$2 AND i.consumed_at IS NULL AND d.enabled`,[user,item])).rows[0];
       if(!row) throw notFound();
-      if(row.kind!==kind || !row.slots.includes(slot) || (row.compatible_pets.length && !row.compatible_pets.includes(pet.definition_id)))
+      const canDisplay=kind==='decor' && row.shelf_slots.includes(slot);
+      if(!(canDisplay || (row.kind===kind && row.slots.includes(slot) && fitsPet(row,pet.definition_id))))
         throw new ApiError(409,'INCOMPATIBLE_ITEM','Предмет несовместим с этим местом');
     }
     if(kind==='wear') {
       await db.query('DELETE FROM kra_equipped WHERE user_id=$1 AND ((pet_id=$2 AND slot=$3) OR item_id=$4)',[user,pet.id,slot,item]);
-      if(item) await db.query('INSERT INTO kra_equipped(user_id,pet_id,slot,item_id) VALUES($1,$2,$3,$4)',[user,pet.id,slot,item]);
+      if(item) {
+        await db.query('DELETE FROM kra_room_decor WHERE user_id=$1 AND item_id=$2',[user,item]);
+        await db.query('INSERT INTO kra_equipped(user_id,pet_id,slot,item_id) VALUES($1,$2,$3,$4)',[user,pet.id,slot,item]);
+      }
     } else {
       await db.query('DELETE FROM kra_room_decor WHERE user_id=$1 AND (slot=$2 OR item_id=$3)',[user,slot,item]);
       if(item) {
+        await db.query('DELETE FROM kra_equipped WHERE user_id=$1 AND item_id=$2',[user,item]);
         await db.query('INSERT INTO kra_room_decor(user_id,slot,item_id) VALUES($1,$2,$3)',[user,slot,item]);
         await metric(db,'decor',pet.definition_id);
       }
@@ -215,22 +256,31 @@ export async function redeem(pool:pg.Pool,user:string,code:string,allowTest:bool
   const hash=createHash('sha256').update(code).digest('hex');
   return transaction(pool,async db=>{
     await wallet(db,user);
-    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`kra-reward:${hash}`]);
-    const row=(await db.query<{id:string;item_id:string;supply:number;active:boolean;min_published_checkins:number}>(`
-      SELECT r.id,r.item_id,r.supply,r.min_published_checkins,r.starts_at<=now() AND r.ends_at>now() AND d.enabled AS active
+    const row=(await db.query<{
+      id:string; item_id:string; supply:number; active:boolean; partner_id:string; event_id:string;
+      campaign_id:string; test_only:boolean;
+    }>(`
+      SELECT r.id,r.item_id,r.supply,r.partner_id,r.event_id,r.campaign_id,r.test_only,
+        r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND d.enabled
+        AND (d.available_from IS NULL OR d.available_from<=now())
+        AND (d.available_until IS NULL OR d.available_until>now()) AS active
       FROM kra_partner_rewards r JOIN kra_item_definitions d ON d.id=r.item_id
-      WHERE r.code_hash=$1 AND r.enabled AND (NOT r.test_only OR $2)`,[hash,allowTest])).rows[0];
+      WHERE r.code_hash=$1 AND (NOT r.test_only OR $2)`,[hash,allowTest])).rows[0];
     if(!row) throw notFound();
-    const old=(await db.query<{item_id:string}>('SELECT item_id FROM kra_redemptions WHERE reward_id=$1 AND user_id=$2',[row.id,user])).rows[0];
-    if(old) return {itemId:old.item_id,replayed:true};
-    const sold=(await db.query<{count:number}>('SELECT count(*)::integer AS count FROM kra_redemptions WHERE reward_id=$1',[row.id])).rows[0]!.count;
-    if(!row.active || sold>=row.supply) throw new ApiError(409,'REWARD_UNAVAILABLE','Награда недоступна');
-    if(row.min_published_checkins>0) {
-      const {count}=(await db.query<{count:number}>(`SELECT count(*)::integer AS count FROM
-        (SELECT 1 FROM checkins WHERE user_id=$1 AND deleted_at IS NULL AND hidden_at IS NULL LIMIT $2) eligible`,
-        [user,row.min_published_checkins])).rows[0]!;
-      if(count<row.min_published_checkins) throw new ApiError(409,'REWARD_INELIGIBLE','Условия события ещё не выполнены');
-    }
+    const campaign=[row.partner_id,row.event_id,row.campaign_id,row.item_id];
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(campaign)]);
+    const results=(await db.query<{item_id:string|null;count:number}>(`
+      SELECT (array_agg(x.item_id ORDER BY x.redeemed_at) FILTER (WHERE x.user_id=$5))[1] AS item_id,
+        count(DISTINCT x.user_id)::integer AS count
+      FROM kra_redemptions x JOIN kra_partner_rewards r ON r.id=x.reward_id
+      WHERE (r.partner_id,r.event_id,r.campaign_id,r.item_id)=($1,$2,$3,$4)
+        AND r.test_only=$6`,[...campaign,user,row.test_only])).rows[0]!;
+    if(results.item_id) return {itemId:results.item_id,replayed:true};
+    if(!row.active || results.count>=row.supply) throw new ApiError(409,'REWARD_UNAVAILABLE','Награда недоступна');
+    if(!row.test_only && !(await db.query(
+      'SELECT 1 FROM kra_event_participation WHERE partner_id=$1 AND event_id=$2 AND user_id=$3',
+      [row.partner_id,row.event_id,user])).rowCount)
+      throw new ApiError(409,'REWARD_INELIGIBLE','Участие в событии ещё не подтверждено');
     const itemId=await grantItem(db,user,row.item_id,'partner');
     await metric(db,'partner_reward',(await requirePet(db,user)).definition_id);
     await db.query('INSERT INTO kra_redemptions(reward_id,user_id,item_id) VALUES($1,$2,$3)',[row.id,user,itemId]);

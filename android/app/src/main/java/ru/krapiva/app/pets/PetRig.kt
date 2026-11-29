@@ -126,6 +126,9 @@ internal class PetRig private constructor(
         listOf(Layer("neutral", bones.getValue("root"), Int.MIN_VALUE, sprite(data.getJSONObject("neutral"), images), emptyMap()))
     }
     private val anchors = data.getJSONObject("anchors")
+    val id: String = data.getString("id")
+    fun hasAnchor(anchor: String) = anchors.has(anchor)
+
     val width = data.point("canvas").first
     val height = data.point("canvas").second
     private val root = bones.getValue("root")

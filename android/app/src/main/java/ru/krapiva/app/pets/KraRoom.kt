@@ -95,12 +95,9 @@ internal fun KraRoom(
     onShelf: () -> Unit,
     onFood: () -> Unit,
     onInterior: () -> Unit,
+    interactive: Boolean = true,
 ) {
-    val fits = adornments.mapNotNull { (slot, item) ->
-        key(slot, item.optString("id")) {
-            rememberItemArt(api, item, offline)?.let { PetFit(slot, it, item.getJSONObject("render")) }
-        }
-    }
+    val fits = rememberPetFits(api, rig, adornments, offline)
     val artwork = decor.mapNotNull { (slot, item) ->
         key(slot, item.optString("id")) {
             rememberItemArt(api, item, offline)?.let { bitmap ->
@@ -113,11 +110,11 @@ internal fun KraRoom(
     }
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
-    val clothing = fits.joinToString { adornments.getValue(it.slot).getString("name") }
+    val clothing = adornments.values.joinToString { it.getString("name") }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = maxSceneWidth).fillMaxWidth().aspectRatio(RoomAspect)
-                .clip(RoundedCornerShape(18.dp)).testTag("kra-room")
+                .clip(RoundedCornerShape(18.dp)).then(if (interactive) Modifier.testTag("kra-room") else Modifier)
                 .semantics { if (furniture.isNotEmpty()) stateDescription = "Интерьер: $furniture" },
         ) {
             Canvas(Modifier.matchParentSize().graphicsLayer()) {
@@ -125,10 +122,10 @@ internal fun KraRoom(
             }
             rig?.let {
                 AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true)
-                RoomTarget(
+                if (interactive) RoomTarget(
                     petArea.modifier(this).testTag("pet-gesture-${gesture.clip}"),
                     "Питомец", onPet,
-                    state = if (fits.isEmpty()) null else "Предметов надето: ${fits.size}. $clothing",
+                    state = if (fits.isEmpty()) null else "Предметов надето: ${adornments.size}. $clothing",
                 )
             }
             if (food != null || "table_top" in artwork || "floor_left" in artwork || "floor_right" in artwork) {
@@ -136,14 +133,16 @@ internal fun KraRoom(
                     drawKraBarForeground(artwork, food)
                 }
             }
-            RoomTarget(shelfArea.modifier(this).testTag("pet-page-COLLECTION"), "Коллекция наград", onShelf,
-                RoomSymbol.TROPHY, Alignment.CenterEnd)
-            RoomTarget(interiorArea.modifier(this).testTag("pet-page-DECOR"), "Настроить интерьер", onInterior,
-                RoomSymbol.LAMP, Alignment.BottomCenter)
-            RoomTarget(wardrobeArea.modifier(this).testTag("pet-page-WARDROBE"), "Открыть шкаф", onWardrobe,
-                RoomSymbol.HANGER)
-            RoomTarget(foodArea.modifier(this).testTag("pet-page-FOOD"), "Лакомства", onFood,
-                RoomSymbol.BOWL)
+            if (interactive) {
+                RoomTarget(shelfArea.modifier(this).testTag("pet-page-COLLECTION"), "Коллекция наград", onShelf,
+                    RoomSymbol.TROPHY, Alignment.CenterEnd)
+                RoomTarget(interiorArea.modifier(this).testTag("pet-page-DECOR"), "Настроить интерьер", onInterior,
+                    RoomSymbol.LAMP, Alignment.BottomCenter)
+                RoomTarget(wardrobeArea.modifier(this).testTag("pet-page-WARDROBE"), "Открыть шкаф", onWardrobe,
+                    RoomSymbol.HANGER)
+                RoomTarget(foodArea.modifier(this).testTag("pet-page-FOOD"), "Лакомства", onFood,
+                    RoomSymbol.BOWL)
+            }
         }
     }
 }

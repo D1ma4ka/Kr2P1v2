@@ -64,6 +64,20 @@ if (process.argv.includes('--all-starters')) {
 const pool = createPool(process.env.DATABASE_URL)
 let position
 try {
+  if (process.argv.includes('--shop-fixture')) {
+    const { adopt } = await import('../../backend/dist/src/pets/repository.js')
+    const { rows: [user] } = await pool.query('SELECT id FROM users WHERE email=$1', [account.email])
+    await adopt(pool, user.id, 'starter_nettle', 'Мята')
+    await pool.query(`
+      WITH credit AS (
+        INSERT INTO kra_wallet_entries(user_id,reason,event_id,amount,config_version,note)
+        SELECT $1,'admin',$1,23,max(version),'P10.6 shop fixture' FROM kra_economy
+        RETURNING user_id,amount
+      )
+      UPDATE kra_wallets wallet SET balance=wallet.balance+credit.amount
+      FROM credit WHERE wallet.user_id=credit.user_id
+    `, [user.id])
+  }
   const brewery = (await pool.query("INSERT INTO breweries(name,source,verification_status) VALUES('P10 QA brewery','test fixture','verified') RETURNING id")).rows[0].id
   const release = (await pool.query("INSERT INTO beer_releases(brewery_id,name,abv) VALUES($1,'P10 QA zero',0) RETURNING id",[brewery])).rows[0].id
   position = (await pool.query("INSERT INTO beer_positions(release_id,source,status,verified_at) VALUES($1,'test fixture','verified',now()) RETURNING id",[release])).rows[0].id

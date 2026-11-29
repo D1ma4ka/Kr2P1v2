@@ -3,10 +3,10 @@
   "items": [
     {
       "id": "crew_tee",
-      "name": "Зелёная футболка",
+      "name": "Футболка",
       "kind": "wear",
       "category": "tee",
-      "price": 15,
+      "price": 10,
       "slots": [
         "torso_base"
       ],
@@ -19,14 +19,72 @@
         "originX": 0.5,
         "originY": 0.5
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 6,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "torso_base",
+            "render": {
+              "displayWidth": 407,
+              "dx": 0,
+              "dy": -1,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "torso_base",
+            "render": {
+              "displayWidth": 416,
+              "dx": -5,
+              "dy": -2,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "torso_base",
+            "render": {
+              "displayWidth": 396,
+              "dx": -1,
+              "dy": 2,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "torso_base",
+            "render": {
+              "displayWidth": 410,
+              "dx": -3,
+              "dy": -4,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "torso_base",
+            "render": {
+              "displayWidth": 402,
+              "dx": -1,
+              "dy": 3,
+              "rotation": 0
+            }
+          }
+        ]
+      }
     },
     {
       "id": "raglan_tee",
       "name": "Футболка реглан",
       "kind": "wear",
       "category": "raglan",
-      "price": 18,
+      "price": null,
       "slots": [
         "torso_base"
       ],
@@ -46,7 +104,7 @@
       "name": "Футболка с карманом",
       "kind": "wear",
       "category": "pocket",
-      "price": 18,
+      "price": null,
       "slots": [
         "torso_base"
       ],
@@ -66,7 +124,7 @@
       "name": "Полосатая футболка",
       "kind": "wear",
       "category": "stripes",
-      "price": 18,
+      "price": null,
       "slots": [
         "torso_base"
       ],
@@ -83,10 +141,10 @@
     },
     {
       "id": "linen_shirt",
-      "name": "Льняная рубашка",
+      "name": "Рубашка",
       "kind": "wear",
       "category": "shirt",
-      "price": 30,
+      "price": 15,
       "slots": [
         "torso_outer"
       ],
@@ -99,14 +157,72 @@
         "originX": 0.5,
         "originY": 0.5
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 8,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 433,
+              "dx": 1,
+              "dy": -1,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 422,
+              "dx": -2,
+              "dy": -3,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 430,
+              "dx": 0,
+              "dy": 1,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 432,
+              "dx": 0,
+              "dy": -2,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 432,
+              "dx": 1,
+              "dy": 1,
+              "rotation": 0
+            }
+          }
+        ]
+      }
     },
     {
       "id": "check_shirt",
       "name": "Рубашка в клетку",
       "kind": "wear",
       "category": "check",
-      "price": 32,
+      "price": null,
       "slots": [
         "torso_outer"
       ],
@@ -123,10 +239,10 @@
     },
     {
       "id": "hoodie",
-      "name": "Худи на шнурках",
+      "name": "Худи",
       "kind": "wear",
       "category": "hoodie",
-      "price": 45,
+      "price": 20,
       "slots": [
         "torso_outer"
       ],
@@ -140,14 +256,72 @@
         "originY": 0.5,
         "dy": 16
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 7,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 421,
+              "dx": 0,
+              "dy": -3,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 410,
+              "dx": -3,
+              "dy": -3,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 417,
+              "dx": -3,
+              "dy": 2,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 420,
+              "dx": -4,
+              "dy": -1,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "torso_outer",
+            "render": {
+              "displayWidth": 414,
+              "dx": -1,
+              "dy": 0,
+              "rotation": 0
+            }
+          }
+        ]
+      }
     },
     {
       "id": "zip_hoodie",
       "name": "Толстовка на молнии",
       "kind": "wear",
       "category": "zip",
-      "price": 45,
+      "price": null,
       "slots": [
         "torso_outer"
       ],
@@ -168,7 +342,7 @@
       "name": "Бомбер",
       "kind": "wear",
       "category": "bomber",
-      "price": 60,
+      "price": null,
       "slots": [
         "torso_outer"
       ],
@@ -188,7 +362,7 @@
       "name": "Джинсовая куртка",
       "kind": "wear",
       "category": "denim",
-      "price": 60,
+      "price": null,
       "slots": [
         "torso_outer"
       ],
@@ -205,10 +379,10 @@
     },
     {
       "id": "baseball_cap",
-      "name": "Бейсболка",
+      "name": "Кепка",
       "kind": "wear",
       "category": "cap",
-      "price": 20,
+      "price": 8,
       "slots": [
         "head"
       ],
@@ -221,14 +395,72 @@
         "originX": 0.5,
         "originY": 0.76
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 10,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "head",
+            "render": {
+              "displayWidth": 220,
+              "dx": 0,
+              "dy": 0,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "head",
+            "render": {
+              "displayWidth": 231,
+              "dx": 3,
+              "dy": 4,
+              "rotation": -3
+            }
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "head",
+            "render": {
+              "displayWidth": 224,
+              "dx": 5,
+              "dy": 3,
+              "rotation": 3
+            }
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "head",
+            "render": {
+              "displayWidth": 229,
+              "dx": 2,
+              "dy": 2,
+              "rotation": -1
+            }
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "head",
+            "render": {
+              "displayWidth": 224,
+              "dx": -8,
+              "dy": 2,
+              "rotation": 1
+            }
+          }
+        ]
+      }
     },
     {
       "id": "trucker_cap",
       "name": "Кепка с сеткой",
       "kind": "wear",
       "category": "trucker",
-      "price": 22,
+      "price": null,
       "slots": [
         "head"
       ],
@@ -248,7 +480,7 @@
       "name": "Панама",
       "kind": "wear",
       "category": "bucket",
-      "price": 24,
+      "price": null,
       "slots": [
         "head"
       ],
@@ -268,7 +500,7 @@
       "name": "Котелок",
       "kind": "wear",
       "category": "bowler",
-      "price": 26,
+      "price": null,
       "slots": [
         "head"
       ],
@@ -288,7 +520,7 @@
       "name": "Вязаная шапка",
       "kind": "wear",
       "category": "beanie",
-      "price": 23,
+      "price": null,
       "slots": [
         "head"
       ],
@@ -305,10 +537,10 @@
     },
     {
       "id": "round_glasses",
-      "name": "Круглые очки",
+      "name": "Очки",
       "kind": "wear",
       "category": "round",
-      "price": 25,
+      "price": 10,
       "slots": [
         "face"
       ],
@@ -321,14 +553,47 @@
         "originX": 0.5,
         "originY": 0.5
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 11,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "face",
+            "render": {}
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "face",
+            "render": {}
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "face",
+            "render": {}
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "face",
+            "render": {}
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "face",
+            "render": {}
+          }
+        ]
+      }
     },
     {
       "id": "square_glasses",
       "name": "Квадратные очки",
       "kind": "wear",
       "category": "square",
-      "price": 25,
+      "price": null,
       "slots": [
         "face"
       ],
@@ -348,7 +613,7 @@
       "name": "Очки-авиаторы",
       "kind": "wear",
       "category": "aviator",
-      "price": 29,
+      "price": null,
       "slots": [
         "face"
       ],
@@ -365,10 +630,10 @@
     },
     {
       "id": "field_watch",
-      "name": "Походные часы",
+      "name": "Часы",
       "kind": "wear",
       "category": "watch",
-      "price": 40,
+      "price": 15,
       "slots": [
         "wrist"
       ],
@@ -381,14 +646,72 @@
         "originX": 0.5,
         "originY": 0.5
       },
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 12,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "wrist",
+            "render": {
+              "displayWidth": 112,
+              "dx": 0,
+              "dy": 0,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "wrist",
+            "render": {
+              "displayWidth": 113,
+              "dx": -3,
+              "dy": 1,
+              "rotation": 1
+            }
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "wrist",
+            "render": {
+              "displayWidth": 112,
+              "dx": -1,
+              "dy": 0,
+              "rotation": -1
+            }
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "wrist",
+            "render": {
+              "displayWidth": 108,
+              "dx": -1,
+              "dy": 1,
+              "rotation": 0
+            }
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "wrist",
+            "render": {
+              "displayWidth": 110,
+              "dx": -1,
+              "dy": 1,
+              "rotation": 1
+            }
+          }
+        ]
+      }
     },
     {
       "id": "digital_watch",
       "name": "Электронные часы",
       "kind": "wear",
       "category": "digital",
-      "price": 42,
+      "price": null,
       "slots": [
         "wrist"
       ],
@@ -408,7 +731,7 @@
       "name": "Цепочка с листком",
       "kind": "wear",
       "category": "chain",
-      "price": 33,
+      "price": null,
       "slots": [
         "neck"
       ],
@@ -428,7 +751,7 @@
       "name": "Клетчатый шарф",
       "kind": "wear",
       "category": "scarf",
-      "price": 28,
+      "price": null,
       "slots": [
         "neck"
       ],
@@ -448,7 +771,7 @@
       "name": "Галстук-бабочка",
       "kind": "wear",
       "category": "bow",
-      "price": 24,
+      "price": null,
       "slots": [
         "neck"
       ],
@@ -468,7 +791,7 @@
       "name": "Значок «Хмель»",
       "kind": "wear",
       "category": "pin",
-      "price": 20,
+      "price": null,
       "slots": [
         "accessory"
       ],
@@ -488,7 +811,7 @@
       "name": "Эмалевый значок «Звезда»",
       "kind": "wear",
       "category": "star",
-      "price": 22,
+      "price": null,
       "slots": [
         "accessory"
       ],
@@ -508,7 +831,7 @@
       "name": "Печенье",
       "kind": "food",
       "category": "cookie",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -529,14 +852,15 @@
       "asset": "art/pretzel.webp",
       "sha256": "bc47a55cf058218e4eea72e97d18dc25551eab55c10f1067ccb30ae716b95fd8",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 3
     },
     {
       "id": "nuts",
       "name": "Миска орешков",
       "kind": "food",
       "category": "nuts",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -550,7 +874,7 @@
       "name": "Картофельные чипсы",
       "kind": "food",
       "category": "chips",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -564,7 +888,7 @@
       "name": "Ломтики сыра",
       "kind": "food",
       "category": "cheese",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -575,7 +899,7 @@
     },
     {
       "id": "pizza",
-      "name": "Кусочек пиццы",
+      "name": "Пицца",
       "kind": "food",
       "category": "pizza",
       "price": 1,
@@ -585,11 +909,12 @@
       "asset": "art/pizza.webp",
       "sha256": "7c84b732d0e12bae6ed1ef1b3f71efcacca0c6313362e609576521ef4293a745",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 1
     },
     {
       "id": "burger",
-      "name": "Мини-бургер",
+      "name": "Бургер",
       "kind": "food",
       "category": "burger",
       "price": 1,
@@ -599,14 +924,15 @@
       "asset": "art/burger.webp",
       "sha256": "66e018a0c2e6b8f79bdef7200638b93560dca609e6917578d95f40c58522e457",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 0
     },
     {
       "id": "lemonade",
       "name": "Лимонад",
       "kind": "food",
       "category": "lemonade",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -620,7 +946,7 @@
       "name": "Безалкогольный солодовый напиток",
       "kind": "food",
       "category": "malt",
-      "price": 1,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -634,7 +960,7 @@
       "name": "Ягодное пирожное",
       "kind": "food",
       "category": "cake",
-      "price": 5,
+      "price": null,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
@@ -648,7 +974,7 @@
       "name": "Дубовая полка",
       "kind": "decor",
       "category": "shelf",
-      "price": 30,
+      "price": null,
       "slots": [
         "wall_center"
       ],
@@ -661,10 +987,10 @@
     },
     {
       "id": "leaf_poster",
-      "name": "Ботанический постер",
+      "name": "Постер",
       "kind": "decor",
       "category": "poster",
-      "price": 25,
+      "price": 15,
       "slots": [
         "wall_left"
       ],
@@ -673,14 +999,15 @@
       "asset": "art/leaf_poster.webp",
       "sha256": "7a76050141464b108bb38b5915491c71d6d75fbdba8c566ae2a46e7b9c61d6b6",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 16
     },
     {
       "id": "gold_frame",
       "name": "Картина в золотой раме",
       "kind": "decor",
       "category": "painting",
-      "price": 40,
+      "price": null,
       "slots": [
         "wall_right"
       ],
@@ -693,10 +1020,10 @@
     },
     {
       "id": "green_fern",
-      "name": "Папоротник в горшке",
+      "name": "Растение",
       "kind": "decor",
       "category": "fern",
-      "price": 35,
+      "price": 10,
       "slots": [
         "floor_left"
       ],
@@ -705,14 +1032,15 @@
       "asset": "art/green_fern.webp",
       "sha256": "14b9fdcb1518b8f223ea9c48cba2f4bb31447a7b89c7bb211bfc8c578de0240d",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 14
     },
     {
       "id": "bar_trophy",
       "name": "Кубок",
       "kind": "decor",
       "category": "trophy",
-      "price": 45,
+      "price": null,
       "slots": [
         "shelf_slot_01",
         "shelf_slot_02",
@@ -724,14 +1052,21 @@
       "asset": "art/bar_trophy.webp",
       "sha256": "87699fcb9a1b8d10e4b5aab18c1fd1b96edb3fc994dcd694c5f47e138273a2e0",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "collectible": true,
+      "shelfSlots": [
+        "shelf_slot_01",
+        "shelf_slot_02",
+        "shelf_slot_03",
+        "shelf_slot_04"
+      ]
     },
     {
       "id": "neon_leaf",
-      "name": "Неоновый лист",
+      "name": "Неоновая вывеска",
       "kind": "decor",
       "category": "neon",
-      "price": 75,
+      "price": 25,
       "slots": [
         "wall_right"
       ],
@@ -740,14 +1075,15 @@
       "asset": "art/neon_leaf.webp",
       "sha256": "ed31cf71a9713f163fb2b18a87af37d44e984c05f351946ee4c8e8a4ec2b871e",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 15
     },
     {
       "id": "wooden_figure",
       "name": "Деревянная фигурка",
       "kind": "decor",
       "category": "figure",
-      "price": 65,
+      "price": null,
       "slots": [
         "shelf_slot_01",
         "shelf_slot_02",
@@ -759,14 +1095,21 @@
       "asset": "art/wooden_figure.webp",
       "sha256": "c4774b77ef7bdbff661a2460944662c9b2d7a72bbc783ce713b86efc15f763c1",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "collectible": true,
+      "shelfSlots": [
+        "shelf_slot_01",
+        "shelf_slot_02",
+        "shelf_slot_03",
+        "shelf_slot_04"
+      ]
     },
     {
       "id": "amber_lamp",
       "name": "Янтарный светильник",
       "kind": "decor",
       "category": "lamp",
-      "price": 90,
+      "price": null,
       "slots": [
         "lighting"
       ],
@@ -782,7 +1125,7 @@
       "name": "Обои с узором",
       "kind": "decor",
       "category": "wallpaper",
-      "price": 220,
+      "price": null,
       "slots": [
         "wallpaper"
       ],
@@ -798,7 +1141,7 @@
       "name": "Дубовый паркет",
       "kind": "decor",
       "category": "floor",
-      "price": 240,
+      "price": null,
       "slots": [
         "flooring"
       ],
@@ -814,7 +1157,7 @@
       "name": "Бархатное кресло",
       "kind": "decor",
       "category": "chair",
-      "price": 250,
+      "price": null,
       "slots": [
         "floor_right"
       ],
@@ -830,7 +1173,7 @@
       "name": "Керамическая ваза",
       "kind": "decor",
       "category": "vase",
-      "price": 30,
+      "price": null,
       "slots": [
         "table_top"
       ],
@@ -846,7 +1189,7 @@
       "name": "Часы на стену",
       "kind": "decor",
       "category": "clock",
-      "price": 60,
+      "price": null,
       "slots": [
         "wall_center"
       ],
@@ -862,7 +1205,7 @@
       "name": "Настольный террариум",
       "kind": "decor",
       "category": "terrarium",
-      "price": 38,
+      "price": null,
       "slots": [
         "table_top"
       ],
@@ -878,7 +1221,7 @@
       "name": "Сувенир «Город»",
       "kind": "decor",
       "category": "city",
-      "price": 120,
+      "price": null,
       "slots": [
         "shelf_slot_01",
         "shelf_slot_02",
@@ -890,7 +1233,14 @@
       "asset": "art/city_souvenir.webp",
       "sha256": "b23aba94ac7c93af566cfc239b89193080d58123db5f200000fe530f59d3930f",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "collectible": true,
+      "shelfSlots": [
+        "shelf_slot_01",
+        "shelf_slot_02",
+        "shelf_slot_03",
+        "shelf_slot_04"
+      ]
     },
     {
       "id": "partner_badge",
@@ -909,7 +1259,387 @@
       "asset": "art/partner_badge.webp",
       "sha256": "13d1103e6232a9ea184d58437d1de9c994a55031929d4c1dfcceb524fcbdd3be",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "collectible": true,
+      "shelfSlots": [
+        "shelf_slot_01",
+        "shelf_slot_02",
+        "shelf_slot_03",
+        "shelf_slot_04"
+      ]
+    },
+    {
+      "id": "fries",
+      "kind": "food",
+      "category": "snack",
+      "slots": [],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/fries.webp",
+      "sha256": "4fa4856a419f038564482beb3c3490587556d236ecc5954e26936f6fd8f42dbb",
+      "name": "Картофель фри",
+      "price": 1,
+      "shopOrder": 2
+    },
+    {
+      "id": "steak",
+      "kind": "food",
+      "category": "meal",
+      "slots": [],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/steak.webp",
+      "sha256": "d41608da57997b8b264261c8e43eb7ae0c6dc8a06e1255333173362d265e347a",
+      "name": "Стейк",
+      "price": 3,
+      "shopOrder": 4
+    },
+    {
+      "id": "chicken_wings",
+      "kind": "food",
+      "category": "meal",
+      "slots": [],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/chicken_wings.webp",
+      "sha256": "eb029a866e4418afa5d695ff66976377ba833f470742f83bd3c471d6aa774e1b",
+      "name": "Куриные крылышки",
+      "price": 3,
+      "shopOrder": 5
+    },
+    {
+      "id": "vinyl_player",
+      "kind": "decor",
+      "category": "music",
+      "slots": [
+        "shelf_slot_01",
+        "shelf_slot_02",
+        "shelf_slot_03",
+        "shelf_slot_04"
+      ],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/vinyl_player.webp",
+      "sha256": "02d45eede7d5019f441004ed9d96b81dde59ca76dfda050d467464cb047fa9e1",
+      "name": "Виниловый проигрыватель",
+      "price": 30,
+      "shopOrder": 17
+    },
+    {
+      "id": "blue_jeans",
+      "kind": "wear",
+      "category": "jeans",
+      "slots": [
+        "legs"
+      ],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/blue_jeans.webp",
+      "sha256": "52d931862da1dd27f3edad28931206ca7d8d7e02f58a4f169a15a834f2da4b14",
+      "name": "Джинсы",
+      "price": 15,
+      "shopOrder": 9,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "legs",
+            "render": {
+              "displayWidth": 394,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_bottle_waist.webp",
+            "sha256": "d92e3c1b5f08d5f0276a94536a18881ba050e4407cd15ea9be850e7bcd87e6ab"
+          },
+          {
+            "anchor": "leg_left",
+            "render": {
+              "displayWidth": 172,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_bottle_left.webp",
+            "sha256": "61b82a092d68fd85b0de5f7b7b9a2fdae6ce8f7f2dc057e8d56516d821f83413"
+          },
+          {
+            "anchor": "leg_right",
+            "render": {
+              "displayWidth": 161,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_bottle_right.webp",
+            "sha256": "b0c0a2b3fdeb31931f141a68747e1cf062dc80e181f7f921f03110a260aef39f"
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "legs",
+            "render": {
+              "displayWidth": 367,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_cap_waist.webp",
+            "sha256": "6f5b4ac65e6837399da9596b0725668f39d1a48599f1caef030a04a1d212779a"
+          },
+          {
+            "anchor": "leg_left",
+            "render": {
+              "displayWidth": 184,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_cap_left.webp",
+            "sha256": "8663075dbde7ed1607a53970d7f2c8e3c953c36b93e0dc820b7773a1ca3ab3c2"
+          },
+          {
+            "anchor": "leg_right",
+            "render": {
+              "displayWidth": 181,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_cap_right.webp",
+            "sha256": "9f5f26f09b499ee091e5f6ef8689c9060ccf4b208f8d20d42173df02dfb3afc8"
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "legs",
+            "render": {
+              "displayWidth": 391,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_hop_waist.webp",
+            "sha256": "9becd684333fd67d062fb45bfc4eefdc2efacefeda70a9226a7d89fd134524e6"
+          },
+          {
+            "anchor": "leg_left",
+            "render": {
+              "displayWidth": 161,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_hop_left.webp",
+            "sha256": "6e2b19981e5bd83ed8c08253749b82f1bf5b32431c6e510bf2057b3eca82e052"
+          },
+          {
+            "anchor": "leg_right",
+            "render": {
+              "displayWidth": 168,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_hop_right.webp",
+            "sha256": "98759bf871a6403b3c480340207f9f5abdff61713dcb6d7424fe2bda3cbc6466"
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "legs",
+            "render": {
+              "displayWidth": 361,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_nettle_waist.webp",
+            "sha256": "c47f2c90697b915327c4c4476a5c80f610712a3d849d6f363510028f6deef322"
+          },
+          {
+            "anchor": "leg_left",
+            "render": {
+              "displayWidth": 167,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_nettle_left.webp",
+            "sha256": "da465a9cbce85d9a53fdde083ab4cbe611b59f7be73539fb9132a776c35e4fee"
+          },
+          {
+            "anchor": "leg_right",
+            "render": {
+              "displayWidth": 169,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_nettle_right.webp",
+            "sha256": "e50bac556af22038a80efb3b0ab55e5d1e6b8b6bdcb2539ec42c08096ab87060"
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "legs",
+            "render": {
+              "displayWidth": 334,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_tap_waist.webp",
+            "sha256": "ab38ff7660cb6a26166818b9cc39b2203fb7c708df1ba38045666599ab3645db"
+          },
+          {
+            "anchor": "leg_left",
+            "render": {
+              "displayWidth": 155,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_tap_left.webp",
+            "sha256": "ea6ef27ac27f5a4eb35c199b9ed799d729882526973448c2d505c2ccf5a02b19"
+          },
+          {
+            "anchor": "leg_right",
+            "render": {
+              "displayWidth": 157,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_jeans_tap_right.webp",
+            "sha256": "5961670fe3074256a25e307197dcee2bbf7844eab9c50296f9d26733c7929e7c"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sneakers",
+      "kind": "wear",
+      "category": "sneakers",
+      "slots": [
+        "footwear"
+      ],
+      "rarity": "common",
+      "assetVersion": 1,
+      "compatiblePets": [],
+      "render": {},
+      "asset": "art/sneakers.webp",
+      "sha256": "31a11fd827a85bd327dfe5a242c76a03e84bab01f866a24b5c3796c60af71a72",
+      "name": "Кроссовки",
+      "price": 12,
+      "shopOrder": 13,
+      "fits": {
+        "starter_bottle": [
+          {
+            "anchor": "shoe_left",
+            "render": {
+              "displayWidth": 172,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_bottle_left.webp",
+            "sha256": "816a452bf6400a6e130962444959c1d8054a20848028df402798a4d61770e5b5"
+          },
+          {
+            "anchor": "shoe_right",
+            "render": {
+              "displayWidth": 161,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_bottle_right.webp",
+            "sha256": "68c980d4a5c16e4074c71b53164655040f77159dbb4ca051d96888d105977718"
+          }
+        ],
+        "starter_cap": [
+          {
+            "anchor": "shoe_left",
+            "render": {
+              "displayWidth": 184,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_cap_left.webp",
+            "sha256": "b51539760827db7be00de27974cf5f5051a8488844eed7c7329a1c48cffa40c1"
+          },
+          {
+            "anchor": "shoe_right",
+            "render": {
+              "displayWidth": 181,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_cap_right.webp",
+            "sha256": "44f4784090f18b7d6fb432ca89cd0a646102f20b7d76dfe6057a8a42dc21faa1"
+          }
+        ],
+        "starter_hop": [
+          {
+            "anchor": "shoe_left",
+            "render": {
+              "displayWidth": 161,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_hop_left.webp",
+            "sha256": "55c6445ab41ee9bfb760b09c80b9ff2e6084bc6e26a4747739e49196dd0d5e64"
+          },
+          {
+            "anchor": "shoe_right",
+            "render": {
+              "displayWidth": 168,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_hop_right.webp",
+            "sha256": "47592fd9672247054176e41e6e32b151913f6f84733e756020a1b2ddb1902517"
+          }
+        ],
+        "starter_nettle": [
+          {
+            "anchor": "shoe_left",
+            "render": {
+              "displayWidth": 167,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_nettle_left.webp",
+            "sha256": "d7c6116c8bc61e23cb4e93780f1f2d09e8f0d3a647e65c547efa62b96ca65551"
+          },
+          {
+            "anchor": "shoe_right",
+            "render": {
+              "displayWidth": 169,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_nettle_right.webp",
+            "sha256": "6c74ac0b7faf52a371bc9966486d9d6fdd4880de012c6ec1d4484356685ad91b"
+          }
+        ],
+        "starter_tap": [
+          {
+            "anchor": "shoe_left",
+            "render": {
+              "displayWidth": 155,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_tap_left.webp",
+            "sha256": "734a1df9acf2d26288634b90b307e04e4a64e122550fd108e47d587d344ff597"
+          },
+          {
+            "anchor": "shoe_right",
+            "render": {
+              "displayWidth": 157,
+              "originX": 0,
+              "originY": 0
+            },
+            "asset": "art/fit_sneaker_tap_right.webp",
+            "sha256": "dd3abd7257de16e89c277ee07b8636ceff88f662aecffe2902b294f7af1ed403"
+          }
+        ]
+      }
     }
   ]
 }
