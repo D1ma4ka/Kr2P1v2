@@ -12,6 +12,16 @@ const comment=s.object({id:s.uuid,userId:s.uuid,displayName:{type:'string'},hand
 const nullableUuid={anyOf:[s.uuid,{type:'null'}]};
 export async function socialRoutes(app:FastifyInstance,pool:pg.Pool){
  const secure={security:[{bearerAuth:[]}],response:s.errors};
+ app.get<{Querystring:r.PageQuery}>('/v1/me/blocks',{
+  schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(s.object(person))}}
+ },req=>r.blockedUsers(pool,req.userId,req.query));
+ for(const method of ['PUT','DELETE'] as const)app.route<{Params:{id:string}}>({
+  method,url:'/v1/me/blocks/:id',schema:{...secure,params:s.idParams,response:{...s.errors,204:{type:'null'}}},
+  handler:async(req,reply)=>{
+   await r.setBlock(pool,req.userId,req.params.id,method==='PUT');
+   return reply.code(204).send();
+  }
+ });
  app.get<{Querystring:r.PageQuery}>('/v1/users',{schema:{...secure,querystring:s.object({...query,q:{type:'string',minLength:2,maxLength:80}},['q']),response:{...s.errors,200:s.page(s.object(person))}}},req=>r.search(pool,req.userId,req.query));
  app.get<{Params:{id:string}}>('/v1/users/:id/relationship',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({friends:{type:'boolean'},incomingId:nullableUuid,outgoingId:nullableUuid})}}},req=>r.relationship(pool,req.userId,req.params.id));
  app.put<{Params:{id:string};Body:{userId:string}}>('/v1/friend-requests/:id',{schema:{...secure,params:s.idParams,body:s.object({userId:s.uuid}),response:{...s.errors,200:s.object(request)}}},req=>r.requestFriend(pool,req.userId,req.params.id,req.body.userId));

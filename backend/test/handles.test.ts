@@ -34,7 +34,9 @@ test('P8.3 HTTP/SQL/Mailpit: additive upgrade, legacy identity/session/history, 
  const media=new MediaService(db.pool,storage);
  const image=await sharp({create:{width:24,height:24,channels:3,background:'#f3af45'}}).png().toBuffer();
  const asset=await media.upload(f.a.id,image,'image/png');
- const photoBefore=await media.get(f.a.id,asset.id);
+ // Capture the legacy bytes before migrating to the schema used by the current API.
+ const {storage_key}= (await db.pool.query('SELECT storage_key FROM media_assets WHERE id=$1',[asset.id])).rows[0];
+ const photoBefore=await storage.get(storage_key);
  await db.pool.query('INSERT INTO user_badges(user_id,rule_id,progress,earned_at,rule_version) SELECT $1,id,target,now(),version FROM badge_rules ORDER BY id LIMIT 1',[f.a.id]);
  const badgesBefore=(await db.pool.query('SELECT * FROM user_badges WHERE user_id=$1 ORDER BY rule_id',[f.a.id])).rows;
  await migrate(db.pool);await migrate(db.pool);

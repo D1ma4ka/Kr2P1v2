@@ -91,7 +91,9 @@ class DiaryIntegrationTest {
             compose.waitUntil(20_000) { compose.onAllNodes(hasText("Редактировать чекин") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Редактировать чекин").performScrollTo().performClick();compose.waitUntil(20_000) { model.state.value.page == DiaryPage.EDITOR && !model.state.value.busy };ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextReplacement("5")
+            compose.runOnIdle { keyboard?.hide() }
             compose.onNodeWithText("Убрать фото из чекина").performScrollTo().performClick()
+            waitForText("0 из 4")
             compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick();ready(model);assertEquals(first.getString("positionId"),model.state.value.data!!.getString("positionId"));assertEquals(20,model.state.value.data!!.getInt("ratingQuarters"));assertEquals(0,model.state.value.data!!.getJSONArray("mediaIds").length())
             // Wishlist across two API instances and removal.
             runBlocking { api.json("v1/me/wishlist/${fixture.getString("secondPositionId")}","PUT");api.invalidateDiary() }

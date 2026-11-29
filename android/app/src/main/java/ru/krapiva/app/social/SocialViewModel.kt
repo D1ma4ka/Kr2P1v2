@@ -15,7 +15,7 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.diary.objects
 import java.util.UUID
 
-enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, PROFILE, DETAIL }
+enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, BLOCKS, PROFILE, DETAIL }
 data class SocialState(
     val page: SocialPage = SocialPage.FEED, val target: String? = null,
     val items: List<JSONObject> = emptyList(), val next: String? = null,
@@ -76,6 +76,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             SocialPage.FEED -> "v1/feed?$params"
             SocialPage.SEARCH -> if(old.query.trim().length >= 2) "v1/users?$params&q=${Uri.encode(old.query.trim())}" else null
             SocialPage.FRIENDS -> "v1/friends?$params"
+            SocialPage.BLOCKS -> "v1/me/blocks?$params"
             SocialPage.REQUESTS -> "v1/friend-requests?$params"
             SocialPage.PROFILE -> "v1/users/${old.target}/checkins?$params"
             SocialPage.DETAIL -> "v1/social/checkins/${old.target}/comments?$params"
@@ -96,6 +97,13 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         api.json("v1/friend-requests/$id","PUT",JSONObject().put("userId",target));invitation = null;load()
     }
     fun decide(id: String,decision: String) = task { api.json("v1/friend-requests/$id/decision","PUT",JSONObject().put("status",decision));load() }
+    fun setBlock(userId: String, blocked: Boolean) = task {
+        api.json("v1/me/blocks/$userId", if (blocked) "PUT" else "DELETE")
+        if (mutable.value.page == SocialPage.PROFILE) {
+            mutable.value = SocialState(page = SocialPage.BLOCKS, busy = true, revision = mutable.value.revision + 1)
+        }
+        load()
+    }
     fun removeFriend(id: String) = task { api.json("v1/friends/$id","DELETE");load() }
     fun like() = task {
         val row = mutable.value.data ?: return@task

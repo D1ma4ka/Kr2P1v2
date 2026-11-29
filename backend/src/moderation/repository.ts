@@ -17,7 +17,7 @@ async function visible(pool:pg.Pool,user:string,input:ReportInput,allowTest:bool
   case 'checkin': {const c=await checkin(pool,user,input.subjectId);const p=await profile(pool,c.userId,user);if(c.visibility!=='public'||p.profileVisibility!=='public')throw notFound();return;}
   case 'comment': {
    if(!(await pool.query(`SELECT co.id FROM comments co JOIN checkins c ON c.id=co.checkin_id JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id JOIN users author ON author.id=co.author_user_id
-    WHERE co.id=$1 AND co.deleted_at IS NULL AND co.hidden_at IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND c.visibility='public' AND p.profile_visibility='public' AND u.status='active' AND author.status='active'`,[input.subjectId])).rowCount)throw notFound();return;
+    WHERE co.id=$1 AND co.deleted_at IS NULL AND co.hidden_at IS NULL AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND c.visibility='public' AND p.profile_visibility='public' AND u.status='active' AND author.status='active' AND NOT users_blocked(u.id,$2) AND NOT users_blocked(author.id,$2)`,[input.subjectId,user])).rowCount)throw notFound();return;
   }
   case 'venue': await venue(pool,user,input.subjectId,allowTest);return;
   case 'position': await position(pool,input.subjectId);return;

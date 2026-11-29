@@ -28,7 +28,7 @@ export async function profile(pool:pg.Pool|pg.PoolClient,owner:string,viewer=own
     FROM profile_links l WHERE l.user_id=p.user_id),'[]') AS "storedLinks",
   EXISTS(SELECT 1 FROM friendships f
   WHERE f.user_low=least($1::uuid,$2::uuid) AND f.user_high=greatest($1::uuid,$2::uuid)) AS friends
-  FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND u.status='active'`,[owner,viewer]);
+  FROM user_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND u.status='active' AND NOT users_blocked($1,$2)`,[owner,viewer]);
  const row=result.rows[0];
  if(!row||!(viewer===owner||row.profileVisibility==='public'||row.profileVisibility==='friends'&&row.friends)) throw notFound();
  const allowed=(visibility:string)=>viewer===owner||visibility==='public'||visibility==='friends'&&row.friends;

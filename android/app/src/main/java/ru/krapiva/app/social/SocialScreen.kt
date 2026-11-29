@@ -51,15 +51,16 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     }
     BackHandler { if(state.page == SocialPage.FEED) onHome() else model.open(SocialPage.FEED) }
     var remove by remember { mutableStateOf<Pair<String,Boolean>?>(null) }
+    var blockTarget by remember(userId) { mutableStateOf<String?>(null) }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
             ClubHeader(if(state.page == SocialPage.FEED) "Лента друзей" else null,onSettings,if(state.page == SocialPage.FEED) onCheckin else null)
             Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for((page,label) in listOf(SocialPage.FEED to "Лента",SocialPage.FRIENDS to "Друзья",SocialPage.SEARCH to "Поиск",SocialPage.REQUESTS to "Заявки")) FilterChip(state.page == page,{model.open(page)},label = {Text(label)},enabled = !state.busy)
+                for((page,label) in listOf(SocialPage.FEED to "Лента",SocialPage.FRIENDS to "Друзья",SocialPage.SEARCH to "Поиск",SocialPage.REQUESTS to "Заявки",SocialPage.BLOCKS to "Блокировки")) FilterChip(state.page == page,{model.open(page)},label = {Text(label)},enabled = !state.busy)
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.weight(1f).testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина" }) }
+                item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина" }) }
                 item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
                 state.error?.let { error -> item { Text(error,color = MaterialTheme.colorScheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) } }
                 if(state.page == SocialPage.SEARCH) item {
@@ -78,6 +79,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     Text(listOfNotNull(p.text("firstName"),p.text("lastName"),p.text("city"),p.text("country")).joinToString(" · "))
                     p.text("bio")?.let { Text(it) };p.text("gender")?.let { Text(it) }
                     ProfileLinks(p)
+                    if (p.getString("userId") != userId) TextButton(
+                        { blockTarget = p.getString("userId") }, enabled = !state.busy
+                    ) { Text("Заблокировать пользователя") }
                     state.statistics?.let { stats -> DiaryCard {
                         Text("Доступные чекины: ${stats.getInt("totalCheckins")}")
                         Text("Уникальных позиций: ${stats.getInt("uniquePositions")}")
@@ -104,7 +108,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     OutlinedTextField(state.comment,model::comment,label = { Text("Ваш комментарий") },enabled = !state.busy && !state.pendingComment,modifier = Modifier.fillMaxWidth(),maxLines = 6)
                     DiaryButton(if(state.pendingComment)"Повторить отправку" else "Отправить комментарий",!state.busy && state.comment.isNotBlank(),model::sendComment)
                 }
-                if(state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> "В ленте пока пусто. Найдите друзей или обновите её позже.";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
+                if(state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> "В ленте пока пусто. Найдите друзей или обновите её позже.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
                 items(state.items,key = { it.optString("id",it.optString("userId")) }) { item ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{model.likePost(item.getString("id"),item.getBoolean("liked"))})
@@ -112,13 +116,23 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium)
                             if(state.data?.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"comment",item.getString("id"),expired)
                             Text(item.getString("body"));Text(DiaryDates.display(item.getString("createdAt")),color = KraPivaColors.Muted)
+                            if (item.getString("userId") != userId) TextButton(
+                                { blockTarget = item.getString("userId") }, enabled = !state.busy
+                            ) { Text("Заблокировать автора") }
                             if(item.getString("userId") == userId) TextButton({ remove = item.getString("id") to false },enabled = !state.busy) { Text("Удалить комментарий") }
+                        }
+                        SocialPage.BLOCKS -> DiaryCard {
+                            Text(item.getString("displayName") + (item.text("handle")?.let { " · @$it" } ?: ""))
+                            TextButton({ model.setBlock(item.getString("userId"), false) }, enabled = !state.busy) {
+                                Text("Разблокировать")
+                            }
                         }
                         else -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleLarge)
                             TextButton({ model.open(SocialPage.PROFILE,item.getString("userId")) },enabled = !state.busy) { Text("Открыть профиль") }
                             if(state.page == SocialPage.FRIENDS) TextButton({ remove = item.getString("userId") to true },enabled = !state.busy) { Text("Удалить из друзей") }
                             if(state.page == SocialPage.REQUESTS) {
+                                TextButton({ blockTarget = item.getString("userId") }, enabled = !state.busy) { Text("Заблокировать пользователя") }
                                 if(item.getString("toUserId") == userId) { DiaryButton("Принять",!state.busy) { model.decide(item.getString("id"),"accepted") };TextButton({ model.decide(item.getString("id"),"rejected") },enabled = !state.busy) { Text("Отклонить") } }
                                 else { Text("Ожидает ответа",color = KraPivaColors.Muted);TextButton({ model.decide(item.getString("id"),"cancelled") },enabled = !state.busy) { Text("Отменить заявку") } }
                             }
@@ -129,6 +143,15 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             }
             bottomBar()
         }
+    }
+    blockTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { blockTarget = null },
+            title = { Text("Заблокировать пользователя?") },
+            text = { Text("Вы перестанете видеть профили, записи и комментарии друг друга. Дружба и ожидающие заявки будут отменены.") },
+            confirmButton = { TextButton({ blockTarget = null; model.setBlock(target, true) }) { Text("Заблокировать") } },
+            dismissButton = { TextButton({ blockTarget = null }) { Text("Отмена") } }
+        )
     }
     remove?.let { (id,friend) -> AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { remove = null },title = { Text(if(friend)"Удалить из друзей?" else "Удалить комментарий?") },text = { Text(if(friend)"Доступ к записям для друзей прекратится. Для новой дружбы потребуется заявка." else "Комментарий исчезнет из обсуждения.") },confirmButton = { TextButton({ remove = null;if(friend)model.removeFriend(id)else model.removeComment(id) }) { Text("Удалить") } },dismissButton = { TextButton({ remove = null }) { Text("Отмена") } }) }
 }

@@ -49,5 +49,5 @@ export function cursor(value:string|undefined,hash:string,type:'date'|'number'|'
 }
 export const encode=(hash:string,key:unknown,id:string)=>Buffer.from(JSON.stringify([hash,key,id])).toString('base64url');
 // $1 is the viewer; profile and checkin privacy must both allow the read.
-export const visible=`u.status='active' AND (c.user_id=$1 OR ((p.profile_visibility='public' OR p.profile_visibility='friends' AND EXISTS(SELECT 1 FROM friendships f WHERE f.user_low=least(c.user_id,$1::uuid) AND f.user_high=greatest(c.user_id,$1::uuid))) AND
+export const visible=`u.status='active' AND NOT users_blocked(c.user_id,$1) AND (c.user_id=$1 OR ((p.profile_visibility='public' OR p.profile_visibility='friends' AND EXISTS(SELECT 1 FROM friendships f WHERE f.user_low=least(c.user_id,$1::uuid) AND f.user_high=greatest(c.user_id,$1::uuid))) AND
  (c.visibility='public' OR c.visibility='friends' AND EXISTS(SELECT 1 FROM friendships f WHERE f.user_low=least(c.user_id,$1::uuid) AND f.user_high=greatest(c.user_id,$1::uuid)))))`;

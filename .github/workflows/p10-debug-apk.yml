@@ -277,6 +277,12 @@ jobs:
             timeout 15s adb logcat -d -s KraPetPerf:I '*:S' > work/p10-device-evidence/renderer.txt || true
             timeout 30s adb pull /sdcard/Download/KraPivaP3/. work/p10-device-evidence/ || true
           fi
+      - name: Prepare both themes for P10.7 visual review
+        if: success() && github.ref_name == 'p10/pre-release-quality-audit'
+        run: |
+          python -m pip install Pillow==11.3.0
+          python scripts/preview_android_evidence.py --p107-theme light
+          python scripts/preview_android_evidence.py --p107-theme dark
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

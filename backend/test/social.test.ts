@@ -154,3 +154,76 @@ test('P6 concurrent privacy/unfriend serializes against social writes; comment c
  assert.equal((await call(path+'/comments','GET',undefined,f.a.token)).data.items.length,0);
  }finally{for(const lock of blockers){await lock.query('ROLLBACK');lock.release();}await app.close();await db.close();}
 });
+
+test('personal blocks hide existing public content in both directions and only the blocker can lift their block',async()=>{
+ const db=await testDatabase();
+ const dir=await mkdtemp(join(tmpdir(),'krapiva-blocks-'));
+ const media=new MediaService(db.pool,new FileStorage(dir));
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool,media);
+ try {
+  await migrate(db.pool);
+  const {a,b,position}=await fixtures(db.pool);
+  const {a:third}=await fixtures(db.pool,'third');
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='public'");
+  const url=await app.listen({host:'127.0.0.1',port:0});
+  async function call(token:string,path:string,method='GET',status=200,body?:object) {
+   const response=await fetch(url+path,{method,headers:{authorization:'Bearer '+token,
+    ...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+   const raw=await response.text();
+   assert.equal(response.status,status,method+' '+path+' '+raw);
+   return raw?JSON.parse(raw):null;
+  }
+  const photo=await media.upload(a.id,await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer(),'image/png');
+  await db.pool.query('UPDATE user_profiles SET avatar_asset_id=$2 WHERE user_id=$1',[a.id,photo.id]);
+  const posts:string[]=[];
+  for(const author of [a,b,third]){
+   const row=await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",[author.id,position]);
+   posts.push('/v1/social/checkins/'+row.rows[0].id);
+  }
+  const common=posts[2]!;
+  for(const author of [a,b]){
+   await call(author.token,common+'/comments/'+randomUUID(),'PUT',200,{body:'Comment'});
+   await call(author.token,common+'/like','PUT');
+  }
+  const request='/v1/friend-requests/'+randomUUID();
+  await call(a.token,request,'PUT',200,{userId:b.id});
+  await call(b.token,request+'/decision','PUT',200,{status:'accepted'});
+  const blockB='/v1/me/blocks/'+b.id,blockA='/v1/me/blocks/'+a.id;
+  await call(a.token,blockA,'PUT',400);
+  await Promise.all([call(a.token,blockB,'PUT',204),call(a.token,blockB,'PUT',204)]);
+  assert.deepEqual((await call(a.token,'/v1/me/blocks')).items.map((p:{userId:string})=>p.userId),[b.id]);
+  assert.deepEqual((await call(b.token,'/v1/me/blocks')).items,[]);
+  await call(b.token,blockA,'DELETE',204);
+  for(const [viewer,other,post] of [[a,b,posts[1]!],[b,a,posts[0]!]] as const){
+   const profile='/v1/users/'+other.id;
+   for(const path of [profile,profile+'/statistics',profile+'/relationship',post,post+'/comments'])
+    await call(viewer.token,path,'GET',404);
+   await call(viewer.token,post+'/like','PUT',404);
+   await call(viewer.token,post+'/comments/'+randomUUID(),'PUT',404,{body:'Blocked'});
+   await call(viewer.token,'/v1/friend-requests/'+randomUUID(),'PUT',404,{userId:other.id});
+   assert.deepEqual((await call(viewer.token,profile+'/checkins')).items,[]);
+   assert.deepEqual((await call(viewer.token,'/v1/feed')).items,[]);
+   assert.deepEqual((await call(viewer.token,'/v1/friends')).items,[]);
+   assert.ok(!(await call(viewer.token,'/v1/users?q=Synthetic')).items.some((p:{userId:string})=>p.userId===other.id));
+   assert.equal((await call(viewer.token,common)).likeCount,1);
+   assert.equal((await call(viewer.token,common)).commentCount,1);
+   assert.deepEqual((await call(viewer.token,common+'/comments')).items.map((c:{userId:string})=>c.userId),[viewer.id]);
+  }
+  await call(b.token,'/v1/media/'+photo.id+'?size=thumbnail','GET',404);
+  assert.equal((await call(third.token,common)).commentCount,2);
+  assert.ok((await media.get(third.id,photo.id)).length);
+  await call(b.token,blockA,'PUT',204);
+  await call(a.token,blockB,'DELETE',204);
+  await call(a.token,posts[1]!,'GET',404);
+  await call(b.token,blockA,'DELETE',204);
+  assert.equal((await call(a.token,posts[1]!)).userId,b.id);
+  assert.equal((await call(b.token,'/v1/users/'+a.id+'/relationship')).friends,false);
+  const pending='/v1/friend-requests/'+randomUUID();
+  await call(a.token,pending,'PUT',200,{userId:b.id});
+  await call(b.token,blockA,'PUT',204);
+  assert.deepEqual((await call(b.token,'/v1/friend-requests')).items,[]);
+  await call(b.token,pending+'/decision','PUT',404,{status:'accepted'});
+  await call(b.token,blockA,'DELETE',204);
+  await call(b.token,pending+'/decision','PUT',409,{status:'accepted'});
+ } finally {await app.close();await db.close();await rm(dir,{recursive:true,force:true});}
+});
