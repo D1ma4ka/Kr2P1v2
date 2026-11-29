@@ -10,6 +10,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import ru.krapiva.app.offline.CollectionsRepository
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountViewModel
 
@@ -38,7 +39,12 @@ class ReleaseReadinessTest {
         compose.runOnIdle { account.login(data.getString("email"), data.getString("password")) }
         compose.waitUntil(30_000) { account.state.value.profile != null && !account.state.value.busy }
         runBlocking {
+            val collections = CollectionsRepository(account.api)
+            collections.create("P10.6 · Мята")
+            val collection = collections.all().single { it.getString("name") == "P10.6 · Мята" }
+            collections.add(collection.getString("id"), data.getString("position"))
             account.api.saveDraft(JSONObject().put("draftId", "upgrade-probe").put("body", "Мята")
+                .put("collectionBeforeUpdate", collection.getString("id"))
                 .put("ownerBeforeUpdate", account.api.ownerId()))
         }
     }
@@ -51,7 +57,14 @@ class ReleaseReadinessTest {
             val draft = account.api.drafts().getJSONObject(0)
             assertEquals(draft.getString("ownerBeforeUpdate"), account.state.value.profile!!.getString("userId"))
             assertEquals("Мята", draft.getString("body"))
-            account.api.removeDraft("upgrade-probe")
+            val collection = CollectionsRepository(account.api).all().single {
+                it.getString("id") == draft.getString("collectionBeforeUpdate")
+            }
+            assertEquals(draft.getString("ownerBeforeUpdate"), collection.getString("ownerUserId"))
+            assertEquals("P10.6 · Мята", collection.getString("name"))
+            val members = collection.getJSONArray("members")
+            assertEquals(1, members.length())
+            assertEquals(data.getString("position"), members.getJSONObject(0).getString("positionId"))
         }
         fun capture(name: String, matcher: SemanticsMatcher, open: () -> Unit) {
             compose.runOnIdle(open)
@@ -61,7 +74,9 @@ class ReleaseReadinessTest {
         }
         capture("home", hasTestTag("club-home"), account::openHome)
         capture("feed", hasText("Лента друзей")) { account.openSocial() }
-        compose.onNode(hasText("Поиск") and hasClickAction()).performClick()
+        val searchChip = hasText("Поиск") and hasAnyAncestor(hasTestTag("social-filters"))
+        compose.waitUntil(20_000) { compose.onAllNodes(searchChip and isEnabled()).fetchSemanticsNodes().size == 1 }
+        compose.onNode(searchChip).performScrollTo().assertIsDisplayed().performClick()
         capture("search", hasText("Найти друзей")) {}
         capture("catalog", hasText("Поиск пива")) { account.navigate(AccountScreen.CATALOG) }
         capture("position", hasText("Проверено по источнику")) { account.openPosition(data.getString("position")) }

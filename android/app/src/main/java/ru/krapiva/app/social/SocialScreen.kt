@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,7 +54,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
             ClubHeader(if(state.page == SocialPage.FEED) "Лента друзей" else null,onSettings,if(state.page == SocialPage.FEED) onCheckin else null)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for((page,label) in listOf(SocialPage.FEED to "Лента",SocialPage.FRIENDS to "Друзья",SocialPage.SEARCH to "Поиск",SocialPage.REQUESTS to "Заявки")) FilterChip(state.page == page,{model.open(page)},label = {Text(label)},enabled = !state.busy)
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
