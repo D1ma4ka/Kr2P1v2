@@ -2,6 +2,12 @@ package ru.krapiva.app.social
 
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +24,7 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.account.ProfileQrLinks
 import ru.krapiva.app.designsystem.KraPivaTheme
+import ru.krapiva.app.diary.CheckinTagNotifications
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.ByteArrayOutputStream
@@ -74,7 +81,15 @@ class SocialIntegrationTest {
         val model = SocialViewModel(api,{ error("Expired session") })
         try {
             var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
-            compose.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; KraPivaTheme { SocialApp(api,a.getString("userId"),{},{},{},{},providedModel = model) } }
+            val tags = mutableStateOf(false)
+            compose.setContent {
+                keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                KraPivaTheme {
+                    if (tags.value) Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CheckinTagNotifications(api) { }
+                    } else SocialApp(api,a.getString("userId"),{},{},{},{},providedModel = model)
+                }
+            }
             ready(model);compose.onNodeWithText("Лента друзей").assertExists()
             compose.onNodeWithText("Поиск").performClick();ready(model)
             compose.onNodeWithText("Имя или никнейм").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
@@ -94,7 +109,17 @@ class SocialIntegrationTest {
             val c = URL("http://10.0.2.2:53000/v1/media").openConnection() as HttpURLConnection
             val photo = try { c.requestMethod = "POST";c.doOutput = true;c.setRequestProperty("Authorization","Bearer $tb");c.setRequestProperty("Content-Type","image/png");c.outputStream.use { it.write(bytes) };assertEquals(201,c.responseCode);JSONObject(c.inputStream.use { String(it.readBytes()) }).getString("id") }finally{ c.disconnect() }
             val body = JSONObject().put("positionId",fixture.getString("positionId")).put("ratingQuarters",17).put("body","P6 real shared checkin").put("occurredAt","2026-11-07T12:00:00Z").put("visibility","friends").put("mediaIds",JSONArray().put(photo))
+            body.put("companionIds", JSONArray().put(a.getString("userId")))
             val checkin = request("v1/checkins",tb,"POST",body)
+            body.remove("companionIds")
+            compose.runOnIdle { tags.value = true }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Подтвердить").fetchSemanticsNodes().isNotEmpty() }
+            TestEvidence.screenshot("p108-companion-invitation.png")
+            compose.onNodeWithText("Подтвердить").performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Удалить отметку").fetchSemanticsNodes().isNotEmpty() }
+            TestEvidence.screenshot("p108-companion-accepted.png")
+            compose.runOnIdle { tags.value = false }
+            ready(model)
             compose.onNodeWithText("Лента").performClick();ready(model)
             compose.onNodeWithText("P6 real shared checkin").assertExists()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото в ленте").fetchSemanticsNodes().isNotEmpty() }

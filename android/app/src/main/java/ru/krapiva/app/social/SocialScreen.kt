@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontStyle
 import ru.krapiva.app.diary.*
 
 @Composable
-fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}) {
+fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null) {
     val model = providedModel ?: viewModel<SocialViewModel>(key = "social-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = SocialViewModel(api,expired) as T
     })
@@ -57,6 +57,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             ClubHeader(if(state.page == SocialPage.FEED) "Лента друзей" else null,onSettings,if(state.page == SocialPage.FEED) onCheckin else null)
             Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for((page,label) in listOf(SocialPage.FEED to "Лента",SocialPage.FRIENDS to "Друзья",SocialPage.SEARCH to "Поиск",SocialPage.REQUESTS to "Заявки",SocialPage.BLOCKS to "Блокировки")) FilterChip(state.page == page,{model.open(page)},label = {Text(label)},enabled = !state.busy)
+            }
+            if (state.page == SocialPage.FEED && onNotifications != null) {
+                TextButton(onNotifications, Modifier.padding(horizontal = 12.dp)) { Text("Уведомления") }
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.weight(1f).testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -96,7 +99,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     } }
                 } }
                 if(state.page == SocialPage.DETAIL) state.data?.let { row -> item {
-                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null)
+                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null, openCompanion = { model.open(SocialPage.PROFILE, it) })
                     if(row.text("venueId")!=null)TextButton({onVenue(row.getString("venueId"))}){Text("Открыть место")}
                     if(row.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"checkin",row.getString("id"),expired)
                     TextButton({ onPosition(row.getString("positionId")) },enabled = !state.busy) { Text("Открыть позицию") }
@@ -111,7 +114,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 if(state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> "В ленте пока пусто. Найдите друзей или обновите её позже.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
                 items(state.items,key = { it.optString("id",it.optString("userId")) }) { item ->
                     when(state.page) {
-                        SocialPage.FEED,SocialPage.PROFILE -> SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{model.likePost(item.getString("id"),item.getBoolean("liked"))})
+                        SocialPage.FEED,SocialPage.PROFILE -> SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{model.likePost(item.getString("id"),item.getBoolean("liked"))}, { model.open(SocialPage.PROFILE, it) })
                         SocialPage.DETAIL -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium)
                             if(state.data?.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"comment",item.getString("id"),expired)
@@ -155,7 +158,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     }
     remove?.let { (id,friend) -> AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { remove = null },title = { Text(if(friend)"Удалить из друзей?" else "Удалить комментарий?") },text = { Text(if(friend)"Доступ к записям для друзей прекратится. Для новой дружбы потребуется заявка." else "Комментарий исчезнет из обсуждения.") },confirmButton = { TextButton({ remove = null;if(friend)model.removeFriend(id)else model.removeComment(id) }) { Text("Удалить") } },dismissButton = { TextButton({ remove = null }) { Text("Отмена") } }) }
 }
-@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onLike: (() -> Unit)? = null) {
+@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onLike: (() -> Unit)? = null, openCompanion: (String) -> Unit) {
     val author by produceState<JSONObject?>(null,row.getString("userId"),revision) {
         try { value = api.json("v1/users/${row.getString("userId")}") } catch(e: Exception) {if(e is CancellationException)throw e}
     }
@@ -187,6 +190,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             if(onDetail != null && photos.size>1) TextButton(onDetail,enabled = enabled) {Text("Все фото (${photos.size})")}
         }
         row.text("body")?.let {Text(it,fontStyle = FontStyle.Italic)}
+        CheckinCompanions(api, row, enabled, openCompanion)
         if(onDetail != null) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onLike ?: onDetail,enabled = enabled) {ClubGlyph(ClubIcon.HEART,color = if(row.getBoolean("liked")) KraPivaColors.Amber else KraPivaColors.Cream,description = if(row.getBoolean("liked")) "Убрать лайк" else "Нравится");Spacer(Modifier.width(6.dp));Text(row.getInt("likeCount").toString())}

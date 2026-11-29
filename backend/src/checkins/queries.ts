@@ -14,7 +14,14 @@ export const cols=`c.id,c.user_id AS "userId",c.position_id AS "positionId",bp.r
  r.name AS "positionName",b.id AS "breweryId",b.name AS "breweryName",r.style_id AS "styleId",st.name AS "styleName",bp.status AS "positionStatus",
  ARRAY(SELECT ct.tag_id FROM checkin_tags ct WHERE ct.checkin_id=c.id ORDER BY ct.tag_id) AS "tagIds",
  ARRAY(SELECT tt.label FROM checkin_tags ct JOIN taste_tags tt ON tt.id=ct.tag_id WHERE ct.checkin_id=c.id ORDER BY ct.tag_id) AS "tagLabels",
- ARRAY(SELECT cm.media_id FROM checkin_media cm JOIN media_assets ma ON ma.id=cm.media_id WHERE cm.checkin_id=c.id AND ma.deleted_at IS NULL AND ma.moderation_status<>'hidden' ORDER BY cm.sort_order) AS "mediaIds"`;
+ ARRAY(SELECT cm.media_id FROM checkin_media cm JOIN media_assets ma ON ma.id=cm.media_id WHERE cm.checkin_id=c.id AND ma.deleted_at IS NULL AND ma.moderation_status<>'hidden' ORDER BY cm.sort_order) AS "mediaIds",
+ (SELECT coalesce(json_agg(json_build_object('userId',cu.id,'displayName',cu.display_name,'handle',cu.handle,
+  'avatarAssetId',cp.avatar_asset_id) ORDER BY cc.created_at,cu.id),'[]')
+  FROM checkin_companions cc JOIN users cu ON cu.id=cc.user_id JOIN user_profiles cp ON cp.user_id=cu.id
+  WHERE cc.checkin_id=c.id AND cc.status='accepted' AND cu.status='active' AND NOT users_blocked(cu.id,$1)
+   AND (cu.id=$1 OR cp.profile_visibility='public' OR cp.profile_visibility='friends' AND EXISTS(
+     SELECT 1 FROM friendships f WHERE f.user_low=least(cu.id,$1::uuid) AND f.user_high=greatest(cu.id,$1::uuid)
+   ))) AS companions`;
 export function validDate(value:string) {
  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)||value.startsWith('0000')||!Number.isFinite(Date.parse(value))) return false;
  const [y,m,d]=value.slice(0,10).split('-').map(Number) as [number,number,number];

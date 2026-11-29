@@ -3,12 +3,14 @@ import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import * as r from './repository.js';
 import * as stats from './statistics.js';
+import {companionRoutes} from './companions.js';
 import type {DiaryQuery} from './queries.js';
 export const nullableUuid={anyOf:[s.uuid,{type:'null'}]};
 const ids={type:'array',items:s.uuid,uniqueItems:true};
 export const extended={servingFormat:s.nullableText(80),venueId:nullableUuid,venueText:s.nullableText(300),tagIds:{...ids,maxItems:12},mediaIds:{...ids,maxItems:4}};
 const labels={type:'array',items:{type:'string'}};
-export const checkin=s.object({...s.checkinSchema.properties,...extended,releaseId:s.uuid,positionName:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},styleId:nullableUuid,styleName:s.nullableText(200),positionStatus:{type:'string'},venueName:s.nullableText(300),venueCity:s.nullableText(300),venueAddress:s.nullableText(1000),venueSource:s.nullableText(2000),tagLabels:labels});
+export const checkin=s.object({...s.checkinSchema.properties,...extended,releaseId:s.uuid,positionName:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},styleId:nullableUuid,styleName:s.nullableText(200),positionStatus:{type:'string'},venueName:s.nullableText(300),venueCity:s.nullableText(300),venueAddress:s.nullableText(1000),venueSource:s.nullableText(2000),tagLabels:labels,
+ companions:{type:'array',maxItems:10,items:s.object({userId:s.uuid,displayName:{type:'string'},handle:s.handle,avatarAssetId:nullableUuid})}});
 const count={type:'integer',minimum:0},average={anyOf:[{type:'number',minimum:0.25,maximum:5},{type:'null'}]};
 const breakdown=s.object({id:nullableUuid,name:s.nullableText(200),count});
 const stat=s.object({totalCheckins:count,uniquePositions:count,ratedCheckins:count,unratedCheckins:count,ratingSumQuarters:{type:'string',pattern:'^[0-9]+$'},averageRating:average,earnedBadges:count,
@@ -18,10 +20,11 @@ const query={limit:{type:"string",pattern:"^(?:[1-9]|[1-4][0-9]|50)$"},cursor:{t
 const uniqueQuery=s.object({limit:query.limit,cursor:query.cursor,q:query.q,styleId:{anyOf:[s.uuid,{type:'string',const:'unknown'}]},breweryId:s.uuid,sort:{type:'string',enum:['name','latest','rating']}},[]);
 const unique=s.object({id:s.uuid,releaseId:s.uuid,name:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},styleId:nullableUuid,styleName:s.nullableText(200),status:{type:'string'},checkins:count,averageRating:average,sortName:{type:'string'},lastSeen:s.timestamp});
 export async function diaryRoutes(app:FastifyInstance,pool:pg.Pool,allowTest=false){
+ await companionRoutes(app,pool);
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  app.get<{Querystring:DiaryQuery}>('/v1/checkins',{schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(checkin)}}},req=>r.listCheckins(pool,req.userId,Number(req.query.limit??20),req.query.cursor,req.query));
  app.get<{Params:{id:string}}>('/v1/checkins/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,200:checkin}}},req=>r.getCheckin(pool,req.userId,req.params.id));
- app.post<{Body:r.CheckinInput;Headers:{'idempotency-key':string}}>('/v1/checkins',{bodyLimit:64*1024,schema:{...secure,headers:{type:'object',required:['idempotency-key'],properties:{'idempotency-key':s.uuid}},body:s.object({...s.checkinFields,...extended},Object.keys(s.checkinFields)),response:{...s.errors,200:checkin,201:checkin}}},async(req,reply)=>{const data=await r.createCheckin(pool,req.userId,req.headers['idempotency-key'],req.body,allowTest);return reply.code(data.replay?200:201).send(data.row);});
+ app.post<{Body:r.CheckinInput;Headers:{'idempotency-key':string}}>('/v1/checkins',{bodyLimit:64*1024,schema:{...secure,headers:{type:'object',required:['idempotency-key'],properties:{'idempotency-key':s.uuid}},body:s.object({...s.checkinFields,...extended,companionIds:{...ids,maxItems:10}},Object.keys(s.checkinFields)),response:{...s.errors,200:checkin,201:checkin}}},async(req,reply)=>{const data=await r.createCheckin(pool,req.userId,req.headers['idempotency-key'],req.body,allowTest);return reply.code(data.replay?200:201).send(data.row);});
  const {positionId:_,...mutable}=s.checkinFields;
  app.patch<{Params:{id:string};Body:Omit<r.CheckinInput,'positionId'>&{version:number}}>('/v1/checkins/:id',{bodyLimit:64*1024,schema:{...secure,params:s.idParams,body:s.object({...mutable,...extended,version:s.version},[...Object.keys(mutable),'version']),response:{...s.errors,200:checkin}}},req=>r.updateCheckin(pool,req.userId,req.params.id,req.body,allowTest));
  app.delete<{Params:{id:string};Body:{version:number}}>('/v1/checkins/:id',{schema:{...secure,params:s.idParams,body:s.object({version:s.version}),response:{...s.errors,204:{type:'null'}}}},async(req,reply)=>{await r.deleteCheckin(pool,req.userId,req.params.id,req.body.version);return reply.code(204).send();});

@@ -32,7 +32,7 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.*
 
 @Composable
-fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null) {
+fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}) {
     val model = providedModel ?: viewModel<DiaryViewModel>(key = "diary-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = DiaryViewModel(api,upload,expired) as T
     })
@@ -91,13 +91,13 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
             if(state.offline) Text("Нет связи · сохранённая копия до 24 часов. Данные могли измениться.",modifier = Modifier.padding(horizontal = 16.dp),color = KraPivaColors.Muted)
             Box(Modifier.weight(1f)) {
                 when(state.page) {
-                    DiaryPage.NOTIFICATIONS -> ru.krapiva.app.offline.NotificationsScreen(api) { model.open(DiaryPage.valueOf(it)) }
+                    DiaryPage.NOTIFICATIONS -> ru.krapiva.app.offline.NotificationsScreen(api, openCheckin = { onSocial(it) }) { model.open(DiaryPage.valueOf(it)) }
                     DiaryPage.YEAR -> ru.krapiva.app.offline.YearScreen(api)
                     DiaryPage.DISCOVERY -> ru.krapiva.app.offline.DiscoveryScreen(api,onPosition,onCatalog)
                     DiaryPage.TASTE -> ru.krapiva.app.offline.TasteScreen(api)
                     DiaryPage.COLLECTIONS -> ru.krapiva.app.offline.CollectionsScreen(api,onPosition,onCatalog)
                     DiaryPage.EDITOR -> DiaryEditor(state,model,back,{ pendingNavigation = { model.new() };leave = true })
-                    DiaryPage.DETAIL -> CheckinDetail(state,model,onPosition,onSocial,onVenue)
+                    DiaryPage.DETAIL -> CheckinDetail(state,model,onPosition,onSocial,onVenue,onSocialProfile)
                     DiaryPage.STATISTICS -> StatisticsScreen(state,model)
                     else -> DiaryList(state,model,onPosition,onSocial)
                 }
@@ -229,12 +229,13 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
     }
     DiaryButton("Применить поиск",!state.busy) { model.refresh() }
 }
-@Composable private fun CheckinDetail(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit,onVenue: (String)->Unit) {
+@Composable private fun CheckinDetail(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit,onVenue: (String)->Unit,onSocialProfile: (String) -> Unit) {
     val data = state.data ?: return
     var confirm by remember(data.getString("id")) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DiaryTitle("Мой чекин");CheckinCard(data,false) { }
+        if (!state.offline) CheckinCompanions(model.api, data, !state.busy, onSocialProfile)
         ru.krapiva.app.offline.ShareCheckin(model.api,data)
         data.getJSONArray("mediaIds").strings().forEach { DiaryPhoto(it,model.api,state.offline) }
         TextButton({ onPosition(data.getString("positionId")) },enabled = !state.busy) { Text("Открыть позицию") }

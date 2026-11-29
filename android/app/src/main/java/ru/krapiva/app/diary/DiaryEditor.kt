@@ -47,6 +47,9 @@ import java.time.OffsetDateTime
     var venuePicker by rememberSaveable(id) {mutableStateOf(false)}
     if(venuePicker)ru.krapiva.app.places.VenuePicker(model.api,{row->venueId=row.getString("id");venueName=row.getString("name");venue="";venuePicker=false},{venuePicker=false})
     var visibility by rememberSaveable(id) { mutableStateOf(initial.optString("visibility","private")) }
+    var companions by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("companionIds")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
+    var chooseCompanions by rememberSaveable(id) { mutableStateOf(false) }
+    if (chooseCompanions) CompanionPicker(model.api, companions, { companions = it; chooseCompanions = false }, { chooseCompanions = false })
     var tags by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("tagIds")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
     var media by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("mediaIds")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
     var local by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("localPhotos")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
@@ -59,10 +62,10 @@ import java.time.OffsetDateTime
     }
     fun data(validate: Boolean): JSONObject {
         val q = if(validate)DiaryNumbers.quarters(rating) else runCatching { DiaryNumbers.quarters(rating) }.getOrNull()
-        if(validate) { require(body.length <= 5000) { "Не более 5000 символов" };require(serving.length <= 80 && venue.length <= 300) { "Слишком длинное поле подачи или места" };DiaryDates.instant(occurred) }
-        return JSONObject(initial.toString()).put("body",body).put("ratingQuarters",q ?: JSONObject.NULL).put("ratingInput",rating).put("occurredInput",occurred).put("occurredAt",if(validate) { if(occurred == DiaryDates.display(initial.getString("occurredAt")))initial.getString("occurredAt") else DiaryDates.instant(occurred) } else initial.getString("occurredAt")).put("servingFormat",serving.ifBlank { null } ?: JSONObject.NULL).put("venueName",venueName).put("venueId",venueId.ifBlank { null } ?: JSONObject.NULL).put("venueText",if(venueId.isBlank())venue.ifBlank { null } ?: JSONObject.NULL else JSONObject.NULL).put("visibility",visibility).put("tagIds",JSONArray(tags.toList())).put("mediaIds",JSONArray(media.toList())).put("localPhotos",JSONArray(local.toList()))
+        if(validate) { require(companions.isEmpty() || visibility != "private") { "Покажите чекин друзьям, чтобы отправить отметки." }; require(body.length <= 5000) { "Не более 5000 символов" };require(serving.length <= 80 && venue.length <= 300) { "Слишком длинное поле подачи или места" };DiaryDates.instant(occurred) }
+        return JSONObject(initial.toString()).put("body",body).put("ratingQuarters",q ?: JSONObject.NULL).put("ratingInput",rating).put("occurredInput",occurred).put("occurredAt",if(validate) { if(occurred == DiaryDates.display(initial.getString("occurredAt")))initial.getString("occurredAt") else DiaryDates.instant(occurred) } else initial.getString("occurredAt")).put("servingFormat",serving.ifBlank { null } ?: JSONObject.NULL).put("venueName",venueName).put("venueId",venueId.ifBlank { null } ?: JSONObject.NULL).put("venueText",if(venueId.isBlank())venue.ifBlank { null } ?: JSONObject.NULL else JSONObject.NULL).put("visibility",visibility).put("tagIds",JSONArray(tags.toList())).put("mediaIds",JSONArray(media.toList())).put("localPhotos",JSONArray(local.toList())).put("companionIds", JSONArray(companions.toList()))
     }
-    LaunchedEffect(id,body,rating,occurred,serving,venue,venueId,visibility,tags.contentToString(),media.contentToString(),local.contentToString()) {
+    LaunchedEffect(id,body,rating,occurred,serving,venue,venueId,visibility,tags.contentToString(),companions.contentToString(),media.contentToString(),local.contentToString()) {
         model.autosaveDraft(data(false))
     }
     SideEffect { model.editorSnapshot = data(false) }
@@ -140,6 +143,14 @@ import java.time.OffsetDateTime
             Text("Кто увидит запись",style = MaterialTheme.typography.titleLarge)
             for((value,label) in listOf("private" to "Только я","friends" to "Друзья","public" to "Все")) Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(visibility == value,{ visibility = value },enabled = !state.busy);Text(label)
+            }
+        }
+        if (initial.text("id") == null) {
+            OutlinedButton({ chooseCompanions = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (companions.isEmpty()) "С кем вы были?" else "С кем вы были? · ${companions.size}")
+            }
+            if (companions.isNotEmpty() && visibility == "private") {
+                Text("Покажите чекин друзьям, чтобы отправить отметки.", style = MaterialTheme.typography.bodySmall)
             }
         }
         ClubCard {

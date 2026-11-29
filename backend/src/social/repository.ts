@@ -33,7 +33,7 @@ export async function search(pool:pg.Pool,user:string,q:PageQuery) {
  AND ($3::timestamptz IS NULL OR (u.created_at,u.id)<($3,$4::uuid)) ORDER BY u.created_at DESC,u.id DESC LIMIT $5`,[user,q.q??'',after?.[0]??null,after?.[1]??null,limit+1])).rows;
  return page(rows,limit,hash,'createdAt','userId');
 }
-async function pairLock(client:pg.PoolClient,a:string,b:string) {
+export async function pairLock(client:pg.PoolClient,a:string,b:string) {
  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,26))',[[a.toLowerCase(),b.toLowerCase()].sort().join(':')]);
 }
 export async function relationship(db:DB,user:string,target:string) {
@@ -111,8 +111,13 @@ export async function connections(pool:pg.Pool,user:string,q:PageQuery,requests=
  AND ($2::timestamptz IS NULL OR (fr.created_at,fr.id)<($2,$3::uuid)) ORDER BY fr.created_at DESC,fr.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1])).rows;return page(rows,limit,hash);
  }
  // Membership reveals only identity needed to manage the relationship; no private profile fields.
- const rows=(await pool.query(`SELECT ${person},${time('f.accepted_at')} AS "createdAt" FROM friendships f JOIN users u ON u.id=CASE WHEN f.user_low=$1 THEN f.user_high ELSE f.user_low END
- WHERE (f.user_low=$1 OR f.user_high=$1) AND u.status='active' AND ($2::timestamptz IS NULL OR (f.accepted_at,u.id)<($2,$3::uuid)) ORDER BY f.accepted_at DESC,u.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1])).rows;
+ const rows=(await pool.query(`SELECT ${person},${time('f.accepted_at')} AS "createdAt",
+ CASE WHEN p.profile_visibility IN ('public','friends') THEN p.avatar_asset_id END AS "avatarAssetId"
+ FROM friendships f JOIN users u ON u.id=CASE WHEN f.user_low=$1 THEN f.user_high ELSE f.user_low END
+ JOIN user_profiles p ON p.user_id=u.id
+ WHERE (f.user_low=$1 OR f.user_high=$1) AND u.status='active' AND NOT users_blocked(u.id,$1)
+ AND ($5='' OR strpos(catalog_normalize(u.display_name),catalog_normalize($5))>0 OR strpos(coalesce(u.handle,''),lower(ltrim($5,'@')))>0)
+ AND ($2::timestamptz IS NULL OR (f.accepted_at,u.id)<($2,$3::uuid)) ORDER BY f.accepted_at DESC,u.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1,q.q?.trim()??''])).rows;
  return page(rows,limit,hash,'createdAt','userId');
 }
 export async function feed(pool:pg.Pool,user:string,q:PageQuery,owner?:string) {

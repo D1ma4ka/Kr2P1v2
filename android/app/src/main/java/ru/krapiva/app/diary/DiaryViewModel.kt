@@ -221,7 +221,10 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         val body = JSONObject()
         for(key in listOf("ratingQuarters","body","occurredAt","visibility","servingFormat","venueId","venueText","tagIds")) if(data.has(key)) body.put(key,data.get(key))
         body.put("mediaIds",JSONArray(media))
-        if(id == null) body.put("positionId",data.getString("positionId")) else body.put("version",data.getInt("version"))
+        if (id == null) {
+            body.put("positionId", data.getString("positionId"))
+            data.optJSONArray("companionIds")?.takeIf { it.length() > 0 }?.let { body.put("companionIds", it) }
+        } else body.put("version", data.getInt("version"))
         val result = api.json(if(id == null)"v1/checkins" else "v1/checkins/$id",if(id == null)"POST" else "PATCH",body,requestId = if(id == null)data.getString("requestId") else null)
         api.invalidateDiary(); api.removeDraft(data.getString("draftId"), draftLogin); uploads.clear()
         mutable.value = DiaryState(page = DiaryPage.DETAIL,data = result,success = id == null,notice = "Чекин сохранён на сервере")

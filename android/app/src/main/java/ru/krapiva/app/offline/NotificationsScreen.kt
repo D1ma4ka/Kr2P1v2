@@ -18,12 +18,13 @@ import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.designsystem.*
 import ru.krapiva.app.diary.objects
+import ru.krapiva.app.diary.CheckinTagNotifications
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-@Composable fun NotificationsScreen(api:AccountApi,open:(String)->Unit) {
+@Composable fun NotificationsScreen(api:AccountApi,openCheckin:((String)->Unit)?=null,open:(String)->Unit) {
     val context=LocalContext.current;val scope=rememberCoroutineScope();val repo=remember(api){ReminderRepository(api)}
     var data by remember{mutableStateOf(JSONObject())};var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
@@ -42,7 +43,7 @@ import java.util.UUID
     LaunchedEffect(api){action{}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
-        Text("Здесь появляются напоминания о черновиках и подборках.",color=KraPivaColors.Muted)
+        openCheckin?.let { CheckinTagNotifications(api, it) }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());message?.let{Text(it,color=KraPivaColors.Amber)}
         Text("Настройки напоминаний",style=MaterialTheme.typography.titleLarge)
         Row {Switch(data.optBoolean("enabled"),{enabled->action{repo.enabled(enabled);if(!enabled)api.ownerId()?.let{ReminderJobs.cancel(context,it)}}},enabled=!busy);Text("Включены на этом устройстве")}
@@ -60,7 +61,7 @@ import java.util.UUID
         }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Настройки уведомлений Android") }
         TextButton({action{}},enabled=!busy){Text("Обновить центр уведомлений")}
         val rows=data.optJSONArray("items")?.objects().orEmpty().filter{!it.optBoolean("deleted")&&!it.optBoolean("cancelled")}.sortedByDescending{it.optLong("dueAt")}
-        if(rows.isEmpty())Text("Нет уведомлений. Добавьте напоминание, когда оно понадобится.",color=KraPivaColors.Muted)
+        if(rows.isEmpty())Text("Нет личных напоминаний.",color=KraPivaColors.Muted)
         rows.forEach{row->
             val due=row.getLong("dueAt");val pending=due>System.currentTimeMillis()
             ClubCard {

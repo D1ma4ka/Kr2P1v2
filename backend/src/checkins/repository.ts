@@ -4,7 +4,8 @@ import {tokenHash} from '../identity/sessions.js';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import * as d from './queries.js';
-export interface CheckinInput {positionId:string;ratingQuarters:number|null;body:string;occurredAt:string;visibility:string;servingFormat?:string|null;venueId?:string|null;venueText?:string|null;tagIds?:string[];mediaIds?:string[];}
+import {checkCompanionInvites} from './companions.js';
+export interface CheckinInput {positionId:string;ratingQuarters:number|null;body:string;occurredAt:string;visibility:string;servingFormat?:string|null;venueId?:string|null;venueText?:string|null;tagIds?:string[];mediaIds?:string[];companionIds?:string[];}
 export interface Checkin extends CheckinInput {id:string;userId:string;version:number;createdAt:string;updatedAt:string;}
 export async function getCheckin(client:pg.Pool|pg.PoolClient,userId:string,id:string) {
  const row=(await client.query<Checkin>(`SELECT ${d.cols} FROM checkins c ${d.joins} WHERE c.user_id=$1 AND c.id=$2 AND ${d.active}`,[userId,id])).rows[0];
@@ -71,11 +72,13 @@ export async function createCheckin(pool:pg.Pool,user:string,key:string,input:Ch
  const n=normalized(input);
  // Preserve the P2/P4 request hash for existing persisted create retries without P5 fields.
  const hashInput=!n.servingFormat&&!n.venueId&&!n.venueText&&!n.tagIds.length&&!n.mediaIds.length?{positionId:n.positionId,ratingQuarters:n.ratingQuarters,body:n.body,occurredAt:n.occurredAt,visibility:n.visibility}:n;
- const hash=tokenHash(JSON.stringify(hashInput));
+ const companionIds=input.companionIds?.map(id=>id.toLowerCase()).sort()??[];
+ const hash=tokenHash(JSON.stringify(companionIds.length?{...hashInput,companionIds}:hashInput));
  return transaction(pool,async client=>{
  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`${user}:${key.toLowerCase()}:create-checkin`]);
  const old=(await client.query("SELECT request_hash,resource_id FROM idempotency_keys WHERE user_id=$1 AND key=$2 AND operation='create-checkin'",[user,key])).rows[0];
  if(old){if(old.request_hash!==hash)throw conflict();return{row:await getCheckin(client,user,old.resource_id).catch(e=>{if(e instanceof ApiError&&e.statusCode===404)throw conflict();throw e;}),replay:true};}
+ await checkCompanionInvites(client,user,companionIds,n.visibility);
  await client.query('SELECT pg_advisory_xact_lock_shared(220024)');
  // Shared catalog lock serializes transitive alias resolution with P4 merge.
  const source=(await client.query("SELECT id,status,merged_into_id FROM beer_positions WHERE id=$1 FOR SHARE",[n.positionId])).rows[0];
@@ -84,6 +87,8 @@ export async function createCheckin(pool:pg.Pool,user:string,key:string,input:Ch
  const row=(await client.query<{id:string}>(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,occurred_at,visibility,serving_format,venue_id,venue_text)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[user,position,n.ratingQuarters,n.body,n.occurredAt,n.visibility,n.servingFormat,n.venueId,n.venueText])).rows[0]!;
  await attachments(client,user,row.id,n,true,allowTest);
+ if(companionIds.length) await client.query(`INSERT INTO checkin_companions(checkin_id,author_id,user_id)
+  SELECT $1,$2,unnest($3::uuid[])`,[row.id,user,companionIds]);
  await client.query("INSERT INTO idempotency_keys(user_id,key,operation,request_hash,resource_id)VALUES($1,$2,'create-checkin',$3,$4)",[user,key,hash,row.id]);
  await creditActivity(client,user,'checkin',row.id);
  return{row:await getCheckin(client,user,row.id),replay:false};

@@ -195,14 +195,14 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)})
+            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")})
         }
         return
     }
     if (state.screen == AccountScreen.DIARY && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
             ru.krapiva.app.diary.DiaryApp(model.api,state.profile!!.getString("userId"),model.diaryRequest,model.diaryEntry,model.diaryPosition,model::upload,
-                { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu })
+                { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu }, onSocialProfile = model::openSocialProfile)
         }
         return
     }
@@ -507,6 +507,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Text("Конфиденциальность", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Видимость профиля и фото") }
+    ru.krapiva.app.diary.CheckinTaggingSetting(model.api)
     Text("Кто видит новые чекины", style = MaterialTheme.typography.titleMedium)
     Text("Выбор применяется на этом устройстве. Видимость отдельной записи можно изменить перед публикацией.")
     visibilityError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -550,7 +551,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     OutlinedButton({ model.openVenueCities() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Выбрать город вручную") }
     OutlinedButton({ radiusDialog = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Радиус · ${radius.radius} км") }
     Text("Уведомления", style = MaterialTheme.typography.titleLarge)
-    OutlinedButton({ model.openDiary("NOTIFICATIONS") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Настроить напоминания") }
+    OutlinedButton({ model.openDiary("NOTIFICATIONS") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть центр уведомлений") }
     Text("Аккаунт", style = MaterialTheme.typography.titleLarge)
     state.profile?.text("email")?.let { Text(it) }
     Action("Выйти из аккаунта", !state.busy, model::logout)
