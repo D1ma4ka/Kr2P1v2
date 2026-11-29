@@ -1,0 +1,73 @@
+✔ P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, session rotation, profile/media ACL and deletion request (4550.871214ms)
+✔ account failure paths: SMTP rollback, expired tokens and independent token rate budgets (1472.546538ms)
+✔ Advisor history: bounded single-owner snapshot with stable ties, edits and removals (1123.095597ms)
+✔ real HTTP+SQL: two accounts, ACL, durable idempotency, cursor and concurrency, revocation and DB outage (2044.82431ms)
+✔ GTIN checksum, EAN8/UPC/EAN13/GTIN14 padding and QR separation (1.390613ms)
+✔ P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, duplicates, merge, media and rollback (2003.89006ms)
+✔ P3 → P4 additive migration retains stable catalog IDs and rebuilds searchable projection (227.287532ms)
+✔ cursor calendar validation rejects normalized invalid dates before SQL (1.211768ms)
+✔ OpenAPI is valid and exactly matches registered HTTP schemas (1535.669597ms)
+✔ P5 real HTTP/SQL: A/A/B counts, A13/A14 charts, filters/cursors, own media/tags, wishlist, ACL, versions and merge (2386.907079ms)
+✔ P4 → P5 migration preserves historical checkins and legacy idempotency acknowledgements (447.849938ms)
+✔ database config bounds and TLS cannot be bypassed through URL parameters (1.922766ms)
+✔ readiness rejects missing schema, drift and inaccessible storage; media failures preserve recoverability (1661.342972ms)
+✔ handle policy: ASCII, boundaries, normalization, service names and abusive names (2.939947ms)
+✔ P8.3 HTTP/SQL/Mailpit: additive upgrade, legacy identity/session/history, claims/search and concurrent signup (3756.091442ms)
+✔ configuration rejects malformed port, host and environment (4.871689ms)
+✔ real HTTP liveness, 404, response headers and socket shutdown (154.914974ms)
+✔ invalid JSON and oversized bodies fail without reflecting content (18.111584ms)
+✔ publication requires the effective terms and community rules for this author and version (1129.790356ms)
+✔ private media: real image normalization/EXIF removal, attachment ACL, limits, restart and deletion (2136.689563ms)
+✔ real SMTP delivers only synthetic messages into local Mailpit (31.23238ms)
+✔ venue menus: role delegation, venue isolation, publication, ratings, and package identity (1552.521932ms)
+✔ real PostgreSQL: concurrent/repeated migrations, checksums, rollback, relational invariants (527.265695ms)
+✔ nearby finds uses published availability, individual packages, owner history, filters and cursor scope (1708.591192ms)
+✔ nearby finds paginates a dense area without sending offer rows in summaries (3071.861208ms)
+ℹ 1200 venues × 75 offers, page 1: 830 ms, 16094 bytes
+ℹ 1200 venues × 75 offers, page 2: 249 ms, 16096 bytes
+✔ server uses the same Advisor weights and exact aliases as Android (4.128605ms)
+✔ new releases require verified dates, expand for sparse menus, and use release-wide checkin identity (1066.784619ms)
+✔ P7 real directory API: provenance, roles, bbox, antimeridian, filters/cursor, bounded map and production test exclusion (1910.755598ms)
+✔ P7 venue photo provenance/rights, shared approved edits, actual aggregates and hide/restore ACL (1310.072792ms)
+▶ P7 ten data-driven badges: actual history, idempotent recalculation, ordered three pins, revocation and peer ACL
+  ✔ checkins reaches 1 from SQL facts (0.640873ms)
+  ✔ positions reaches 3 from SQL facts (0.107748ms)
+  ✔ positions reaches 10 from SQL facts (0.11037ms)
+  ✔ styles reaches 3 from SQL facts (0.070981ms)
+  ✔ styles reaches 5 from SQL facts (0.093644ms)
+  ✔ breweries reaches 3 from SQL facts (0.080964ms)
+  ✔ breweries reaches 5 from SQL facts (0.125646ms)
+  ✔ notes reaches 3 from SQL facts (0.11461ms)
+  ✔ photos reaches 3 from SQL facts (0.056035ms)
+  ✔ venues reaches 2 from SQL facts (0.051497ms)
+✔ P7 ten data-driven badges: actual history, idempotent recalculation, ordered three pins, revocation and peer ACL (1454.768954ms)
+✔ P7 reports cover comment, venue, position and user holds; dismissal and deleted content cannot be restored (987.563596ms)
+✔ P7 additive upgrade from 009 preserves existing IDs and never certifies old coordinates without provenance (423.861363ms)
+✔ P7 real reporting/moderation: public-only IDOR, idempotency, hide/restore media ACL, audit and admin roles (1123.580345ms)
+✔ Nearby discovery uses real venues and grants local badges only after moderated attendance (1258.980336ms)
+✔ My places filters only the signed-in account and follow active checkins (876.354772ms)
+✔ P10.3 nearby uses the supplied Russian city and each supported radius (3064.214918ms)
+✔ P8.2 real HTTP/SQL/Mailpit: existing hash, numeric reset, resend, expiry, atomic guesses and legacy compatibility (5431.354519ms)
+✔ KraPet real PostgreSQL: account isolation, verified publication, wallet, concurrent purchases and partner rewards (1811.193073ms)
+✔ KraPet content import serves checked WebP and supports audited adjustments (2029.954155ms)
+✔ P10.4 awards once per UTC day across activities, restores on a fresh session and isolates accounts (1022.21217ms)
+✔ P10.6 catalogue update retains old instances, charges configured prices and persists six equipment groups (1827.976344ms)
+✔ P10.6 partner items require event attendance and keep identity across codes and campaign closure (1415.84066ms)
+✔ entrypoint serves HTTP, omits sensitive input from logs and exits on SIGTERM (954.243458ms)
+✔ P10.2 profile: Unicode, GeoNames choices, four networks, privacy and upgrade from migration 019 (3445.145964ms)
+✔ P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state machine, feed, comments, reactions, privacy and restart (3709.6958ms)
+✔ P6 concurrent privacy/unfriend serializes against social writes; comment cursors and suspension (1193.644205ms)
+✔ personal blocks hide existing public content in both directions and only the blocker can lift their block (1313.507164ms)
+✔ P6.1 email-bound numeric verification: single use, expiry, atomic guess limit and resend invalidation (4666.051004ms)
+✔ real HTTP and Mailpit: one six-digit OTP, persisted email and authenticated profile after server restart (2242.287287ms)
+ℹ tests 59
+ℹ suites 0
+ℹ pass 59
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83085.089491
+PASS: runtime role has no DDL; API+DB+Mailpit restart preserved accounts, sessions, checkin, private photo, mail and P6 social graph/reactions/comments
+PASS: isolated pg_restore + media backup serves identical bytes and enforces original session/owner ACL and preserves P6 social data
+Synthetic data/backups retained only in ignored work/ and local Docker volumes. No production or capacity claim.
