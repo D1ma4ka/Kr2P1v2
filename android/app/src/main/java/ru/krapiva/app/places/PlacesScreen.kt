@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +34,7 @@ import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.menu.checkinSeed
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, bottomBar: @Composable ()->Unit) {
+@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, uploadCorrection: (suspend (android.net.Uri) -> String)? = null, bottomBar: @Composable ()->Unit) {
     val model=viewModel<PlacesViewModel>(key="places-$userId",factory=object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T=PlacesViewModel(api,expired) as T
     })
@@ -161,12 +162,20 @@ import ru.krapiva.app.menu.checkinSeed
                 Box(Modifier.weight(1f)) {
                     ru.krapiva.app.menu.BarMenuScreen(api, activeMenuId, menuName, expired,
                         closeMenu = back, openPosition = { openMenuPosition?.invoke(it, venue) },
-                        checkin = { onMenuCheckin(it.checkinSeed(), venue) })
+                        checkin = { onMenuCheckin(it.checkinSeed(), venue) }, uploadCorrection = uploadCorrection,
+                        correctionNotice = selected?.takeIf { it.text("id") == activeMenuId }?.text("menuNotice"))
                 }
             }
         } else if(state.detail && selected!=null) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                VenueSummary(selected,api,true)
+                Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(end = if (uploadCorrection == null) 0.dp else 48.dp)) {
+                        VenueSummary(selected,api,true)
+                    }
+                    if (uploadCorrection != null) Box(Modifier.align(Alignment.TopEnd)) {
+                        ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.VENUE, selected.getString("id"), uploadCorrection)
+                    }
+                }
                 if(!selected.isNull("latitude"))AmberAction("На карте",{model.showOnMap(selected)})
                 else Text("Координаты не подтверждены. На карту место не наносится.",color=KraPivaColors.Muted)
                 if (openMenuPosition != null) AmberAction("Меню", {
@@ -340,6 +349,10 @@ internal fun NearbyRadiusDialog(current: Int, onClose: () -> Unit, onSelect: (In
     Text(listOfNotNull(row.text("city"),row.text("address")).joinToString(" · "))
     if (row.has("distanceKm")) Text("${DiaryNumbers.average(row.text("distanceKm"))} км", color = KraPivaColors.Muted)
     if(full) {
+        row.text("openingHours")?.let { Text("Время работы · $it") }
+        row.text("contacts")?.let { Text("Контакты · $it") }
+        row.text("menuNotice")?.let { Text(it, color = KraPivaColors.Muted) }
+        if (row.text("duplicateOf") != null) Text("Возможный дубликат отмечен модератором")
         if(row.text("imageAssetId")!=null)ClubPhoto(api,row.text("imageAssetId"),"Фото заведения",Modifier.fillMaxWidth().height(180.dp))
         else Text("Фото не предоставлено",color=KraPivaColors.Muted)
         Text("Источник: ${row.getString("source")}",style=MaterialTheme.typography.bodySmall)

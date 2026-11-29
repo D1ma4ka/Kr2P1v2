@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel) {
+internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel, api: ru.krapiva.app.account.AccountApi, upload: suspend (android.net.Uri) -> String) {
     val context = LocalContext.current
     var permission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -44,7 +44,14 @@ internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permission = it; requested = true }
     LaunchedEffect(Unit) { if (!permission && !requested) { requested = true; launcher.launch(Manifest.permission.CAMERA) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CatalogTitle("Сканер штрихкода")
+        Row(Modifier.fillMaxWidth()) {
+            Box(Modifier.weight(1f)) { CatalogTitle("Сканер штрихкода") }
+            if (state.lookupState == "not_found" || state.lookupState == "non_beer") {
+                state.code.takeIf { it.isNotBlank() }?.let {
+                    ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.BARCODE, it, upload)
+                }
+            }
+        }
         Text("Наведите камеру на EAN или UPC. QR не является товарным штрихкодом.")
         if (permission && !state.busy && state.lookupState == null && state.error == null) key(scanVersion) {
             Box(Modifier.fillMaxWidth().height(220.dp).clipToBounds()) {

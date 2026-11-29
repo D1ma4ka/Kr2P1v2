@@ -54,6 +54,8 @@ internal fun BarMenuScreen(
     openPosition: (String) -> Unit,
     checkin: (MenuPosition) -> Unit,
     nearby: FindConditions? = null,
+    uploadCorrection: (suspend (android.net.Uri) -> String)? = null,
+    correctionNotice: String? = null,
 ) {
     var comparedIds by rememberSaveable(venueId, stateSaver = comparedIdsSaver) { mutableStateOf(emptyList<String>()) }
     var comparing by rememberSaveable(venueId) { mutableStateOf(false) }
@@ -241,8 +243,14 @@ internal fun BarMenuScreen(
     ) {
         item {
             TextButton(closeMenu) { Text(if (nearby == null) "К заведению" else "К находкам") }
-            Text(if (nearby == null) "Меню · $venueName" else "Находки · $venueName",
-                style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth()) {
+                Text(if (nearby == null) "Меню · $venueName" else "Находки · $venueName",
+                    Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                if (uploadCorrection != null && data?.menu != null) {
+                    ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.MENU, venueId, uploadCorrection)
+                }
+            }
+            correctionNotice?.let { Text(it, color = KraPivaColors.Muted) }
             val loaded = data
             when {
                 error != null -> {

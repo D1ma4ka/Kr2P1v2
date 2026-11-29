@@ -27,7 +27,7 @@ export function catalogPage(rows:Record<string,unknown>[],query:CatalogQuery,sco
 }
 export const positionColumns=`p.id,p.id AS "requestedId",p.id AS "canonicalId",p.release_id AS "releaseId",r.name,
  r.brewery_id AS "breweryId",b.name AS "breweryName",r.style_id AS "styleId",s.name AS "styleName",r.brand,
- r.abv::float8,r.ibu::float8,r.description,p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,
+ r.abv::float8,r.ibu::float8,r.description,p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,p.duplicate_of AS "duplicateOf",p.community_note AS "communityNote",
  p.verified_at AS "verifiedAt",to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN p.image_source ELSE NULL END AS "imageSource"`;
@@ -63,7 +63,7 @@ export async function position(db:Db,id:string) {
  if(!result.rows[0]) throw notFound();
  return {...result.rows[0],requestedId:id};
 }
-const breweryColumns=`b.id,b.name,b.country,b.city,b.description,b.source,b.verification_status AS status,
+const breweryColumns=`b.id,b.name,b.country,b.city,b.description,b.source,b.verification_status AS status,b.address,b.website,b.duplicate_of AS "duplicateOf",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN b.image_source ELSE NULL END AS "imageSource",
  to_char(b.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"`;

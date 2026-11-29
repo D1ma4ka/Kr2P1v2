@@ -163,7 +163,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         if (valid == null) { mutable.value = mutable.value.copy(error = "Некорректный штрихкод или контрольная цифра", lookupState = "invalid"); return }
         task {
             val result = repository.lookup(valid, kind)
-            if (result.getString("state") == "found") enter(CatalogState(page = CatalogPage.POSITION, detail = result.getJSONObject("position"), filters = mutable.value.filters))
+            if (result.getString("state") == "found") enter(CatalogState(page = CatalogPage.POSITION, detail = result.getJSONObject("position"), filters = mutable.value.filters, code = valid))
             else mutable.value = mutable.value.copy(code = if (kind == "gtin") valid else "", lookupState = result.getString("state"), lookupSource = result.text("source"))
         }
     }

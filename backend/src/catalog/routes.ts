@@ -4,11 +4,13 @@ import * as s from '../http/schemas.js';
 import * as c from './schemas.js';
 import * as repo from './repository.js';
 import * as p from './proposals.js';
+import {correctionRoutes} from './corrections.js';
 import {normalizeGtin} from './gtin.js';
 import {verifyReleaseDate,type ReleaseDateInput} from './release-dates.js';
 import {ApiError,notFound} from '../http/errors.js';
 import {transaction} from '../db/pool.js';
-export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool) {
+export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean) {
+ await correctionRoutes(app,pool,allowTest);
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  const simpleQuery=s.object({limit:s.pageQuery.properties.limit,cursor:c.query.properties.cursor,q:c.query.properties.q},[]);
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});

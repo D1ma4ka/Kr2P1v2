@@ -145,7 +145,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                 savedScreens.SaveableStateProvider("places-$userId") {
                     ru.krapiva.app.places.PlacesApp(model.api,userId,model.placesRequest,model.venueId,{model.navigate(model.placesReturn)},model::checkinAt,model::sessionExpired,
                         chooseCityOnEntry = model.chooseCityOnPlacesEntry, onDiscoveryCity = model::selectDiscoveryCity,
-                        openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu) { navigation { it() } }
+                        openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu, uploadCorrection = model::upload) { navigation { it() } }
                 }
             }
             else ru.krapiva.app.badges.BadgesApp(model.api,{model.navigate(AccountScreen.PROFILE)},model::sessionExpired, handle = state.profile?.text("handle")?.takeIf(String::isNotBlank)) {navigation {it()}}
@@ -552,6 +552,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     OutlinedButton({ radiusDialog = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Радиус · ${radius.radius} км") }
     Text("Уведомления", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.openDiary("NOTIFICATIONS") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть центр уведомлений") }
+    ru.krapiva.app.moderation.CorrectionsEntry(model.api)
     Text("Аккаунт", style = MaterialTheme.typography.titleLarge)
     state.profile?.text("email")?.let { Text(it) }
     Action("Выйти из аккаунта", !state.busy, model::logout)

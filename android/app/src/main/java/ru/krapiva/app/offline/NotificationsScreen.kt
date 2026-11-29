@@ -44,6 +44,7 @@ import java.util.UUID
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
         openCheckin?.let { CheckinTagNotifications(api, it) }
+        ru.krapiva.app.moderation.CorrectionNotifications(api)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());message?.let{Text(it,color=KraPivaColors.Amber)}
         Text("Настройки напоминаний",style=MaterialTheme.typography.titleLarge)
         Row {Switch(data.optBoolean("enabled"),{enabled->action{repo.enabled(enabled);if(!enabled)api.ownerId()?.let{ReminderJobs.cancel(context,it)}}},enabled=!busy);Text("Включены на этом устройстве")}

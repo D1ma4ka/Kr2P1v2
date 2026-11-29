@@ -54,7 +54,7 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
     await pool.query("UPDATE sessions SET revoked_at=now() WHERE token_hash=$1",[tokenHash(request.headers.authorization!.slice(7))]);
     return reply.code(204).send();
   });
-  await catalogRoutes(app,pool);
+  await catalogRoutes(app,pool,environment!=='production');
   await petRoutes(app,pool,environment!=='production');
   await diaryRoutes(app,pool,environment!=='production');
   await socialRoutes(app,pool);

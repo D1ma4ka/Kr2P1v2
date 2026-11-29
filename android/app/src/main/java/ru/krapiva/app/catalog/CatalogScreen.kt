@@ -76,7 +76,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                 when (state.page) {
                     CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api)
                     CatalogPage.POSITION, CatalogPage.BREWERY -> Detail(
-                        state, model, api, onCheckin, onOwnCheckin,
+                        state, model, api, upload, onCheckin, onOwnCheckin,
                         firstComparisonId = firstComparisonId,
                     ) { card ->
                         val id = card.getString("canonicalId")
@@ -90,7 +90,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                         }
                     }
                     CatalogPage.PROPOSAL -> ProposalForm(state, model)
-                    CatalogPage.SCANNER -> ScannerScreen(state, model)
+                    CatalogPage.SCANNER -> ScannerScreen(state, model, api, upload)
                 }
             }
             bottomBar()
@@ -259,17 +259,22 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         }
     }
 }
-@Composable private fun Detail(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?, onOwnCheckin: (String) -> Unit,
+@Composable private fun Detail(state: CatalogState, model: CatalogViewModel, api: AccountApi, upload: suspend (Uri) -> String, onCheckin: ((JSONObject?) -> Unit)?, onOwnCheckin: (String) -> Unit,
     firstComparisonId: String?, onCompare: (JSONObject) -> Unit,
 ) {
     val data = state.detail ?: return
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CatalogImage(data, model.repository, state.offline, true)
-        CatalogTitle(data.getString("name"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CatalogTitle(data.getString("name")) }
+            val target = if (state.page == CatalogPage.POSITION) ru.krapiva.app.moderation.CorrectionTarget.POSITION
+                else ru.krapiva.app.moderation.CorrectionTarget.BREWERY
+            ru.krapiva.app.moderation.CorrectionMenu(api, target, data.getString("id"), upload, state.code.takeIf { it.isNotBlank() })
+        }
         Text("Проверено по источнику", color = KraPivaColors.HopLight)
         if (state.page == CatalogPage.POSITION) {
             ru.krapiva.app.moderation.ReportAction(api,"position",data.getString("id"))
-        TextButton({ model.detail(data.getString("breweryId"), true) }, enabled = !state.busy) { Text(data.getString("breweryName")) }
+            TextButton({ model.detail(data.getString("breweryId"), true) }, enabled = !state.busy) { Text(data.getString("breweryName")) }
             for ((field,label) in listOf("brand" to "Бренд", "styleName" to "Стиль", "abv" to "ABV, %", "ibu" to "IBU", "packaging" to "Упаковка", "volumeMl" to "Объём, мл", "edition" to "Выпуск", "variant" to "Вариант"))
                 data.text(field)?.let { Text("$label: $it") }
             val comparisonLabel = when (firstComparisonId) {
@@ -288,6 +293,10 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             listOfNotNull(data.text("country"),data.text("city")).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · ")) }
             CatalogAction("Позиции пивоварни", !state.busy, model::selectBrewery)
         }
+        data.text("address")?.let { Text(it) }
+        data.text("website")?.let { Text(it) }
+        data.text("communityNote")?.let { Text(it) }
+        if (data.text("duplicateOf") != null) Text("Возможный дубликат отмечен модератором")
         data.text("description")?.let { Text(it) }
         Text("Источник: ${data.getString("source")}", color = KraPivaColors.Muted)
         data.text("imageSource")?.let { Text("Источник фото: $it", color = KraPivaColors.Muted) }

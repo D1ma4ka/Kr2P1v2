@@ -9,6 +9,7 @@ export type VenueScope = 'all'|'visited'|'saved';
 export interface VenueQuery {scope?:VenueScope;q?:string;city?:string;type?:string;bbox?:string;limit?:string;cursor?:string;status?:string;}
 export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;}
 const cols=`v.id,v.name,v.type,v.city,v.country,v.address,v.source,v.latitude,v.longitude,
+ v.opening_hours AS "openingHours",v.contacts,v.menu_notice AS "menuNotice",v.duplicate_of AS "duplicateOf",
  v.coordinates_source AS "coordinatesSource",v.coordinates_verified_at AS "coordinatesVerifiedAt",
  CASE WHEN ma.deleted_at IS NULL AND ma.moderation_status='approved' THEN v.image_asset_id ELSE NULL END AS "imageAssetId",
  CASE WHEN ma.deleted_at IS NULL AND ma.moderation_status='approved' THEN v.image_source ELSE NULL END AS "imageSource",v.version,v.status,v.is_test AS "testOnly"`;

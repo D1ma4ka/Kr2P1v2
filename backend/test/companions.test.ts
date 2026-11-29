@@ -15,7 +15,7 @@ import {fixtures} from './fixtures.js';
 test('checkin tags require consent, respect privacy, and survive retries without extra activity',async()=>{
   const db=await testDatabase(),dir=await mkdtemp(join(tmpdir(),'krapiva-companions-'));
   try {
-    await cp('migrations',dir,{recursive:true,filter:path=>!path.endsWith('026_checkin_companions.sql')});
+    await cp('migrations',dir,{recursive:true,filter:path=>!/(?:026|027)_.*[.]sql$/.test(path)});
     await migrate(db.pool,dir);
     const {a,b,position}=await fixtures(db.pool);
     const {a: outsider}=await fixtures(db.pool,'companionstest');

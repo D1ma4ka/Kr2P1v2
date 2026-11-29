@@ -91,6 +91,15 @@ class CatalogIntegrationTest {
         compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Проверено по источнику").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p4-position.png")
+        compose.onNodeWithContentDescription("Действия с карточкой").performClick()
+        compose.onNodeWithText("Сообщить об ошибке").performClick()
+        compose.onNodeWithText("Выберите тип ошибки").performClick()
+        compose.onNodeWithText("Название", useUnmergedTree = true).performClick()
+        screenshot("p108-catalog-correction.png")
+        compose.onNodeWithText("Правильное значение").performScrollTo().performTextInput("Уточнённое название для модерации")
+        compose.onNodeWithText("Отправить").performClick()
+        waitForText("Предложение отправлено")
+        compose.onNodeWithText("Готово").performClick()
         compose.onNodeWithText("Synthetic Android Brewery").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Позиции пивоварни").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p4-brewery.png")
