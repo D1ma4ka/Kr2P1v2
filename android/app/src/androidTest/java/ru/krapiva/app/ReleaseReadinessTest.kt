@@ -21,22 +21,36 @@ class ReleaseReadinessTest {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
     ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
 
+    @Test fun authEntryScreens() {
+        val account = root
+        compose.waitUntil(30_000) { !account.state.value.busy }
+        for ((screen, title) in listOf(AccountScreen.LOGIN to "Вход", AccountScreen.REGISTER to "Новый аккаунт")) {
+            compose.runOnIdle { account.navigate(screen) }
+            compose.onNodeWithText(title).assertIsDisplayed()
+            TestEvidence.screenshot("p107-${screen.name.lowercase()}.png")
+        }
+    }
+
     @Test fun seedPreviousInstall() {
         val account = root
         val data = fixture
         compose.waitUntil(30_000) { !account.state.value.busy }
         compose.runOnIdle { account.login(data.getString("email"), data.getString("password")) }
         compose.waitUntil(30_000) { account.state.value.profile != null && !account.state.value.busy }
-        runBlocking { account.api.saveDraft(JSONObject().put("draftId", "upgrade-probe").put("body", "Мята")) }
+        runBlocking {
+            account.api.saveDraft(JSONObject().put("draftId", "upgrade-probe").put("body", "Мята")
+                .put("ownerBeforeUpdate", account.api.ownerId()))
+        }
     }
 
     @Test fun upgradedSessionDraftAndScreenTour() {
         val account = root
         val data = fixture
         compose.waitUntil(30_000) { account.state.value.profile != null && !account.state.value.busy }
-        assertEquals(data.getString("email"), account.state.value.profile!!.getString("email"))
         runBlocking {
-            assertEquals("Мята", account.api.drafts().getJSONObject(0).getString("body"))
+            val draft = account.api.drafts().getJSONObject(0)
+            assertEquals(draft.getString("ownerBeforeUpdate"), account.state.value.profile!!.getString("userId"))
+            assertEquals("Мята", draft.getString("body"))
             account.api.removeDraft("upgrade-probe")
         }
         fun capture(name: String, matcher: SemanticsMatcher, open: () -> Unit) {
@@ -50,7 +64,7 @@ class ReleaseReadinessTest {
         compose.onNode(hasText("Поиск") and hasClickAction()).performClick()
         capture("search", hasText("Найти друзей")) {}
         capture("catalog", hasText("Поиск пива")) { account.navigate(AccountScreen.CATALOG) }
-        capture("position", hasText("P10 QA zero")) { account.openPosition(data.getString("position")) }
+        capture("position", hasText("Проверено по источнику")) { account.openPosition(data.getString("position")) }
         val position = runBlocking { account.api.json("v1/positions/" + data.getString("position")) }
         capture("editor", hasText("Черновик")) { account.openDiary("new", position) }
         capture("venues", hasText("Места и карта")) { account.openVenues() }

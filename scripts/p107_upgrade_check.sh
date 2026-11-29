@@ -13,6 +13,7 @@ device_check 'ru.krapiva.app.ReleaseReadinessTest#seedPreviousInstall' old-insta
 adb install -r "$P10_APK"
 adb shell dumpsys package ru.krapiva.app.debug | grep 'versionCode=3 '
 device_check 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionDraftAndScreenTour' screen-tour
+device_check 'ru.krapiva.app.ReleaseReadinessTest#authEntryScreens' auth-screens
 device_check 'ru.krapiva.app.offline.LocalStorageTest,ru.krapiva.app.offline.EditorOfflineTest' offline-storage
 device_check 'ru.krapiva.app.account.AuthLayoutRegressionTest' auth-layout
 mkdir -p work/p10-device-evidence
