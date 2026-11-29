@@ -25,8 +25,10 @@ import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.catalog.text
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.designsystem.*
+import ru.krapiva.app.diary.DiaryDates
+import ru.krapiva.app.offline.*
 
-@Composable fun BadgesApp(api: AccountApi,onBack: ()->Unit,expired: ()->Unit,bottomBar: @Composable ()->Unit) {
+@Composable fun BadgesApp(api: AccountApi,onBack: ()->Unit,expired: ()->Unit,handle: String? = null,bottomBar: @Composable ()->Unit) {
     var items by remember {mutableStateOf<List<JSONObject>>(emptyList())}
     var busy by remember {mutableStateOf(false)};var error by remember {mutableStateOf<String?>(null)}
     var offline by remember {mutableStateOf(false)}
@@ -53,6 +55,7 @@ import ru.krapiva.app.designsystem.*
     BackHandler(onBack=onBack)
     val pinned = items.filter {it.text("pinSlot")!=null}.sortedBy {it.getInt("pinSlot")}
     val pins = pinned.map { it.getString("id") }
+    var sharedBadge by remember(api.ownerId()) { mutableStateOf<JSONObject?>(null) }
     var replacement by rememberSaveable { mutableStateOf<String?>(null) }
     replacement?.let { id ->
         AlertDialog(
@@ -74,6 +77,19 @@ import ru.krapiva.app.designsystem.*
             },
             confirmButton = { TextButton({ replacement = null }) { Text("Отмена") } },
         )
+    }
+    val shareOwner = api.ownerId()
+    val badgeForExport = sharedBadge
+    if (shareOwner != null && badgeForExport != null) {
+        val card = ShareCard(
+            ShareCardKind.ACHIEVEMENT, badgeForExport.getString("title"),
+            lines = listOfNotNull(
+                CardLine(badgeForExport.getString("description")),
+                badgeForExport.text("earnedAt")?.let { CardLine(DiaryDates.display(it), CardDetail.DATE) },
+                handle?.let { CardLine("@$it", CardDetail.IDENTITY) },
+            ),
+        )
+        SharePreview(api, shareOwner, card) { sharedBadge = null }
     }
     KraPivaBackdrop {Column(Modifier.safeDrawingPadding()) {
         Row {TextButton(onBack){Text("Назад")};Text("Достижения",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))}
@@ -97,6 +113,7 @@ import ru.krapiva.app.designsystem.*
                     LinearProgressIndicator(progress={badgeFraction(badge.getInt("progress"),badge.getInt("target"))},modifier=Modifier.fillMaxWidth())
                     if (ru.krapiva.app.BuildConfig.DEBUG) Text("Правило v${badge.getInt("version")}",style=MaterialTheme.typography.labelSmall,color=KraPivaColors.Muted)
                     if(earned) {
+                        TextButton({ sharedBadge = badge }) { Text("Поделиться достижением") }
                         TextButton(
                             {
                                 when {

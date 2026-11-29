@@ -60,6 +60,7 @@ internal fun PetScreen(
     reviewGuide: Boolean = false,
     onGuideFinished: () -> Unit = {},
     rewardCamera: PetRewardCamera = { result, failure, accept -> DevicePetRewardCamera(result, failure, accept) },
+    handle: String? = null,
     bottomBar: @Composable () -> Unit,
 ) {
     val scope=rememberCoroutineScope()
@@ -79,6 +80,7 @@ internal fun PetScreen(
     var sectionShop by rememberSaveable(owner) { mutableStateOf(false) }
     var pageLimit by rememberSaveable(owner) { mutableIntStateOf(12) }
     var serving by remember(owner) { mutableStateOf<JSONObject?>(null) }
+    var shareRoom by remember(owner) { mutableStateOf(false) }
     var selection by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var selectedSlot by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var gesture by remember(owner) { mutableStateOf(PetGesture("greet")) }
@@ -334,7 +336,13 @@ internal fun PetScreen(
                             onInterior = { drill(PetPage.DECOR) },
                         )
                     }
+                    if (page == PetPage.ROOM && shareRoom && petId != null) {
+                        PetSharePreview(api, owner, petId, pet.getString("name"), handle, adornments, decorations, offline) {
+                            shareRoom = false
+                        }
+                    }
                     val roomActions: @Composable () -> Unit = {
+                        TextButton({ shareRoom = true }, enabled = rig != null && !busy) { Text("Поделиться комнатой") }
                         TextButton({ drill(PetPage.EVENTS) }, Modifier.testTag("pet-page-EVENTS")) {
                             Text("Партнёрские награды")
                         }
@@ -597,6 +605,12 @@ private suspend fun loadArt(api:AccountApi,file:File,hash:String,offline:Boolean
     } catch(cancel:CancellationException) { throw cancel }
       catch(_:Exception) { null }
 }
+internal suspend fun petArtwork(context: android.content.Context, api: AccountApi, hash: String, offline: Boolean): Bitmap? {
+    if (!hash.matches(Regex("[0-9a-f]{64}"))) return null
+    val directory = File(context.cacheDir, "krapet-assets").apply { mkdirs() }
+    return loadArt(api, File(directory, "$hash.webp"), hash, offline)
+}
+
 @Composable
 internal fun rememberItemArt(api:AccountApi,item:JSONObject,offline:Boolean):Bitmap? =
     rememberPetArt(api,item.optString("assetHash"),offline)
@@ -606,8 +620,7 @@ internal fun rememberPetArt(api:AccountApi,hash:String,offline:Boolean):Bitmap? 
     val context=LocalContext.current
     val art by produceState<Bitmap?>(null,hash,offline) {
         value=null
-        val directory=File(context.cacheDir,"krapet-assets").apply { mkdirs() }
-        if(hash.matches(Regex("[0-9a-f]{64}"))) value=loadArt(api,File(directory,hash+".webp"),hash,offline)
+        value = petArtwork(context, api, hash, offline)
     }
     return art
 }

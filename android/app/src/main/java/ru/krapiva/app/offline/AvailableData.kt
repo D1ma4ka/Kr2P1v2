@@ -15,10 +15,7 @@ class CachedPersonalSource(private val api: AccountApi): AvailableCardsSource {
         val badges=mutableListOf<Pair<String,Instant>>()
         val records=mutableListOf<PersonalCheckin>();val cards=linkedMapOf<String,JSONObject>();val wishlist=mutableSetOf<String>()
         fun record(row: JSONObject) {
-            if(row.text("userId") != owner || row.text("positionId") == null || row.text("id") == null) return
-            val time=runCatching { Instant.parse(row.getString("occurredAt")) }.getOrNull() ?: return
-            records.add(PersonalCheckin(row.getString("id"),row.getString("positionId"),row.optString("positionName"),row.text("breweryName"),row.text("styleName"),
-                if(row.isNull("ratingQuarters"))null else row.getInt("ratingQuarters").takeIf { it in 1..20 },time,row.optLong("version"),row.optJSONArray("tagLabels")?.strings().orEmpty(),row.text("releaseId")))
+            row.personalCheckin(owner)?.let(records::add)
         }
         fun card(row: JSONObject) {
             if(row.text("name") != null && row.text("breweryName") != null && row.text("id") != null) cards[row.getString("id")]=row
@@ -45,4 +42,17 @@ class CachedPersonalSource(private val api: AccountApi): AvailableCardsSource {
         }
         return AvailableData(PersonalAnalytics.current(resolved),cards.values.toList(),wishlist,badges.distinct())
     }
+}
+
+
+internal fun JSONObject.personalCheckin(owner: String): PersonalCheckin? {
+    if (text("userId") != owner) return null
+    val position = text("positionId") ?: return null
+    val id = text("id") ?: return null
+    val time = text("occurredAt")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+    return PersonalCheckin(
+        id, position, optString("positionName"), text("breweryName"), text("styleName"),
+        text("ratingQuarters")?.toIntOrNull()?.takeIf { it in 1..20 }, time, optLong("version"),
+        optJSONArray("tagLabels")?.strings().orEmpty(), text("releaseId"),
+    )
 }

@@ -142,7 +142,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                         openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu) { navigation { it() } }
                 }
             }
-            else ru.krapiva.app.badges.BadgesApp(model.api,{model.navigate(AccountScreen.PROFILE)},model::sessionExpired) {navigation {it()}}
+            else ru.krapiva.app.badges.BadgesApp(model.api,{model.navigate(AccountScreen.PROFILE)},model::sessionExpired, handle = state.profile?.text("handle")?.takeIf(String::isNotBlank)) {navigation {it()}}
         }
         return
     }
@@ -151,7 +151,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         val review = state.screen == AccountScreen.PET_GUIDE
         savedScreens.SaveableStateProvider("pets-$owner-$review") {
             ru.krapiva.app.pets.PetScreen(model.api, owner, model::sessionExpired, reviewGuide = review,
-                onGuideFinished = { model.navigate(AccountScreen.PETS) }) { navigation { it() } }
+                onGuideFinished = { model.navigate(AccountScreen.PETS) }, handle = state.profile?.text("handle")?.takeIf(String::isNotBlank)) { navigation { it() } }
         }
         return
     }

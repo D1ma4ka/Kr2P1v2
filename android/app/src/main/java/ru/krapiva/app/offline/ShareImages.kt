@@ -13,32 +13,144 @@ import java.util.UUID
 
 /** All exported text is shown in preview; this component performs no network upload. */
 object ShareImages {
-    fun render(context: Context, title: String, lines: List<String>, photo: Bitmap? = null): Bitmap {
-        val result=Bitmap.createBitmap(1080,1440,Bitmap.Config.ARGB_8888);val canvas=Canvas(result)
-        canvas.drawColor(Color.rgb(16,19,21))
-        val accent=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.rgb(243,175,69)}
-        canvas.drawRoundRect(36f,36f,1044f,1404f,32f,32f,Paint().apply{color=Color.rgb(29,34,38)})
-        canvas.drawRect(72f,270f,1008f,276f,accent)
-        val logo=BitmapFactory.decodeResource(context.resources,ru.krapiva.app.R.drawable.krapiva_logo)
-        if(logo!=null){canvas.drawBitmap(logo,null,RectF(72f,60f,772f,60f+700f*logo.height/logo.width),Paint(Paint.ANTI_ALIAS_FLAG));logo.recycle()}
-        var y=310f
-        fun text(value: String,size:Float,maxLines:Int,color:Int=Color.rgb(244,238,228)) {
-            val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size;typeface=Typeface.create("sans-serif",Typeface.NORMAL)}
-            val layout=StaticLayout.Builder.obtain(value,0,value.length,paint,936).setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(false).setMaxLines(maxLines).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
-            canvas.save();canvas.translate(72f,y);layout.draw(canvas);canvas.restore();y+=layout.height+24f
+    private const val Width = 1080
+    private const val Left = 76f
+    private const val Right = 1004f
+
+    private data class Palette(val background: Int, val foreground: Int, val accent: Int, val muted: Int)
+
+    internal fun render(
+        context: Context,
+        card: ShareCard,
+        format: ShareFormat,
+        theme: ShareTheme,
+        artwork: Bitmap? = null,
+    ): Bitmap {
+        val palette = when (theme) {
+            ShareTheme.GREEN -> Palette(0xff152d24.toInt(), 0xfff8f5e7.toInt(), 0xffcde88c.toInt(), 0xffc4d2bd.toInt())
+            ShareTheme.DARK -> Palette(0xff171c20.toInt(), 0xfff8f1e5.toInt(), 0xffffc873.toInt(), 0xffd6c7b5.toInt())
+            ShareTheme.LIGHT -> Palette(0xfff4f2e6.toInt(), 0xff182e27.toInt(), 0xff416023.toInt(), 0xff4a5d4e.toInt())
         }
-        text(title,52f,2,Color.rgb(243,175,69))
-        if(photo!=null){
-            val height=300f;val scale=maxOf(936f/photo.width,height/photo.height)
-            val sourceW=(936f/scale).toInt().coerceAtLeast(1);val sourceH=(height/scale).toInt().coerceAtLeast(1)
-            val left=(photo.width-sourceW)/2;val top=(photo.height-sourceH)/2
-            canvas.drawBitmap(photo,Rect(left,top,left+sourceW,top+sourceH),RectF(72f,y,1008f,y+height),Paint(Paint.ANTI_ALIAS_FLAG));y+=height+24f
+        val result = Bitmap.createBitmap(Width, format.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawColor(palette.background)
+        val height = format.height.toFloat()
+        val progress = (height - 1080f) / 840f
+        fun fill(color: Int) = paint.apply { this.color = color; style = Paint.Style.FILL }
+        fun text(value: String, x: Float, y: Float, size: Float, maxLines: Int, color: Int, bold: Boolean = false): Float {
+            val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = size
+                this.color = color
+                typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            }
+            val layout = StaticLayout.Builder.obtain(value, 0, value.length, textPaint, (Right - x).toInt())
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setMaxLines(maxLines)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+            canvas.save()
+            canvas.translate(x, y)
+            layout.draw(canvas)
+            canvas.restore()
+            return y + layout.height
         }
-        lines.take(8).forEach { if(y<1220)text(it,34f,if(photo==null && y<1160)2 else 1) }
-        y=1320f;text("KraPiva · личная коллекция",26f,1,Color.rgb(180,180,175))
+
+        drawPattern(canvas, result, palette.accent)
+        canvas.drawRoundRect(46f, 46f, 1034f, height - 46f, 42f, 42f, paint.apply {
+            color = palette.accent
+            alpha = 93
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        })
+        canvas.drawRoundRect(Left, 72f, 390f, 162f, 18f, 18f, fill(0xff202824.toInt()))
+        BitmapFactory.decodeResource(context.resources, ru.krapiva.app.R.drawable.krapiva_logo)?.let { logo ->
+            canvas.drawBitmap(logo, null, RectF(Left + 14, 80f, 376f, 153f), fill(Color.WHITE))
+            logo.recycle()
+        }
+
+        var y = 206f + 18f * progress
+        y = text(card.kind.label.uppercase(java.util.Locale.forLanguageTag("ru")), Left, y, 27f, 1, palette.accent, true) + 18f
+        y = text(card.title, Left, y, 60f + 12f * progress, 2, palette.foreground, true) + 18f
+        card.subtitle?.let { y = text(it, Left, y, 34f, 2, palette.muted) + 20f }
+
+        if (card.kind == ShareCardKind.PET && artwork != null) {
+            // Keep the complete room in the frame, including the display shelves.
+            val roomHeight = minOf(540f + 445f * progress, height - y - 158f)
+            val roomWidth = roomHeight * artwork.width / artwork.height
+            val left = (Width - roomWidth) / 2
+            drawArt(canvas, artwork, RectF(left, y, left + roomWidth, y + roomHeight), paint)
+            y += roomHeight + 22f
+        } else if (artwork != null) {
+            val photoHeight = 224f + 426f * progress
+            drawArt(canvas, artwork, RectF(Left, y, Right, y + photoHeight), paint)
+            y += photoHeight + 23f
+        } else if (card.kind == ShareCardKind.ACHIEVEMENT) {
+            val size = 156f + 166f * progress
+            drawMedallion(canvas, Width / 2f, y + size / 2, size / 2, palette.accent, paint)
+            y += size + 27f
+        } else {
+            y += 25f + 115f * progress
+        }
+
+        canvas.drawRoundRect(Left, y, Left + 70, y + 5, 2.5f, 2.5f, fill(palette.accent))
+        y += 21f
+        val bottom = height - 75f
+        card.lines.forEachIndexed { index, line ->
+            if (bottom - y >= 43f) {
+                val size = if (card.kind == ShareCardKind.STATS && index == 0) 44f else 31f
+                val maxLines = if (line.detail == CardDetail.COMMENT || card.kind == ShareCardKind.ACHIEVEMENT) 3 else 2
+                val budget = ((bottom - y - (card.lines.lastIndex - index) * 52f) / (size * 1.18f)).toInt()
+                y = text(line.text, Left, y, size, budget.coerceIn(1, maxLines), palette.foreground, size == 44f) + 12f
+            }
+        }
         return result
     }
+
+    private fun drawArt(canvas: Canvas, bitmap: Bitmap, target: RectF, paint: Paint) {
+        val scale = maxOf(target.width() / bitmap.width, target.height() / bitmap.height)
+        val width = (target.width() / scale).toInt().coerceIn(1, bitmap.width)
+        val height = (target.height() / scale).toInt().coerceIn(1, bitmap.height)
+        val left = (bitmap.width - width) / 2
+        val top = (bitmap.height - height) / 2
+        val clip = Path().apply { addRoundRect(target, 24f, 24f, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+        canvas.drawBitmap(bitmap, Rect(left, top, left + width, top + height), target, paint.apply { alpha = 255 })
+        canvas.restore()
+    }
+
+    private fun drawMedallion(canvas: Canvas, x: Float, y: Float, radius: Float, accent: Int, paint: Paint) {
+        paint.style = Paint.Style.FILL
+        paint.color = accent
+        paint.alpha = 45
+        canvas.drawCircle(x, y, radius, paint)
+        paint.alpha = 255
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4f
+        canvas.drawCircle(x, y, radius * .86f, paint)
+        paint.strokeWidth = radius * .11f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(Path().apply {
+            moveTo(x - radius * .38f, y)
+            lineTo(x - radius * .08f, y + radius * .29f)
+            lineTo(x + radius * .4f, y - radius * .31f)
+        }, paint)
+    }
+
+    private fun drawPattern(canvas: Canvas, bitmap: Bitmap, color: Int) {
+        val scope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+        scope.draw(
+            androidx.compose.ui.unit.Density(1f),
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(canvas),
+            androidx.compose.ui.geometry.Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
+        ) {
+            ru.krapiva.app.designsystem.drawNettlePattern(
+                this, androidx.compose.ui.graphics.Color(color).copy(alpha = .10f), 248f, 1.6f,
+            )
+        }
+    }
+
     fun cleanup(directory: File, now:Long=System.currentTimeMillis()) {
         directory.listFiles()?.filter{it.isFile&&now-it.lastModified()>86_400_000L}?.forEach{it.delete()}
     }
@@ -56,7 +168,7 @@ object ShareImages {
         }
     }
 
-    fun share(context: Context, owner: String, bitmap: Bitmap) {
+    fun shareIntent(context: Context, owner: String, bitmap: Bitmap): Intent {
         val directory=File(context.cacheDir,"shares").apply{mkdirs()};cleanup(directory)
         val file=File(directory,"${ownerPrefix(owner)}${UUID.randomUUID()}.png")
         try {
@@ -67,7 +179,7 @@ object ShareImages {
                 clipData=ClipData.newUri(context.contentResolver,"KraPiva",uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent,"Поделиться карточкой KraPiva"))
+            return Intent.createChooser(intent, "Поделиться карточкой KraPiva")
         } catch(e: Exception){file.delete();throw e}
     }
 }

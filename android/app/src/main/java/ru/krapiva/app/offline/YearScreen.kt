@@ -10,6 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import ru.krapiva.app.account.AccountApi
+import ru.krapiva.app.account.ApiFailure
+import ru.krapiva.app.catalog.text
+import ru.krapiva.app.diary.objects
+import java.io.IOException
+import java.time.LocalDate
 import ru.krapiva.app.designsystem.*
 import ru.krapiva.app.diary.DiaryNumbers
 import java.time.ZoneId
@@ -24,6 +29,23 @@ import java.util.Locale
     var chosenZone by rememberSaveable{mutableStateOf(ZoneId.systemDefault().id)}
     var data by remember{mutableStateOf<AvailableData?>(null)};var error by remember{mutableStateOf<String?>(null)}
     var share by remember{mutableStateOf(false)}
+    var fullPeriod by remember(shareOwner, chosen, chosenZone) { mutableStateOf<List<PersonalCheckin>?>(null) }
+    var checkingPeriod by remember(shareOwner, chosen, chosenZone) { mutableStateOf(true) }
+    LaunchedEffect(shareOwner, chosen, chosenZone) {
+        try {
+            fullPeriod = loadStatsPeriod(api, shareOwner, chosen, ZoneId.of(chosenZone))
+        } catch (_: IOException) {
+            // The existing owner-scoped snapshot remains available offline.
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e !is ApiFailure || e.status != 401 && e.status != 403) {
+                error = "Полная история за этот период недоступна"
+            }
+        } finally {
+            checkingPeriod = false
+        }
+    }
     LaunchedEffect(api){try{data=CachedPersonalSource(api).snapshot()}catch(e:Exception){if(e is CancellationException)throw e;error="Локальная история недоступна"}}
     val summary=remember(data,chosen,chosenZone){data?.let{PersonalAnalytics.summarize(it.checkins,ZoneId.of(chosenZone),chosen)}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -44,8 +66,50 @@ import java.util.Locale
             val badges=data?.confirmedBadges.orEmpty().filter { it.second.atZone(ZoneId.of(chosenZone)).year==chosen }
             if(badges.isEmpty())Text("В доступном кэше нет подтверждённых значков с датой получения в этом году. Откройте достижения при наличии связи.",color=KraPivaColors.Muted)
             badges.forEach { Text(it.first) }
-            Button({share=true},enabled=s.checkins>0){Text("Предпросмотр изображения года")}
-            if(share)SharePreview(shareOwner, "Мой $chosen в KraPiva",listOf("На основе доступных записей", "Часовой пояс: $chosenZone", "Чекинов: ${s.checkins} · позиций: ${s.uniquePositions}","Моя средняя: ${s.average?.let{String.format(Locale.forLanguageTag("ru"),"%.2f",it)} ?: "Нет оценок"}","Стиль: ${s.styles.firstOrNull()?.first ?: "Нет данных"}","Пивоварня: ${s.breweries.firstOrNull()?.first ?: "Нет данных"}"),onClose={share=false})
+            val exportRows = fullPeriod ?: data?.checkins.orEmpty().filter {
+                it.occurredAt.atZone(ZoneId.of(chosenZone)).year == chosen
+            }
+            if (checkingPeriod) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button({ share = true }, enabled = !checkingPeriod && exportRows.isNotEmpty()) { Text("Поделиться статистикой") }
+            if (share) {
+                val export = remember(exportRows, chosen, chosenZone) {
+                    PersonalAnalytics.summarize(exportRows, ZoneId.of(chosenZone), chosen)
+                }
+                val positionCount = exportRows.distinctBy { it.positionId }.size
+                val card = ShareCard(
+                    ShareCardKind.STATS, "Мой $chosen в KraPiva",
+                    if (fullPeriod == null) "По доступным записям · $chosenZone" else "Календарный год · $chosenZone",
+                    listOfNotNull(
+                        CardLine("Уникальных позиций · $positionCount"),
+                        export.styles.filter { it.first != "Неизвестный стиль" }.topLine("Любимые стили"),
+                        export.breweries.topLine("Любимые пивоварни"),
+                        export.average?.let { CardLine("Средняя оценка · ${String.format(Locale.forLanguageTag("ru"), "%.2f", it)} / 5") },
+                        export.tags.topLine("Вкусовой профиль"),
+                    ),
+                )
+                SharePreview(api, shareOwner, card, onClose = { share = false })
+            }
         }
     }
+}
+
+private fun List<Pair<String, Int>>.topLine(label: String): CardLine? = take(3).takeIf { it.isNotEmpty() }
+    ?.joinToString(", ") { it.first }?.let { CardLine("$label · $it") }
+
+
+private suspend fun loadStatsPeriod(api: AccountApi, owner: String, year: Int, zone: ZoneId): List<PersonalCheckin> {
+    val start = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant()
+    val end = LocalDate.of(year, 12, 31).plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1000)
+    val rows = mutableListOf<PersonalCheckin>()
+    var cursor: String? = null
+    do {
+        val query = "v1/checkins?limit=50&from=$start&to=$end" + (cursor?.let { "&cursor=$it" } ?: "")
+        val page = api.json(query)
+        check(api.ownerId() == owner) { "Аккаунт изменился" }
+        rows.addAll(page.getJSONArray("items").objects().mapNotNull { it.personalCheckin(owner) })
+        val next = page.text("next")
+        check(next == null || next != cursor) { "История недоступна" }
+        cursor = next
+    } while (cursor != null)
+    return PersonalAnalytics.current(rows)
 }

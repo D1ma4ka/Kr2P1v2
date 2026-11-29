@@ -1,7 +1,7 @@
 name: Foundation checks
 on:
   push:
-    branches: [p10/pre-release-quality-audit]
+    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community]
     paths: ['android/**', 'backend/**', '.github/workflows/ci.yml']
   pull_request:
     paths:

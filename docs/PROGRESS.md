@@ -1,3 +1,7 @@
+## P10.8 · Social & Community Update
+
+Ветка `codex/p10-8-social-community` от итоговой P10.7 `f6d0755`. Внесена реализация P10.8.1. Следующая контрольная точка — сборка, JVM, Lint и приёмка PNG и предпросмотра на Android 35. Продолжить с P10.8.2 после проверки P10.8.1. [Отчёт P10.8](../KRAPIVA_P10_8_REPORT.md)
+
 ## STOP · P10.7
 
 По команде владельца код сохранён в `p10/pre-release-quality-audit` на `c8185be`. Новые задачи ожидают команды. [Проверки и незавершённая работа](../CODEX_RECOVERY.md) · [Состояние релиза](../KRAPIVA_RELEASE_READINESS.md).
