@@ -49,8 +49,8 @@ android {
         minSdk = 26
         buildConfigField("String", "MAPKIT_API_KEY", quoted(mapkitKey))
         buildConfigField("String", "PROFILE_LINK_HOST", quoted(profileLinkHost))
-        // Disabled aliases still require a syntactically valid manifest host.
-        manifestPlaceholders["profileLinkHost"] = profileLinkHost.ifEmpty { "localhost" }
+        // A disabled alias uses an RFC 2606 reserved host solely for manifest validation.
+        manifestPlaceholders["profileLinkHost"] = profileLinkHost.ifEmpty { "profile.invalid" }
         manifestPlaceholders["profileLinksEnabled"] = profileLinkHost.isNotEmpty().toString()
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
