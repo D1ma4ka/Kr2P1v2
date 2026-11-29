@@ -41,6 +41,10 @@ async function addHistory(db:pg.PoolClient,id:string,version:number,actor:string
   [id,version,actor,action,note,changes===null?null:JSON.stringify(changes)]);
 }
 
+function ownerCorrection(row: Record<string,unknown>) {
+ return ['image','logo'].includes(String(row.field)) ? {...row,beforeValue:{}} : row;
+}
+
 async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean) {
  return transaction(pool,async db=>{
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71))',[user]);
@@ -53,7 +57,7 @@ async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean
   const prior=(await db.query(`SELECT ${columns},fingerprint FROM catalog_corrections WHERE id=$1 AND submitter_id=$2`,[id,user])).rows[0];
   if(prior) {
    if(prior.fingerprint!==fingerprint||prior.evidenceId!==evidenceId||prior.comment!==comment||prior.sourceUrl!==source||prior.rightsConfirmed!==!!data.rightsConfirmed) throw conflict();
-   return prior;
+   return ownerCorrection(prior);
   }
   if((await db.query('SELECT 1 FROM catalog_corrections WHERE id=$1',[id])).rowCount) throw conflict();
   const budget=await db.query("SELECT count(*)::int AS n FROM catalog_corrections WHERE submitter_id=$1 AND created_at>now()-interval '24 hours'",[user]);
@@ -68,7 +72,7 @@ async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean
     proposed_value,comment,source_url,evidence_id,rights_confirmed,fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
     RETURNING ${columns}`,[id,user,data.targetType,selection.key,selection.label,data.field,selection.value,value??'',comment,source,evidenceId,!!data.rightsConfirmed,fingerprint])).rows[0];
   await addHistory(db,id,1,user,'submitted',null);
-  return row;
+  return ownerCorrection(row);
  });
 }
 
@@ -81,7 +85,7 @@ async function list(pool:pg.Pool,user:string,query:Page,moderator=false) {
    AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4::uuid))
    ORDER BY created_at DESC,id DESC LIMIT $5`,[moderator?null:user,query.status??null,cursor?.[0]??null,cursor?.[1]??null,limit+1])).rows;
  const items=rows.slice(0,limit);
- return {items,nextCursor:rows.length>limit?encodeCursor(items.at(-1)!):null};
+ return {items:moderator?items:items.map(ownerCorrection),nextCursor:rows.length>limit?encodeCursor(items.at(-1)!):null};
 }
 async function history(pool:pg.Pool,actor:string,id:string,moderator=false) {
  if(moderator) await requireModerator(pool,actor);
@@ -100,7 +104,7 @@ async function clarify(pool:pg.Pool,user:string,id:string,version:number,note:st
   const updated=(await db.query(`UPDATE catalog_corrections SET status='pending',version=version+1,updated_at=now()
     WHERE id=$1 RETURNING ${columns}`,[id])).rows[0];
   await addHistory(db,id,updated.version,user,'clarified',text(note));
-  return updated;
+  return ownerCorrection(updated);
  });
 }
 
@@ -120,7 +124,13 @@ async function decide(
    await db.query('SELECT pg_advisory_xact_lock(220024)');
    if(body.action==='restored') {
     changes=row.applied_change as Change[];
-    await applyChanges(db,changes,true);
+    try {
+     await applyChanges(db,changes,true);
+    } catch(error) {
+     const code=(error as {code?:string}).code;
+     if(code==='23503'||code==='23505') throw new ApiError(409,'RESTORE_CONFLICT','Прежнее значение больше нельзя восстановить. Проверьте каталог.');
+     throw error;
+    }
    } else {
     const selection=await target(db,row.target_type,row.target_key,row.field,allowTest,true);
     if(!isDeepStrictEqual(selection.value,row.before_value)) throw new ApiError(409,'CATALOG_CHANGED','Значение уже изменилось. Запросите новое предложение.');

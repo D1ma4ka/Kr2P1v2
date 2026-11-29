@@ -77,7 +77,11 @@ test('catalog corrections preserve moderation, version history, validated eviden
    sourceUrl:'https://example.org/catalog/source',rightsConfirmed:true,evidenceId:own.id};
   await submit(randomUUID(),{...imageData,evidenceId:another.id},404);
   const photo=randomUUID();
-  await submit(photo,imageData);
+  await db.pool.query("UPDATE media_assets SET moderation_status='hidden' WHERE id=$1",[another.id]);
+  await db.pool.query("UPDATE beer_positions SET image_asset_id=$2,image_source='Hidden source' WHERE id=$1",[position,another.id]);
+  assert.deepEqual((await submit(photo,imageData)).beforeValue,{});
+  assert.deepEqual((await call('/v1/me/catalog-corrections')).items.find((item:{id:string})=>item.id===photo).beforeValue,{});
+  assert.equal((await call('/v1/moderation/catalog-corrections',b.token)).items.find((item:{id:string})=>item.id===photo).beforeValue.image_source,'Hidden source');
   await assert.rejects(()=>media.get(outsider.id,own.id));
   assert.ok((await media.get(b.id,own.id)).length>0);
   await decision(photo,1,'accepted');
