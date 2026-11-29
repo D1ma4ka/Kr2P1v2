@@ -1,3 +1,4 @@
+import {publicDocuments} from './legal/documents.js';
 import {databaseReady} from "./db/readiness.js";
 import type { MediaService } from "./media/service.js";
 import swagger from "@fastify/swagger";
@@ -60,6 +61,7 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
   app.get("/health/live", { schema: { response: { 200: {
     type: "object", additionalProperties: false, required: ["status"],
     properties: { status: { type: "string", const: "ok" } } } } } }, async () => ({ status: "ok" }));
+  publicDocuments(app,config.approvedLegalVersion);
   if (pool) {
     const sender=mail??accountMailer({...process.env,NODE_ENV:config.environment});
     if(!mail) app.addHook('onClose',async()=>sender.close());
@@ -73,7 +75,7 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
         catch { throw new ApiError(503,"UNAVAILABLE","Зависимости сервера недоступны"); }
         return {status:"ready"};
       });
-      api.register(async secured => foundationRoutes(secured,pool,media,config.environment));
+      api.register(async secured => foundationRoutes(secured,pool,media,config.environment,config.approvedLegalVersion));
     });
   }
   return app;

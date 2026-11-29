@@ -5,6 +5,7 @@ export interface Config {
   host: string; port: number;
   environment: "development" | "test" | "production";
   logLevel: LogLevel;
+  approvedLegalVersion?: string;
 }
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const host = env.HOST ?? "127.0.0.1";
@@ -19,5 +20,5 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const logLevel = env.LOG_LEVEL ?? "info";
   if (!levels.includes(logLevel as LogLevel)) throw new Error("LOG_LEVEL is invalid");
-  return { host, port, environment, logLevel: logLevel as LogLevel };
+  return { host, port, environment, ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
 }

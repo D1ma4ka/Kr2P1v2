@@ -67,6 +67,18 @@ import ru.krapiva.app.places.hasLocationPermission
 @Composable
 fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
+    val owner = state.profile?.optString("userId")
+    var documentsOpen by remember(owner) { mutableStateOf(false) }
+    LaunchedEffect(owner) {
+        if (owner != null) {
+            try {
+                val status = model.api.json("v1/me/legal")
+                if (status.getBoolean("approved") && !status.getBoolean("accepted")) documentsOpen = true
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* Offline reading stays available; the server checks each publication. */ }
+        }
+    }
+    if (documentsOpen) LegalDocuments(model.api, owner != null) { documentsOpen = false }
     val activity = LocalActivity.current
     LaunchedEffect(activity, state.profile?.optString("userId")) {
         if (activity != null && state.profile != null) {
@@ -309,6 +321,9 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     val focus = LocalFocusManager.current
     Title(when(screen) { AccountScreen.LOGIN -> "Вход"; AccountScreen.REGISTER -> "Новый аккаунт"; AccountScreen.VERIFY -> "Подтвердите почту"; AccountScreen.RESET -> "Новый пароль"; else -> "Восстановление доступа" })
     if (screen == AccountScreen.REGISTER) {
+        var showDocuments by remember { mutableStateOf(false) }
+        Link("Документы и правила") { showDocuments = true }
+        if (showDocuments) LegalDocuments(model.api, false) { showDocuments = false }
         Input("Никнейм", name, enabled) { name = it }
         Link("Проверить никнейм", enabled && UserHandle.valid(name)) { model.checkHandle(name) }
     }
@@ -533,6 +548,9 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Link("Запросить удаление аккаунта", !state.busy) { deleteDialog = true }
     Text("О приложении", style = MaterialTheme.typography.titleLarge)
     Text("KraPiva ${BuildConfig.VERSION_NAME}")
+    var showDocuments by remember { mutableStateOf(false) }
+    Link("Документы и правила") { showDocuments = true }
+    if (showDocuments) LegalDocuments(model.api, true) { showDocuments = false }
     Link("Данные и конфиденциальность") { privacyInfo = true }
     Link("Лицензии и источники") { licenses = true }
     if (deleteDialog) {

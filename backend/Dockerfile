@@ -17,6 +17,7 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist/src ./dist/src
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node migrations ./migrations
+COPY --chown=node:node legal ./legal
 RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 EXPOSE 3000

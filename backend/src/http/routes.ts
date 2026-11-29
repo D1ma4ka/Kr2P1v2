@@ -1,3 +1,4 @@
+import {accountDocuments} from '../legal/documents.js';
 import {requestDeletion} from '../identity/deletion.js';
 import {petRoutes} from '../pets/routes.js';
 import {menuRoutes} from '../menus/routes.js';
@@ -18,9 +19,10 @@ import * as s from "./schemas.js";
 declare module "fastify" { interface FastifyRequest { userId: string; } }
 import {profile,updateProfile,claimProfileHandle,type ProfileUpdate} from '../profiles/repository.js';
 import {searchCities,searchCountries} from '../profiles/locations.js';
-export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media?: MediaService, environment='production') {
+export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media?: MediaService, environment='production',approval?:string) {
   app.decorateRequest("userId", "");
   app.addHook("onRequest",async request => { request.userId = await authenticate(pool,request.headers.authorization); });
+  accountDocuments(app,pool,environment==='production',approval);
   if(media) app.register(async mediaApi=>mediaRoutes(mediaApi,media));
   const secure = { security: [{ bearerAuth: [] }], response: s.errors };
   app.get("/v1/me", { schema: { ...secure, response: { ...s.errors,200:s.profileSchema } } },async request => {
