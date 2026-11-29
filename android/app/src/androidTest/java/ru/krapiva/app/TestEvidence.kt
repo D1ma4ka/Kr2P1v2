@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -12,13 +13,25 @@ import java.io.File
 
 /** Synthetic screenshots survive AGP uninstall; no storage permission in the app. */
 object TestEvidence {
-    fun screenshot(name: String) {
+    fun screenshot(name: String, frameReady: (Bitmap) -> Boolean = { true }) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         check(!UiDevice.getInstance(instrumentation).hasObject(By.res("android", "aerr_close"))) {
             "An Android crash/ANR dialog obscures the screenshot; visual acceptance fails"
         }
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try { saveBitmap(name, bitmap) } finally { bitmap.recycle() }
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        do {
+            val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                if (frameReady(bitmap)) {
+                    saveBitmap(name, bitmap)
+                    return
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            SystemClock.sleep(100)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Timed out waiting for the rendered frame for $name")
     }
 
     fun saveBitmap(name: String, bitmap: Bitmap) {

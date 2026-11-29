@@ -1,6 +1,7 @@
 package ru.krapiva.app
 
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,7 +29,22 @@ class ReleaseReadinessTest {
         val theme = InstrumentationRegistry.getArguments().getString("tourTheme") ?: "light"
         val night = compose.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         assertEquals(if (theme == "dark") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO, night)
-        TestEvidence.screenshot("p107-$theme-$name.png")
+        TestEvidence.screenshot("p107-$theme-$name.png") { frame ->
+            if (name != "room") return@screenshot true
+            // The seeded nettle is green. Semantics can appear before SurfaceFlinger
+            // presents the scene, so retain the same frame that contains the pet.
+            var greenSamples = 0
+            for (y in frame.height / 4 until frame.height * 4 / 5 step 6) {
+                for (x in frame.width / 4 until frame.width * 3 / 4 step 6) {
+                    val pixel = frame.getPixel(x, y)
+                    val green = Color.green(pixel)
+                    if (green > 90 && green > Color.red(pixel) + 15 && green > Color.blue(pixel) + 40) {
+                        greenSamples++
+                    }
+                }
+            }
+            greenSamples >= 12
+        }
     }
 
     @Test fun authEntryScreens() {
@@ -85,7 +101,10 @@ class ReleaseReadinessTest {
             compose.waitForIdle()
             captureScreen(name)
         }
-        capture("home", hasTestTag("club-home"), account::openHome)
+        // This upgrade fixture has zero checkins, positions and friends. Wait for
+        // both counts that arrive separately before taking each dashboard photo.
+        val loadedDashboard = hasText("0") and hasText("друзей")
+        capture("home", loadedDashboard and hasAnyAncestor(hasTestTag("club-home")), account::openHome)
         capture("feed", hasText("Лента друзей")) { account.openSocial() }
         val searchChip = hasText("Поиск") and hasAnyAncestor(hasTestTag("social-filters"))
         compose.waitUntil(20_000) { compose.onAllNodes(searchChip and isEnabled()).fetchSemanticsNodes().size == 1 }
@@ -97,10 +116,10 @@ class ReleaseReadinessTest {
         capture("editor", hasText("Черновик")) { account.openDiary("new", position) }
         capture("venues", hasText("Места и карта")) { account.openVenues() }
         capture("collections", hasText("Личные подборки")) { account.openDiary("COLLECTIONS") }
-        capture("profile", hasText("Редактировать профиль")) { account.navigate(AccountScreen.PROFILE) }
+        capture("profile", loadedDashboard) { account.navigate(AccountScreen.PROFILE) }
         capture("settings", hasText("Конфиденциальность")) { account.navigate(AccountScreen.SETTINGS) }
         capture("notifications", hasText("Настройки напоминаний")) { account.openDiary("NOTIFICATIONS") }
-        capture("badges", hasTestTag("badges-list")) { account.navigate(AccountScreen.BADGES) }
-        capture("room", hasTestTag("kra-room")) { account.navigate(AccountScreen.PETS) }
+        capture("badges", hasText("Первая история")) { account.navigate(AccountScreen.BADGES) }
+        capture("room", hasContentDescription("Питомец") and hasAnyAncestor(hasTestTag("kra-room"))) { account.navigate(AccountScreen.PETS) }
     }
 }
