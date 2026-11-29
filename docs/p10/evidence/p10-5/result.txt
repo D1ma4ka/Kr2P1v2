@@ -1,0 +1,21 @@
+eachApprovedStarterCanBeAdopted
+Time: 35.11
+OK (1 test)
+fittedRoomsShowRealWardrobeAndDecorInBothThemes
+Time: 30.068
+OK (1 test)
+realRoomCatalogWalletAndPartnerReward
+Time: 29.187
+OK (1 test)
+redesignedRoomTargetsWorkInLandscape
+Time: 9.543
+OK (1 test)
+redesignedRoomsShowAllFivePetsInBothThemes
+Time: 39.802
+OK (1 test)
+reinstalledClientRestoresConfirmedPetAndWallet
+Time: 5.259
+OK (1 test)
+renderKraPetFramesOnAndroidCanvas
+Time: 3.715
+OK (1 test)

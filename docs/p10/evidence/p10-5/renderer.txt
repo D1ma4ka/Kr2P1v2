@@ -1,0 +1,7 @@
+--------- beginning of main
+11-29 06:25:37.013  2550  2565 I KraPetPerf: P10.5 room 13533 ms | Total frames rendered: 109 | Janky frames: 106 (97.25%) | Janky frames (legacy): 108 (99.08%) | 50th percentile: 150ms | 95th percentile: 200ms | TOTAL PSS:   134198            TOTAL RSS:   266136      TOTAL SWAP (KB):        0
+11-29 06:26:42.483  2849  2864 I KraPetPerf: starter_nettle load_ms=145 canvas_median_us=430 canvas_p95_us=1136
+11-29 06:26:42.931  2849  2864 I KraPetPerf: starter_tap load_ms=194 canvas_median_us=359 canvas_p95_us=652
+11-29 06:26:43.220  2849  2864 I KraPetPerf: starter_cap load_ms=176 canvas_median_us=145 canvas_p95_us=309
+11-29 06:26:43.287  2849  2864 I KraPetPerf: starter_bottle load_ms=27 canvas_median_us=133 canvas_p95_us=251
+11-29 06:26:43.360  2849  2864 I KraPetPerf: starter_hop load_ms=33 canvas_median_us=142 canvas_p95_us=250
