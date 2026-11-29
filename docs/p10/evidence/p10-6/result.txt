@@ -1,0 +1,6 @@
+p106ShopWardrobeAndCollectibles
+Time: 20.991
+OK (1 test)
+renderP106WardrobeMatrixOnAndroidCanvas
+Time: 4.072
+OK (1 test)
