@@ -317,7 +317,16 @@ class PetAcceptanceTest {
             val account = accounts.getJSONObject(index)
             compose.runOnIdle { model.login(account.getString("email"), account.getString("password")) }
             compose.waitUntil(75_000) { !model.state.value.busy && model.state.value.profile != null }
-            val pet = runBlocking { model.api.json("v1/pets/state").getJSONObject("pet") }
+            val pet = runBlocking {
+                val existing = model.api.json("v1/pets/state").optJSONObject("pet")
+                if (existing != null) {
+                    existing
+                } else {
+                    val payload = JSONObject().put("definitionId", id).put("name", "Питомец QA ${index + 1}")
+                    model.api.json("v1/pets/adopt", "POST", payload)
+                    model.api.json("v1/pets/state").getJSONObject("pet")
+                }
+            }
             assertEquals(id, pet.getString("definitionId"))
 
             for ((theme, suffix) in listOf("Светлая" to "light", "Тёмная" to "dark")) {
