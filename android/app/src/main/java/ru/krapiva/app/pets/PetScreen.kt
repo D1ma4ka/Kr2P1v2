@@ -307,7 +307,7 @@ internal fun PetScreen(
                             displayedDecor, displayedWear, interactive ->
                         KraRoom(
                             api, rig, gesture, displayedWear, displayedDecor, offline, false, serving,
-                            maxSceneWidth = if (interactive) maxSceneWidth else 216.dp,
+                            maxSceneWidth = if (interactive) maxSceneWidth else 188.dp,
                             interactive = interactive,
                             onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
                             onWardrobe = { drill(PetPage.WARDROBE) },
@@ -485,7 +485,8 @@ internal fun PetScreen(
                                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                             if (original!=slot) Button({
                                                 mutate("$endpoint/$slot",JSONObject().put("itemId",target),"PUT",reaction)
-                                            },enabled=enabled) { Text(if (decorating) "Разместить" else "Надеть") }
+                                            },modifier=Modifier.testTag(if (decorating) "pet-place" else "pet-equip"),
+                                                enabled=enabled) { Text(if (decorating) "Разместить" else "Надеть") }
                                             if (original!=null) OutlinedButton({
                                                 mutate("$endpoint/$original",JSONObject().put("itemId",JSONObject.NULL),"PUT") {
                                                     selection=null

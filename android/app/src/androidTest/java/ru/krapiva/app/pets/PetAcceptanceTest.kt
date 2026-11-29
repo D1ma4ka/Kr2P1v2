@@ -334,7 +334,13 @@ class PetAcceptanceTest {
         awaitTag("kra-room")
         enter("COLLECTION")
         card("partner_badge")
-        clickText("Разместить")
+        awaitTag("pet-place")
+        reveal(tag("pet-place")).assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("На полке").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("pet-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("pet-error").assertDoesNotExist()
         awaitText("На полке")
         reveal(text("Снять"))
         TestEvidence.screenshot("p106-collection.png")
