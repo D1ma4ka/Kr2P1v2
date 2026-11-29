@@ -1,3 +1,4 @@
+import {eraseDueAccounts} from '../src/operations/erase-accounts.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -98,6 +99,26 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   const stored=(await db.pool.query('SELECT password_hash FROM users WHERE id=$1',[user])).rows[0].password_hash;
   assert.ok(stored.startsWith('scrypt-v1$'));assert.ok(!stored.includes(password));
   assert.equal((await db.pool.query('SELECT 1 FROM password_reset_codes WHERE user_id=$1',[user])).rowCount,0);
+  const storage = new FileStorage(directory);
+  assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:0});
+  await db.pool.query("INSERT INTO kra_wallets(user_id,balance) VALUES($1,7)",[user]);
+  await db.pool.query("INSERT INTO kra_pets(user_id,definition_id,name,origin) VALUES($1,'starter_cap','Тест','starter')",[user]);
+  await db.pool.query("UPDATE account_deletion_requests SET erase_after=now() WHERE user_id=$1",[user]);
+  // A missing mount must leave enough durable state to retry deletion of both files.
+  const missingMount = {...storage,put:storage.put.bind(storage),get:storage.get.bind(storage),check:storage.check.bind(storage),
+    delete:async()=>{throw Error('synthetic storage outage');}};
+  await assert.rejects(eraseDueAccounts(db.pool,missingMount),/synthetic storage outage/);
+  assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:2});
+  for(const suffix of ['original','thumbnail']) await assert.rejects(storage.get(asset.id+'-'+suffix+'.jpg'),{code:'ENOENT'});
+  assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:0});
+  for(const table of ['sessions','refresh_tokens','kra_wallets','kra_pets','user_profiles','account_deletion_requests'])
+    assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE user_id=$1`,[user])).rowCount,0);
+  assert.equal((await db.pool.query('SELECT 1 FROM users WHERE id=$1',[user])).rowCount,0);
+  assert.equal((await call('/v1/me',undefined,second.accessToken)).status,200);
+  assert.equal((await fetch(address+'/account/delete')).status,200);
+  assert.equal((await call('/v1/auth/deletion-request',{email:other,password,confirmed:false})).status,400);
+  assert.equal((await call('/v1/auth/deletion-request',{email:other,password,confirmed:true})).status,202);
+  assert.equal((await call('/v1/me',undefined,second.accessToken)).status,401);
   await db.pool.query("INSERT INTO auth_budgets(key_hash,window_start,count) VALUES($1,date_trunc('hour',now()),60) ON CONFLICT(key_hash) DO UPDATE SET count=60",[tokenHash('ip:127.0.0.1')]);
   assert.equal((await call('/v1/auth/login',{email:other,password})).status,429);
  } finally {await app.close();await db.close();await rm(directory,{recursive:true,force:true});}
