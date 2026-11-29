@@ -155,9 +155,10 @@ jobs:
           fi
           "${krapet_run[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
             "$ANDROID_HOME/emulator/emulator" -avd krapet -no-window -no-audio -no-snapshot -no-boot-anim "${graphics[@]}" -accel on > work/p10-emulator.log 2>&1 &
+          # The sudo launcher can be alive under another UID. Check existence without sending a signal.
           emulator_pid=$!
           for attempt in $(seq 1 90); do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+            if ! ps -p "$emulator_pid" > /dev/null; then break; fi
             if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
               adb shell wm size 320x640
               adb shell wm density 160

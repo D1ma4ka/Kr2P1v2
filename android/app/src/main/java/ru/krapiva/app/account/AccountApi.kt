@@ -175,7 +175,9 @@ class AccountApi(private val store: AccountStore) {
     suspend fun drafts(expectedLogin: Any? = sessionIdentity()): org.json.JSONArray = withContext(Dispatchers.IO) {
         synchronized(sessionLock) { store.drafts(requireSameLogin(expectedLogin).data.getString("userId")) }
     }
-    suspend fun saveDraft(data: JSONObject, expectedLogin: Any? = sessionIdentity()) = withContext(Dispatchers.IO) {
+    // The upgrade fixture also calls the one-argument API on the previous installation.
+    suspend fun saveDraft(data: JSONObject) = saveDraft(data, sessionIdentity())
+    suspend fun saveDraft(data: JSONObject, expectedLogin: Any?) = withContext(Dispatchers.IO) {
         synchronized(sessionLock) {
             val owner = requireSameLogin(expectedLogin).data.getString("userId")
             store.saveDraft(owner, data.getString("draftId"), data)

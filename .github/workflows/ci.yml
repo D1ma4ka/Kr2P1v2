@@ -157,9 +157,10 @@ jobs:
               env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
               "$ANDROID_HOME/emulator/emulator" -avd krapiva -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front emulated -accel on > work/android-emulator.log 2>&1 &
           fi
+          # The sudo launcher can be alive under another UID. Check existence without sending a signal.
           emulator_test_pid=$!
           for attempt in $(seq 1 90); do
-            if ! kill -0 "$emulator_test_pid" 2>/dev/null; then
+            if ! ps -p "$emulator_test_pid" > /dev/null; then
               tail -n 80 work/android-emulator.log
               exit 1
             fi

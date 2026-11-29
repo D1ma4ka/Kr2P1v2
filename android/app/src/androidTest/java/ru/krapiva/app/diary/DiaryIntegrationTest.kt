@@ -92,7 +92,11 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Редактировать чекин").performScrollTo().performClick();compose.waitUntil(20_000) { model.state.value.page == DiaryPage.EDITOR && !model.state.value.busy };ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextReplacement("5")
             compose.runOnIdle { keyboard?.hide() }
-            compose.onNodeWithText("Убрать фото из чекина").performScrollTo().performClick()
+            UiDevice.getInstance(instrumentation).waitForIdle()
+            // Scroll the vertical editor first. The remove button's nearest scroll parent
+            // is the horizontal photo strip, which cannot move it into the viewport.
+            compose.onNodeWithText("Только собственные фото или материалы, на которые у вас есть права.").performScrollTo()
+            compose.onNodeWithText("Убрать фото из чекина").performScrollTo().assertIsDisplayed().performClick()
             waitForText("0 из 4")
             compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick();ready(model);assertEquals(first.getString("positionId"),model.state.value.data!!.getString("positionId"));assertEquals(20,model.state.value.data!!.getInt("ratingQuarters"));assertEquals(0,model.state.value.data!!.getJSONArray("mediaIds").length())
             // Wishlist across two API instances and removal.
