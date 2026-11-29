@@ -34,6 +34,11 @@ class LocalStorageTest {
                 assertFalse(String(bytes).contains("PRIVATE-COLLECTION"))
                 api.clear(true);api.accept(JSONObject().put("userId","owner-b"))
                 assertTrue(repo.all().isEmpty())
+                // An in-flight profile response from A must not repopulate the cache after logout.
+                store.cache("owner-a", JSONObject().put("userId", "owner-a"))
+                assertNull(store.cached("owner-a"))
+                store.cache("owner-b", JSONObject().put("userId", "owner-b"))
+                assertEquals("owner-b", store.cached("owner-b")?.getString("userId"))
                 api.accept(JSONObject().put("userId","owner-a"))
                 assertEquals(2,repo.all().size)
                 repo.delete(first)

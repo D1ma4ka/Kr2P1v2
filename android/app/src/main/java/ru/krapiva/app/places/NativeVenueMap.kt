@@ -31,7 +31,8 @@ import org.json.JSONObject
 import ru.krapiva.app.BuildConfig
 
 internal val mapConfigured get() = BuildConfig.MAPKIT_API_KEY.isNotBlank()
-internal const val missingMapKey = "Яндекс Карты не настроены. Доступен список мест."
+internal val missingMapKey = if (BuildConfig.DEBUG) "Яндекс Карты не настроены. Доступен список мест."
+    else "Карта временно недоступна. Выберите заведение из списка."
 
 private object VenueMapKit {
     private var initialized = false

@@ -4,6 +4,7 @@ on:
     branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign, p10/pet-shop-wardrobe-collectibles, p10/pre-release-quality-audit]
     paths:
       - 'android/**'
+      - 'scripts/p107_upgrade_check.sh'
       - 'assets/pets/**'
       - 'backend/**'
       - '.github/workflows/p10-debug-apk.yml'
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       P10_APK: android/app/build/outputs/apk/debug/app-debug.apk
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -122,6 +123,18 @@ jobs:
             sleep 1
           done
           exit 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: github.ref_name == 'p10/pre-release-quality-audit'
+        with:
+          ref: 4bb72cde57abcae06b97798ec2eb99fbab4c85a5
+          path: work/previous
+          persist-credentials: false
+      - name: Assemble P10.6 for the in-place update check
+        if: github.ref_name == 'p10/pre-release-quality-audit'
+        working-directory: work/previous/android
+        env:
+          KRAPIVA_DEV_API_BASE_URL: http://127.0.0.1:53000/
+        run: ./gradlew --no-daemon assembleDebug
       - name: Boot compact Android emulator
         timeout-minutes: 7
         run: |
@@ -160,7 +173,7 @@ jobs:
           tail -n 60 work/p10-emulator.log
           exit 1
       - name: Run P10 instrumented acceptance against real PostgreSQL
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           P10_DEVICE_SCENARIOS: realRoomCatalogWalletAndPartnerReward systemStatusBarMatchesRoomThemeAcrossRecreation coldStartWithNoBackendRestoresPetAndBalance eachApprovedStarterCanBeAdopted renderKraPetFramesOnAndroidCanvas partnerScannerRedeemsDecodedQrOnlyOnce
         run: |
@@ -171,11 +184,15 @@ jobs:
             node --env-file=.env tools/p10/device-fixture.mjs work/p10-reward.txt --all-starters
           fi
           adb reverse tcp:53000 tcp:53000
-          adb install "${P10_APK}"
+          if [ "$GITHUB_REF_NAME" = p10/pre-release-quality-audit ]; then
+            bash scripts/p107_upgrade_check.sh
+          else
+            adb install "${P10_APK}"
+          fi
           if [ -f p10-downloaded/KraPiva-P10-debug.apk ]; then
             cmp "$P10_APK" p10-downloaded/KraPiva-P10-debug.apk
           fi
-          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm grant ru.krapiva.app.debug android.permission.CAMERA
           adb push work/p10-device-fixture.json /data/local/tmp/p10-fixture.json
           failed=0

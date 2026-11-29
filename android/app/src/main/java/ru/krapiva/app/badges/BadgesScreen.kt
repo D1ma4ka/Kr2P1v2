@@ -80,12 +80,12 @@ import ru.krapiva.app.designsystem.*
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f).testTag("badges-list"),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item {Text("Закреплено ${pins.size} из 3. Порядок виден в профиле.")
-                Text("Прогресс рассчитан сервером по действующей истории. Удаление или скрытие записи может отозвать значок и закрепление.",style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)
+                Text("Если скрыть или удалить чекин, связанный с ним значок может исчезнуть.",style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {for((value,label) in listOf("all" to "Все","earned" to "Получены","locked" to "Впереди"))FilterChip(tab==value,{tab=value},label={Text(label)})}
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     (listOf("Все категории")+items.map{badgeCategory(it.optString("metric"))}.distinct()).forEach{label->FilterChip(category==label,{category=label},label={Text(label)})}
                 }
-                Text(if(offline)"Сохранённое подтверждённое состояние · до 24 часов. Прогресс и закрепления могли измениться." else "Статус подтверждён сервером при последней загрузке",color=KraPivaColors.Muted)
+                if (offline) Text("Без связи. Показаны последние сохранённые достижения.",color=KraPivaColors.Muted)
                 error?.let {Text(it,color=KraPivaColors.Error)}
                 TextButton({scope.launch {load()}},enabled=!busy){Text("Обновить")}
             }
@@ -95,7 +95,7 @@ import ru.krapiva.app.designsystem.*
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {BadgeMedallion(earned);Column {Text(badgeCategory(badge.optString("metric")),color=KraPivaColors.Muted);Text(badge.getString("title"),style=MaterialTheme.typography.titleLarge)}}
                     Text(badge.getString("description"));Text("${badge.getInt("progress")} / ${badge.getInt("target")} · ${if(earned)"Получен" else "В процессе"}")
                     LinearProgressIndicator(progress={badgeFraction(badge.getInt("progress"),badge.getInt("target"))},modifier=Modifier.fillMaxWidth())
-                    Text("Правило v${badge.getInt("version")}",style=MaterialTheme.typography.labelSmall,color=KraPivaColors.Muted)
+                    if (ru.krapiva.app.BuildConfig.DEBUG) Text("Правило v${badge.getInt("version")}",style=MaterialTheme.typography.labelSmall,color=KraPivaColors.Muted)
                     if(earned) {
                         TextButton(
                             {

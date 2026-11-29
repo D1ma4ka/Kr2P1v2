@@ -42,7 +42,7 @@ import java.util.UUID
     LaunchedEffect(api){action{}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
-        Text("Только ваши локальные напоминания. Социальные события и push ещё не подключены.",color=KraPivaColors.Muted)
+        Text("Здесь появляются напоминания о черновиках и подборках.",color=KraPivaColors.Muted)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());message?.let{Text(it,color=KraPivaColors.Amber)}
         Text("Настройки напоминаний",style=MaterialTheme.typography.titleLarge)
         Row {Switch(data.optBoolean("enabled"),{enabled->action{repo.enabled(enabled);if(!enabled)api.ownerId()?.let{ReminderJobs.cancel(context,it)}}},enabled=!busy);Text("Включены на этом устройстве")}

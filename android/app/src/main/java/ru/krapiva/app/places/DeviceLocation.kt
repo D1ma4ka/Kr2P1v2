@@ -57,6 +57,8 @@ internal suspend fun currentLocation(context: Context): Location? = suspendCance
 }
 
 
+internal val showEmulatorLocation get() = ru.krapiva.app.BuildConfig.DEBUG && emulatedDevice
+
 internal val emulatedDevice: Boolean
     get() = android.os.Build.HARDWARE in setOf("goldfish", "ranchu") ||
         android.os.Build.MODEL.contains("sdk_gphone", ignoreCase = true)

@@ -296,7 +296,7 @@ internal fun NearbyFindsScreen(
                         FilterChip(!map, { map = false; selectedVenue = null }, { Text("Список") })
                     }
                     Text(listOfNotNull(
-                        origin?.let { if (fromDevice && emulatedDevice) "Тестовая геопозиция эмулятора" else if (fromDevice) "Моё местоположение" else originName.ifBlank { "Точка на карте" } },
+                        origin?.let { if (fromDevice && showEmulatorLocation) "Тестовая геопозиция эмулятора" else if (fromDevice) "Моё местоположение" else originName.ifBlank { "Точка на карте" } },
                         selectedMode.takeUnless { mode == FindMode.NEW_RELEASES },
                     ).joinToString(" · "), Modifier.padding(horizontal = 16.dp), color = KraPivaColors.Muted,
                         style = MaterialTheme.typography.bodySmall)

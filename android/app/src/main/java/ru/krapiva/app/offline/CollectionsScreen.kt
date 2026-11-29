@@ -36,7 +36,7 @@ import ru.krapiva.app.diary.objects
     LaunchedEffect(api) { action {} }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Личные подборки",style=MaterialTheme.typography.headlineMedium)
-        Text("Хранятся на этом устройстве для вашего аккаунта. Синхронизация ещё не подключена.",color=KraPivaColors.Muted)
+        Text("Подборки доступны только в вашем аккаунте на этом устройстве.",color=KraPivaColors.Muted)
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it,color=KraPivaColors.Error) }
         OutlinedTextField(name,{name=it.take(80)},label={Text("Название новой подборки")},modifier=Modifier.fillMaxWidth())

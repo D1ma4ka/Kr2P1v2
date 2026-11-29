@@ -202,7 +202,7 @@ import ru.krapiva.app.menu.checkinSeed
                             Text(state.city.ifBlank { "Выбрать город" })
                         }
                         TextButton(::useCurrentLocation, Modifier.weight(1f), enabled = !locating) {
-                            Text(if (locating) "Определяем…" else if (emulatedDevice) "Позиция эмулятора" else if (state.deviceLocation != null) "На мою позицию" else "Рядом со мной")
+                            Text(if (locating) "Определяем…" else if (showEmulatorLocation) "Позиция эмулятора" else if (state.deviceLocation != null) "На мою позицию" else "Рядом со мной")
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,7 +227,7 @@ import ru.krapiva.app.menu.checkinSeed
                         }
                     }
                     if (state.origin != null) {
-                        Text(if (state.city.isNotBlank()) "От центра поиска · ${state.city}" else if (emulatedDevice) "Тестовая геопозиция эмулятора" else "От текущей геопозиции")
+                        Text(if (state.city.isNotBlank()) "От центра поиска · ${state.city}" else if (showEmulatorLocation) "Тестовая геопозиция эмулятора" else "От текущей геопозиции")
                         TextButton({ radiusPicker = true }, Modifier.heightIn(min = 48.dp)) { Text("Радиус · ${nearby.radius} км") }
                     } else if (filters) {
                         Row {

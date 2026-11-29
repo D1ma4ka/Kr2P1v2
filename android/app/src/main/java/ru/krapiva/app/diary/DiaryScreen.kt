@@ -299,13 +299,48 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
     Row { TextButton({ open("UNIQUE") }) { Text("Уникальные") };TextButton({ open("WISHLIST") }) { Text("Список желаний") } }
 }
 @Composable fun PositionDiaryActions(api: AccountApi,id: String,newCheckin: () -> Unit) {
-    var stats by remember(id) { mutableStateOf<JSONObject?>(null) };var wished by remember(id) { mutableStateOf(false) };var busy by remember(id) { mutableStateOf(true) };var error by remember(id) { mutableStateOf<String?>(null) };var offline by remember(id) { mutableStateOf(false) }
+    var stats by remember(api, id) { mutableStateOf<JSONObject?>(null) }
+    var wished by remember(api, id) { mutableStateOf<Boolean?>(null) }
+    var busy by remember(api, id) { mutableStateOf(true) }
+    var error by remember(api, id) { mutableStateOf<String?>(null) }
+    var offline by remember(api, id) { mutableStateOf(false) }
+    var wishlistOffline by remember(api, id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(id) { try { val s = api.catalogGet("v1/positions/$id/statistics");stats = s.first;offline = s.second;wished = api.catalogGet("v1/me/wishlist/$id").first.getBoolean("wished") }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = "Не удалось загрузить статистику или список желаний. Обновите карточку." }finally { busy = false } }
+    LaunchedEffect(api, id) {
+        try {
+            val statistics = api.catalogGet("v1/positions/$id/statistics")
+            stats = statistics.first
+            offline = statistics.second
+            val wishlist = api.catalogGet("v1/me/wishlist/$id")
+            wished = wishlist.first.getBoolean("wished")
+            wishlistOffline = wishlist.second
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            error = "Не удалось загрузить статистику или список желаний. Обновите карточку."
+        } finally { busy = false }
+    }
     DiaryButton("Сделать чекин",!busy,newCheckin)
     stats?.let { s -> DiaryCard { Text("Доступные вам чекины: ${s.getInt("totalCheckins")} · пользователей: ${s.getInt("users")}");Text("Оценок: ${s.getInt("ratedCheckins")} · средняя: ${DiaryNumbers.average(s.text("averageRating"))}");Text("Лично: ${s.getInt("personalCheckins")} чекинов · средняя ${DiaryNumbers.average(s.text("personalAverageRating"))}",color = KraPivaColors.Muted);if(offline)Text("Сохранённые агрегаты",color = KraPivaColors.Muted) } }
     error?.let { Text(it,color = KraPivaColors.Error) }
-    TextButton({ busy = true;scope.launch { try { val result = api.json("v1/me/wishlist/$id",if(wished)"DELETE" else "PUT");wished = result.getBoolean("wished");api.invalidateDiary();error = null }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = if(e is ru.krapiva.app.account.ApiFailure)e.message else if(e is java.io.IOException)"Не удалось изменить список желаний. Нужна связь с сервером." else "Не удалось изменить список желаний. Повторите запрос." }finally { busy = false } } },enabled = !busy && !offline) { Text(if(wished)"Убрать из списка желаний" else "Хочу попробовать") }
+    TextButton(
+        enabled = wished != null && !busy && !wishlistOffline && !offline,
+        onClick = {
+            val remove = wished ?: return@TextButton
+            busy = true
+            scope.launch {
+                try {
+                    val result = api.json("v1/me/wishlist/$id", if (remove) "DELETE" else "PUT")
+                    wished = result.getBoolean("wished")
+                    api.invalidateDiary()
+                    error = null
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    error = if (e is ru.krapiva.app.account.ApiFailure) e.message
+                        else "Не удалось изменить список желаний. Проверьте связь и повторите."
+                } finally { busy = false }
+            }
+        },
+    ) { Text(if (wished == true) "Убрать из списка желаний" else "Хочу попробовать") }
 }
 
 

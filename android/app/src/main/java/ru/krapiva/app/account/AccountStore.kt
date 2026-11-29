@@ -106,7 +106,8 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
         if (it.moveToFirst()) JSONObject(decrypt(it.getBlob(0))) else null
     }
     fun evictCatalog(user: String, path: String) { writableDatabase.delete("catalog", "user_id=? AND path=?", arrayOf(user,path)) }
-    fun cache(userId: String, profile: JSONObject) {
+    @Synchronized fun cache(userId: String, profile: JSONObject) {
+        if (session()?.optString("userId") != userId) return
         writableDatabase.execSQL("INSERT OR REPLACE INTO profile(user_id,payload) VALUES(?,?)", arrayOf(userId, encrypt(profile.toString())))
     }
     fun cached(userId: String): JSONObject? = readableDatabase.rawQuery("SELECT payload FROM profile WHERE user_id=?", arrayOf(userId)).use {
