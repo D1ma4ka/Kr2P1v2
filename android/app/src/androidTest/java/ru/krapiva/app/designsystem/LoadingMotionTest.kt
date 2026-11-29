@@ -1,21 +1,20 @@
 package ru.krapiva.app.designsystem
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import org.junit.Rule
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ActivityScenario
 import org.junit.Test
 import ru.krapiva.app.welcome.ClubSplash
 
-/** Host-driven sensor acceptance harness; never holds the production startup screen. */
+/** The host measures pixels while the activity runs on the real Android frame clock. */
 class LoadingMotionTest {
-    @get:Rule val compose = createComposeRule()
-
     @Test fun hostDrivenTiltOnLoadingScreen() {
-        compose.setContent { KraPivaTheme { ClubSplash() } }
-        compose.onNodeWithTag("loading-beer").assertIsDisplayed()
-        // Gives check_android_motion.py time to inject actual emulator sensor events
-        // and inspect rendered foam. This test is invoked only by that host script.
-        Thread.sleep(40_000)
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent { KraPivaTheme { ClubSplash() } }
+            }
+            // The host waits for the glass in the accessibility tree before injecting tilt.
+            Thread.sleep(40_000)
+        }
     }
 }
