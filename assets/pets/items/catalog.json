@@ -263,9 +263,9 @@
           {
             "anchor": "torso_outer",
             "render": {
-              "displayWidth": 421,
+              "displayWidth": 405,
               "dx": 0,
-              "dy": -3,
+              "dy": 12,
               "rotation": 0
             }
           }
@@ -274,9 +274,9 @@
           {
             "anchor": "torso_outer",
             "render": {
-              "displayWidth": 410,
+              "displayWidth": 412,
               "dx": -3,
-              "dy": -3,
+              "dy": 10,
               "rotation": 0
             }
           }
@@ -285,9 +285,9 @@
           {
             "anchor": "torso_outer",
             "render": {
-              "displayWidth": 417,
+              "displayWidth": 407,
               "dx": -3,
-              "dy": 2,
+              "dy": 11,
               "rotation": 0
             }
           }
@@ -296,9 +296,9 @@
           {
             "anchor": "torso_outer",
             "render": {
-              "displayWidth": 420,
+              "displayWidth": 405,
               "dx": -4,
-              "dy": -1,
+              "dy": 11,
               "rotation": 0
             }
           }
@@ -307,9 +307,9 @@
           {
             "anchor": "torso_outer",
             "render": {
-              "displayWidth": 414,
+              "displayWidth": 398,
               "dx": -1,
-              "dy": 0,
+              "dy": 12,
               "rotation": 0
             }
           }
@@ -402,9 +402,9 @@
           {
             "anchor": "head",
             "render": {
-              "displayWidth": 220,
+              "displayWidth": 282,
               "dx": 0,
-              "dy": 0,
+              "dy": -15,
               "rotation": 0
             }
           }
@@ -413,9 +413,9 @@
           {
             "anchor": "head",
             "render": {
-              "displayWidth": 231,
+              "displayWidth": 367,
               "dx": 3,
-              "dy": 4,
+              "dy": -13,
               "rotation": -3
             }
           }
@@ -424,9 +424,9 @@
           {
             "anchor": "head",
             "render": {
-              "displayWidth": 224,
+              "displayWidth": 342,
               "dx": 5,
-              "dy": 3,
+              "dy": -15,
               "rotation": 3
             }
           }
@@ -435,9 +435,9 @@
           {
             "anchor": "head",
             "render": {
-              "displayWidth": 229,
+              "displayWidth": 350,
               "dx": 2,
-              "dy": 2,
+              "dy": -15,
               "rotation": -1
             }
           }
@@ -446,7 +446,7 @@
           {
             "anchor": "head",
             "render": {
-              "displayWidth": 224,
+              "displayWidth": 274,
               "dx": -8,
               "dy": 2,
               "rotation": 1

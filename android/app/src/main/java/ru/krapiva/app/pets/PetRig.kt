@@ -40,7 +40,12 @@ internal data class PetGesture(
     val sequence: Long = 0,
     val followUp: String? = null,
 )
-internal data class PetFit(val slot: String, val bitmap: Bitmap, val render: JSONObject)
+internal data class PetFit(
+    val slot: String,
+    val bitmap: Bitmap,
+    val render: JSONObject,
+    val equipmentSlot: String = slot,
+)
 
 internal class PetRig private constructor(
     data: JSONObject,

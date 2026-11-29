@@ -80,7 +80,7 @@ internal fun rememberPetFits(
             val specs = remember(rig, slot, item) { item.wearSpecs(rig, slot) }
             val fits = specs.mapNotNull { spec ->
                 key(spec.anchor) {
-                    rememberPetArt(api, spec.hash, offline)?.let { PetFit(spec.anchor, it, spec.render) }
+                    rememberPetArt(api, spec.hash, offline)?.let { PetFit(spec.anchor, it, spec.render, slot) }
                 }
             }
             if (fits.size == specs.size) fits else emptyList()

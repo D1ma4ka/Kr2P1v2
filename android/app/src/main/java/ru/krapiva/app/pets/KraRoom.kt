@@ -110,7 +110,8 @@ internal fun KraRoom(
     }
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
-    val clothing = adornments.values.joinToString { it.getString("name") }
+    val visibleSlots = fits.map(PetFit::equipmentSlot).toSet()
+    val clothing = adornments.filterKeys(visibleSlots::contains).values.joinToString { it.getString("name") }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             Modifier.widthIn(max = maxSceneWidth).fillMaxWidth().aspectRatio(RoomAspect)
@@ -125,7 +126,7 @@ internal fun KraRoom(
                 if (interactive) RoomTarget(
                     petArea.modifier(this).testTag("pet-gesture-${gesture.clip}"),
                     "Питомец", onPet,
-                    state = if (fits.isEmpty()) null else "Предметов надето: ${adornments.size}. $clothing",
+                    state = if (fits.isEmpty()) null else "Предметов надето: ${visibleSlots.size}. $clothing",
                 )
             }
             if (food != null || "table_top" in artwork || "floor_left" in artwork || "floor_right" in artwork) {

@@ -27,7 +27,7 @@ test("real PostgreSQL: concurrent/repeated migrations, checksums, rollback, rela
     await assert.rejects(db.pool.query("INSERT INTO barcode_mappings(position_id,gtin,source) VALUES($1,'12345678901234','test')", [position]), { code: "23514" });
     assert.equal((await db.pool.query("SELECT valid_gtin('00012345600012') AS valid")).rows[0].valid, true);
     await cp("migrations", directory, { recursive: true });
-    await writeFile(join(directory, "022_failure.sql"), "CREATE TABLE rollback_probe(id int); SELECT 1/0;");
+    await writeFile(join(directory, "023_failure.sql"), "CREATE TABLE rollback_probe(id int); SELECT 1/0;");
     await assert.rejects(migrate(db.pool,directory), { code: "22012" });
     assert.equal((await db.pool.query("SELECT to_regclass('rollback_probe') AS name")).rows[0].name, null);
     assert.equal((await db.pool.query("SELECT * FROM schema_migrations")).rowCount, 22);

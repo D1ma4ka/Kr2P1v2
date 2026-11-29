@@ -159,21 +159,24 @@ class PetAcceptanceTest {
         awaitText("Публикация чекина · 2 KC")
         clickText("В комнату")
         clickText("Магазин")
-        awaitTag("pet-item-cookie")
+        awaitTag("pet-item-burger")
         TestEvidence.screenshot("p10-kra-shop.png")
-        reveal(tag("pet-item-cookie")).performClick()
-        val buy="Купить «Печенье» за 1 KC"
+        reveal(tag("pet-item-burger")).performClick()
+        val buy="Купить за 1 KC"
         awaitText(buy)
         reveal(text(buy))
         TestEvidence.screenshot("p10-purchase.png")
-        text(buy).performClick()
+        reveal(tag("pet-buy")).performClick()
+        awaitText("Куплено · 1")
+        clickText("В комнату")
         awaitText("KraRoom")
         awaitTag("pet-gesture-purchase")
         assertEquals(1,state().getInt("balance"))
         reveal(compose.onNodeWithContentDescription("Лакомства")).performClick()
-        awaitTag("pet-item-cookie")
+        awaitTag("pet-item-burger")
         TestEvidence.screenshot("p10-tasting-table.png")
-        reveal(tag("pet-item-cookie")).performClick()
+        reveal(tag("pet-item-burger")).performClick()
+        clickText("Угостить")
         awaitText("KraRoom")
         awaitTag("pet-gesture-eat")
         assertEquals(0,state().getJSONArray("inventory").length())
@@ -195,7 +198,7 @@ class PetAcceptanceTest {
         assertEquals(reward.getString("id"),replay.getString("itemId"))
         assertEquals(1,state().getJSONArray("inventory").length())
         tag("pet-page-COLLECTION").performTouchInput { click(center) }
-        awaitText("Памятные награды")
+        awaitText("Коллекция")
         awaitText("Тестовый сувенир клуба")
         clickText("В комнату")
         reveal(event).performClick()
@@ -647,17 +650,13 @@ class PetAcceptanceTest {
         ).use { JSONObject(String(it.readBytes())) }
         val accounts = fixture.getJSONArray("starterAccounts")
         val light = mapOf(
-            "head" to "baseball_cap", "face" to "round_glasses", "neck" to "bow_tie",
+            "head" to "baseball_cap", "face" to "round_glasses", "wrist" to "field_watch",
             "torso_base" to "crew_tee", "torso_outer" to "linen_shirt",
-            "wrist" to "field_watch", "accessory" to "hop_pin",
+            "legs" to "blue_jeans", "footwear" to "sneakers",
         )
-        val dark = mapOf(
-            "head" to "knit_hat", "face" to "aviator_glasses", "neck" to "leaf_chain",
-            "torso_base" to "striped_tee", "torso_outer" to "hoodie",
-            "wrist" to "digital_watch", "accessory" to "star_pin",
-        )
+        val dark = light + ("torso_outer" to "hoodie")
         val decor = mapOf(
-            "shelf_slot_01" to "bar_trophy", "shelf_slot_04" to "city_souvenir",
+            "shelf_slot_01" to "vinyl_player", "wall_right" to "neon_leaf",
             "wall_left" to "leaf_poster", "floor_left" to "green_fern",
         )
         lateinit var model: AccountViewModel
@@ -670,8 +669,10 @@ class PetAcceptanceTest {
             tag("nav-PETS").performClick()
         }
         fun arrange(kind: String, items: Map<String, String>) = runBlocking {
+            val owned = model.api.json("v1/pets/state").getJSONArray("inventory").objects()
+                .associateBy { it.getString("definitionId") }
             for ((slot, item) in items) {
-                val purchased = model.api.json(
+                val purchased = owned[item] ?: model.api.json(
                     "v1/pets/purchase", "POST",
                     JSONObject().put("definitionId", item).put("requestId", UUID.randomUUID().toString()),
                 )
@@ -707,29 +708,27 @@ class PetAcceptanceTest {
             }
             arrange("decor", if (id == "starter_hop") decor - "wall_left" else decor)
             theme("Светлая")
-            roomReady("Бейсболка")
+            roomReady("Рубашка")
             TestEvidence.screenshot("p10-bar-$id-light.png")
 
             tag("nav-HOME").performClick()
             arrange("wear", dark)
             theme("Тёмная")
-            roomReady("Вязаная шапка")
+            roomReady("Худи")
             TestEvidence.screenshot("p10-bar-$id-dark.png")
 
             if (id == "starter_hop") {
                 compose.onNodeWithContentDescription("Открыть шкаф").performClick()
                 awaitText("Гардероб")
-                roomReady("Вязаная шапка")
+                awaitTag("pet-showcase")
                 TestEvidence.screenshot("p10-bar-wardrobe.png")
                 reveal(tag("pet-item-hoodie")).assertIsDisplayed()
                 TestEvidence.screenshot("p10-bar-wardrobe-items.png")
-                clickText("Магазин")
-                clickText("Одежда")
-                awaitTag("pet-item-pocket_tee")
+                reveal(tag("pet-shop-tab")).performClick()
+                awaitTag("pet-item-linen_shirt")
                 TestEvidence.screenshot("p10-bar-shop.png")
-                reveal(tag("pet-item-pocket_tee")).performClick()
-                awaitText("Закрыть примерку")
-                roomReady("Футболка с карманом")
+                reveal(tag("pet-item-linen_shirt")).performClick()
+                awaitText("Куплено")
                 TestEvidence.screenshot("p10-bar-shop-fitting.png")
                 theme("Светлая")
             }
