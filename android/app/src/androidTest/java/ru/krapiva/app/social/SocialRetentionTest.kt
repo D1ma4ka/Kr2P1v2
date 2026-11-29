@@ -34,11 +34,11 @@ class SocialRetentionTest {
             lateinit var model: SocialViewModel
             compose.runOnIdle { model = ViewModelProvider(root.catalogOwner).get("social-$user",SocialViewModel::class.java) }
             compose.waitUntil(15_000) { !model.state.value.busy && model.state.value.data != null }
-            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Ваш комментарий"))
+            compose.onNodeWithTag("social-content").performScrollToNode(hasText("Ваш комментарий"))
             compose.onNodeWithText("Ваш комментарий").performScrollTo().performTextInput("P6 unsent retained comment")
             compose.activityRule.scenario.recreate()
             compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.data != null }
-            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Ваш комментарий"))
+            compose.onNodeWithTag("social-content").performScrollToNode(hasText("Ваш комментарий"))
             compose.onNodeWithText("Ваш комментарий").assertTextContains("P6 unsent retained comment")
             compose.runOnIdle {
                 assertSame(root,ViewModelProvider(compose.activity)[AccountViewModel::class.java])

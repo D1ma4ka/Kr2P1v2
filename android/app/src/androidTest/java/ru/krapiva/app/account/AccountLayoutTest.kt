@@ -32,6 +32,6 @@ class AccountLayoutTest {
         compose.onNodeWithText("Повторите пароль").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Зарегистрироваться").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("auth-logo").assertExists()
-        compose.onNodeWithTag("auth-beer").assertDoesNotExist()
+        compose.onNodeWithTag("auth-beer").performScrollTo().assertIsDisplayed().assertHeightIsEqualTo(64.dp)
     }
 }

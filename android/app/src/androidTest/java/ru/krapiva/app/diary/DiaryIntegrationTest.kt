@@ -51,6 +51,7 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
             compose.onNodeWithText("Бутылка").performScrollTo().performClick()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
             // Real native photo picker: cancel and select a generated own image.
             val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,"p5-synthetic.png");put(MediaStore.Images.Media.MIME_TYPE,"image/png");put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/KraPivaP5");put(MediaStore.Images.Media.IS_PENDING,1) }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!

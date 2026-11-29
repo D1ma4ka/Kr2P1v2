@@ -43,7 +43,9 @@ class DiaryRetentionTest {
         compose.onNodeWithText("Сохранить черновик на устройстве").performScrollTo().performClick()
         compose.waitUntil(15_000) { !diary.state.value.busy }
         val store = AccountStore(instrumentation.targetContext)
-        assertEquals(1,store.drafts(user).length());TestEvidence.screenshot("p5-recreated-editor.png")
+        val firstDraft = store.drafts(user).objects().single()
+        assertEquals("Synthetic unsaved recreation", firstDraft.getString("body"))
+        TestEvidence.screenshot("p5-recreated-editor.png")
         // Actual diary → catalog deep link consumes the request once, including initial loading.
         compose.runOnIdle { root.openPosition(fixture.getString("positionId")) }
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Сделать чекин").fetchSemanticsNodes().isNotEmpty() }
@@ -59,9 +61,17 @@ class DiaryRetentionTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Хочу попробовать").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Сделать чекин").performScrollTo().performClick()
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Заметка о пиве").fetchSemanticsNodes().isNotEmpty() }
+        val secondDraftId = diary.state.value.editor!!.getString("draftId")
+        assertNotEquals(firstDraft.getString("draftId"), secondDraftId)
+        compose.waitUntil(15_000) { store.drafts(user).objects().any { it.getString("draftId") == secondDraftId } }
         compose.runOnIdle { root.logout() }
         compose.waitUntil(20_000) { root.state.value.profile == null && !root.state.value.busy }
         assertTrue(diary.viewModelScope.coroutineContext[Job]!!.isCancelled)
-        assertEquals(1,store.drafts(user).length());assertNull(store.session());store.close()
+        val retained = store.drafts(user).objects().associateBy { it.getString("draftId") }
+        assertEquals(setOf(firstDraft.getString("draftId"), secondDraftId), retained.keys)
+        assertEquals("Synthetic unsaved recreation", retained.getValue(firstDraft.getString("draftId")).getString("body"))
+        assertEquals(fixture.getString("positionId"), retained.getValue(secondDraftId).getString("positionId"))
+        assertNull(store.session())
+        store.close()
     }
 }

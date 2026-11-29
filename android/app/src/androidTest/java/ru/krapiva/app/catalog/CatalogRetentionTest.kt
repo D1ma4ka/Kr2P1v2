@@ -35,7 +35,7 @@ class CatalogRetentionTest {
         compose.waitUntil(20_000) { root.state.value.profile != null && !root.state.value.busy }
         val user = root.state.value.profile!!.getString("userId")
         compose.runOnIdle { root.navigate(AccountScreen.CATALOG) }
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("Каталог пива").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Поиск пива").fetchSemanticsNodes().isNotEmpty() }
         lateinit var catalog: CatalogViewModel
         compose.runOnIdle { catalog = ViewModelProvider(root.catalogOwner).get("catalog-$user",CatalogViewModel::class.java) }
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.items.isNotEmpty() }

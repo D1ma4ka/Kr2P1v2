@@ -50,7 +50,11 @@ import ru.krapiva.app.diary.*
         Column(Modifier.safeDrawingPadding()) {
             LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                    ClubBrand();IconButton({ model.navigate(AccountScreen.SETTINGS) }) { ClubGlyph(ClubIcon.SETTINGS,description="Настройки аккаунта") }
+                    ClubBrand()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(model::refresh, enabled = !state.busy) { Text("Обновить") }
+                        IconButton({ model.navigate(AccountScreen.SETTINGS) }) { ClubGlyph(ClubIcon.SETTINGS,description="Настройки аккаунта") }
+                    }
                 } }
                 state.error?.let { item { Text(it,color=KraPivaColors.Error) } }
                 state.notice?.let { item { Text(it) } }
