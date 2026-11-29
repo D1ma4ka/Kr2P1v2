@@ -72,6 +72,9 @@ import ru.krapiva.app.diary.*
                             if(location.isNotBlank()) Text(location,color=KraPivaColors.Muted)
                             p.text("bio")?.let { Text(it,maxLines=3,color=KraPivaColors.Muted) }
                         }
+                        IconButton({ model.navigate(AccountScreen.PROFILE_QR) }, enabled = !state.busy) {
+                            ClubGlyph(ClubIcon.QR, description = "Мой QR-код")
+                        }
                     }
                 }
                 item {

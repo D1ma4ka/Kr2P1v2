@@ -35,6 +35,10 @@ require(mapkitKey.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "Inv
 val devApi = apiAddress("KRAPIVA_DEV_API_BASE_URL", "http://10.0.2.2:53000/", true)
 val stagingApi = apiAddress("KRAPIVA_STAGING_API_BASE_URL")
 val productionApi = apiAddress("KRAPIVA_PROD_API_BASE_URL")
+val profileLinkHost = providers.environmentVariable("KRAPIVA_PROFILE_LINK_HOST").orElse("").get()
+require(profileLinkHost.isEmpty() || profileLinkHost.matches(Regex("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:[.][a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+"))) {
+    "KRAPIVA_PROFILE_LINK_HOST requires a lowercase DNS hostname without a scheme, path or port"
+}
 fun quoted(value: String) = "\"$value\""
 
 android {
@@ -44,6 +48,9 @@ android {
         applicationId = "ru.krapiva.app"
         minSdk = 26
         buildConfigField("String", "MAPKIT_API_KEY", quoted(mapkitKey))
+        buildConfigField("String", "PROFILE_LINK_HOST", quoted(profileLinkHost))
+        manifestPlaceholders["profileLinkHost"] = profileLinkHost
+        manifestPlaceholders["profileLinksEnabled"] = profileLinkHost.isNotEmpty().toString()
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["class"] = "ru.krapiva.app.P3AcceptanceSuite"

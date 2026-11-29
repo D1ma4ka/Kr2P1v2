@@ -65,7 +65,7 @@ import ru.krapiva.app.places.NearbyRadiusDialog
 import ru.krapiva.app.places.hasLocationPermission
 
 @Composable
-fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}) {
+fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = state.profile?.optString("userId")
     var documentsOpen by remember(owner) { mutableStateOf(false) }
@@ -96,6 +96,12 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         if(request!=null && state.profile!=null && !state.busy) {
             if(request.first==state.profile!!.optString("userId") && request.second in setOf("DRAFTS","COLLECTIONS"))model.openDiary(request.second)
             consumeReminder()
+        }
+    }
+    LaunchedEffect(profileLink, owner, state.busy) {
+        if (profileLink != null && owner != null && !state.busy) {
+            model.openSocialProfile(profileLink)
+            consumeProfileLink()
         }
     }
     val savedScreens = rememberSaveableStateHolder()
@@ -168,6 +174,10 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
         return
     }
+    if (state.screen == AccountScreen.PROFILE_QR && authenticated) {
+        ProfileQrScreen(state, model)
+        return
+    }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
         ClubProfile(state,model) { navigation { it() } }
         return
@@ -185,7 +195,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialCheckinId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)})
+            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)})
         }
         return
     }
@@ -236,7 +246,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                             savedScreens.removeState("pets-${state.profile?.optString("userId")}-true")
                             model.navigate(AccountScreen.PET_GUIDE)
                         }
-                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE -> Unit
+                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE, AccountScreen.PROFILE_QR -> Unit
                     }
                 }
             }

@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.account.ProfileQrLinks
 import ru.krapiva.app.designsystem.KraPivaTheme
 import java.net.HttpURLConnection
 import java.net.URL
@@ -77,7 +78,14 @@ class SocialIntegrationTest {
             ready(model);compose.onNodeWithText("Лента друзей").assertExists()
             compose.onNodeWithText("Поиск").performClick();ready(model)
             compose.onNodeWithText("Имя или никнейм").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
-            click("Открыть профиль");ready(model);click("Добавить в друзья");ready(model)
+            click("Открыть профиль");ready(model)
+            val links = ProfileQrLinks("")
+            val target = requireNotNull(links.target(links.link(b.getString("userId"))))
+            compose.runOnIdle { model.entry(1, target, SocialPage.PROFILE) }
+            ready(model)
+            assertEquals(target, model.state.value.data?.getString("userId"))
+            assertEquals(0, request("v1/friend-requests", tb).getJSONArray("items").length())
+            click("Добавить в друзья");ready(model)
             val pending = request("v1/friend-requests",tb).getJSONArray("items").getJSONObject(0)
             request("v1/friend-requests/${pending.getString("id")}/decision",tb,"PUT",JSONObject().put("status","accepted"))
             click("Обновить");ready(model);compose.onNodeWithText("Удалить из друзей").assertExists()

@@ -169,7 +169,13 @@ object ShareImages {
         }
     }
 
-    fun shareIntent(context: Context, owner: String, bitmap: Bitmap): Intent {
+    fun shareIntent(
+        context: Context,
+        owner: String,
+        bitmap: Bitmap,
+        text: String? = null,
+        title: String = "Поделиться карточкой KraPiva",
+    ): Intent {
         val directory=File(context.cacheDir,"shares").apply{mkdirs()};cleanup(directory)
         val file=File(directory,"${ownerPrefix(owner)}${UUID.randomUUID()}.png")
         try {
@@ -177,10 +183,11 @@ object ShareImages {
             val uri=FileProvider.getUriForFile(context,"${context.packageName}.shares",file)
             val intent=Intent(Intent.ACTION_SEND).apply{
                 type="image/png";putExtra(Intent.EXTRA_STREAM,uri)
+                text?.let { putExtra(Intent.EXTRA_TEXT, it) }
                 clipData=ClipData.newUri(context.contentResolver,"KraPiva",uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            return Intent.createChooser(intent, "Поделиться карточкой KraPiva")
+            return Intent.createChooser(intent, title)
         } catch(e: Exception){file.delete();throw e}
     }
 }

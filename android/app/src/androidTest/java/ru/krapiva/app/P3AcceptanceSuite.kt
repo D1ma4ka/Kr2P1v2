@@ -11,5 +11,5 @@ import ru.krapiva.app.designsystem.BeerHeroTest
 @RunWith(Suite::class)
 @Suite.SuiteClasses(AuthFormTest::class, AccountLayoutTest::class, ru.krapiva.app.account.AuthLayoutRegressionTest::class, BeerHeroTest::class, ru.krapiva.app.catalog.CatalogRetentionTest::class, ru.krapiva.app.catalog.CatalogIntegrationTest::class, ru.krapiva.app.diary.DiaryRetentionTest::class, ru.krapiva.app.diary.DiaryIntegrationTest::class, ru.krapiva.app.social.SocialIntegrationTest::class, ru.krapiva.app.social.SocialRetentionTest::class,
     ru.krapiva.app.menu.MenuComparisonLayoutTest::class, ru.krapiva.app.menu.MenuPresetStorageTest::class,
-    ru.krapiva.app.offline.ShareImageTest::class, AccountIntegrationTest::class)
+    ru.krapiva.app.account.ProfileQrTest::class, ru.krapiva.app.offline.ShareImageTest::class, AccountIntegrationTest::class)
 class P3AcceptanceSuite

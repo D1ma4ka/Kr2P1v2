@@ -21,18 +21,26 @@ import ru.krapiva.app.designsystem.Dark
 import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.Light
 import ru.krapiva.app.account.AccountApp
+import ru.krapiva.app.account.ProfileQrLinks
 
 class MainActivity : ComponentActivity() {
+    private var profileLink by mutableStateOf<String?>(null)
+    private fun readProfileLink(value: Intent?) {
+        if (value?.action == Intent.ACTION_VIEW) {
+            profileLink = value.dataString?.let(ProfileQrLinks(BuildConfig.PROFILE_LINK_HOST)::target)
+        }
+    }
     private var reminderRequest by mutableStateOf<Pair<String,String>?>(null)
     private fun readReminder(value: Intent?) {
         val owner=value?.getStringExtra("reminderOwner");val page=value?.getStringExtra("reminderPage")
         if(owner!=null && page in setOf("DRAFTS","COLLECTIONS")) reminderRequest=owner to page!!
     }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent);setIntent(intent);readReminder(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent);setIntent(intent);readReminder(intent);readProfileLink(intent) }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         readReminder(intent)
+        readProfileLink(intent)
         val appearance = ThemePreference(this)
         val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
@@ -43,7 +51,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { updateSystemBars(dark) }
             KraPivaTheme(mode, appearance::select) { AccountApp(reminderRequest=reminderRequest,consumeReminder={
                 reminderRequest=null;intent.removeExtra("reminderOwner");intent.removeExtra("reminderPage")
-            }) }
+            }, profileLink = profileLink, consumeProfileLink = { profileLink = null; intent.data = null }) }
         }
     }
 
