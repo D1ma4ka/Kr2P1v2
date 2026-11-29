@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 24
     env:
       ANDROID_SERIAL: emulator-5554
+      # Release coverage spans API 35 (upgrade and UI suite) and API 36 (location).
+      NEARBY_IMAGE: ${{ github.ref_name == 'p10/pre-release-quality-audit' && 'system-images;android-36;google_apis;x86_64' || 'system-images;android-35;default;x86_64' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -56,11 +58,11 @@ jobs:
       - name: Boot Android 35
         timeout-minutes: 7
         run: |
-          sdkmanager emulator 'system-images;android-35;default;x86_64'
+          sdkmanager emulator "$NEARBY_IMAGE"
           export ANDROID_AVD_HOME="$PWD/work/p103-avd"
           export ANDROID_EMULATOR_HOME="$PWD/work/p103-emulator"
           mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_EMULATOR_HOME"
-          echo no | avdmanager create avd --name nearby --package 'system-images;android-35;default;x86_64' --device pixel_2
+          echo no | avdmanager create avd --name nearby --package "$NEARBY_IMAGE" --device pixel_2
           run_emulator=()
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             groups="$(id -G | tr ' ' ','),$(stat -c %g /dev/kvm)"

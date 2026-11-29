@@ -2,8 +2,8 @@
 # Isolated GitHub emulator only. The previous APK uses the same ephemeral debug signer.
 set -euo pipefail
 device_check() {
-  local class=$1 name=$2
-  adb shell am instrument -w -r -e class "$class" ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "work/p10-$name.instrumentation"
+  local class=$1 name=$2 theme=${3:-light}
+  adb shell am instrument -w -r -e tourTheme "$theme" -e class "$class" ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "work/p10-$name.instrumentation"
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "work/p10-$name.instrumentation" || { tail -30 "work/p10-$name.instrumentation"; return 1; }
 }
 adb install work/previous/android/app/build/outputs/apk/debug/app-debug.apk
@@ -12,8 +12,14 @@ adb push work/p10-device-fixture.json /data/local/tmp/p10-fixture.json
 device_check 'ru.krapiva.app.ReleaseReadinessTest#seedPreviousInstall' old-install
 adb install -r "$P10_APK"
 adb shell dumpsys package ru.krapiva.app.debug | grep 'versionCode=3 '
-device_check 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionDraftAndScreenTour' screen-tour
-device_check 'ru.krapiva.app.ReleaseReadinessTest#authEntryScreens' auth-screens
+for scenario in upgradedSessionDraftAndScreenTour authEntryScreens; do
+  for theme in light dark; do
+    if [ "$theme" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
+    adb shell am force-stop ru.krapiva.app.debug
+    device_check "ru.krapiva.app.ReleaseReadinessTest#$scenario" "$scenario-$theme" "$theme"
+  done
+done
+adb shell cmd uimode night no
 device_check 'ru.krapiva.app.offline.LocalStorageTest,ru.krapiva.app.offline.EditorOfflineTest' offline-storage
 device_check 'ru.krapiva.app.account.AuthLayoutRegressionTest' auth-layout
 mkdir -p work/p10-device-evidence

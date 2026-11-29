@@ -1,3 +1,4 @@
+import {documentVersion} from '../src/legal/documents.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
@@ -71,9 +72,11 @@ test('P7 real directory API: provenance, roles, bbox, antimeridian, filters/curs
   await db.pool.query(`INSERT INTO venues(name,type,city,address,source,latitude,longitude,coordinates_verified_at,coordinates_source,status,is_test)
    SELECT 'Synthetic density '||n,'bar','Synthetic city','Test','Isolated density fixture',55.751,37.611,now(),'Synthetic test coordinates','verified',true FROM generate_series(1,501)n`);
   const bounded=await call('/v1/venues/map?bbox=37.5,55.6,37.8,55.9');assert.equal(bounded.items.length,500);assert.equal(bounded.truncated,true);
-  const production=buildApp(readConfig({NODE_ENV:'production',LOG_LEVEL:'silent'}),db.pool,undefined,{async send(){throw Error('No delivery');},close(){}});
+  const production=buildApp(readConfig({NODE_ENV:'production',LOG_LEVEL:'silent',KRAPIVA_APPROVED_LEGAL_VERSION:documentVersion}),db.pool,undefined,{async send(){throw Error('No delivery');},close(){}});
   try {
    const headers={authorization:`Bearer ${f.a.token}`};const result=await production.inject({url:'/v1/venues',headers});assert.equal(result.statusCode,200);assert.deepEqual(result.json().items,[]);
+   const consent=await production.inject({method:'PUT',url:'/v1/me/legal',headers,payload:{version:documentVersion,terms:true,communityAndContent:true}});
+   assert.equal(consent.statusCode,204);
    const attached=await production.inject({method:'POST',url:'/v1/checkins',headers:{...headers,'idempotency-key':randomUUID()},payload:{positionId:f.position,body:'Synthetic production rejection',venueId:id,ratingQuarters:null,occurredAt:'2026-11-10T10:00:00Z',visibility:'private'}});assert.equal(attached.statusCode,422);
   }finally{await production.close();}
  }finally{await c.close();}

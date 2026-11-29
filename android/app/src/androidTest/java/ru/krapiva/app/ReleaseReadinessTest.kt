@@ -1,5 +1,6 @@
 package ru.krapiva.app
 
+import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,6 +11,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import ru.krapiva.app.diary.objects
 import ru.krapiva.app.offline.CollectionsRepository
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountViewModel
@@ -22,13 +24,24 @@ class ReleaseReadinessTest {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
     ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
 
+    private fun captureScreen(name: String) {
+        val theme = InstrumentationRegistry.getArguments().getString("tourTheme") ?: "light"
+        val night = compose.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        assertEquals(if (theme == "dark") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO, night)
+        TestEvidence.screenshot("p107-$theme-$name.png")
+    }
+
     @Test fun authEntryScreens() {
         val account = root
         compose.waitUntil(30_000) { !account.state.value.busy }
+        if (account.state.value.profile != null) {
+            compose.runOnIdle { account.logout() }
+            compose.waitUntil(30_000) { account.state.value.profile == null && !account.state.value.busy }
+        }
         for ((screen, title) in listOf(AccountScreen.LOGIN to "Вход", AccountScreen.REGISTER to "Новый аккаунт")) {
             compose.runOnIdle { account.navigate(screen) }
             compose.onNodeWithText(title).assertIsDisplayed()
-            TestEvidence.screenshot("p107-${screen.name.lowercase()}.png")
+            captureScreen(screen.name.lowercase())
         }
     }
 
@@ -54,7 +67,7 @@ class ReleaseReadinessTest {
         val data = fixture
         compose.waitUntil(30_000) { account.state.value.profile != null && !account.state.value.busy }
         runBlocking {
-            val draft = account.api.drafts().getJSONObject(0)
+            val draft = account.api.drafts().objects().single { it.getString("draftId") == "upgrade-probe" }
             assertEquals(draft.getString("ownerBeforeUpdate"), account.state.value.profile!!.getString("userId"))
             assertEquals("Мята", draft.getString("body"))
             val collection = CollectionsRepository(account.api).all().single {
@@ -70,7 +83,7 @@ class ReleaseReadinessTest {
             compose.runOnIdle(open)
             compose.waitUntil(20_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
             compose.waitForIdle()
-            TestEvidence.screenshot("p107-$name.png")
+            captureScreen(name)
         }
         capture("home", hasTestTag("club-home"), account::openHome)
         capture("feed", hasText("Лента друзей")) { account.openSocial() }
