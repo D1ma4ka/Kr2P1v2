@@ -6,11 +6,14 @@ import type {NearbyQuery} from '../venues/repository.js';
 import * as repo from './repository.js';
 
 const distance={type:'number',minimum:0};
+const optionalUuid={anyOf:[s.uuid,{type:'null'}]};
 const place=s.object({...venue.properties,distanceKm:distance});
 const window={startsAt:s.timestamp,endsAt:s.timestamp};
 const venueEvent=s.object({
   id:s.uuid,title:{type:'string'},description:{type:'string'},...window,venueId:s.uuid,venueName:{type:'string'},
   city:{type:'string'},address:s.nullableText(1000),badgeTitles:{type:'array',items:{type:'string'}},
+  organizer:s.nullableText(300),breweryId:optionalUuid,imageAssetId:optionalUuid,
+  minimumAge:{type:['integer','null'],minimum:18,maximum:99},collectionItemName:s.nullableText(80),
 });
 const event=s.object({...venueEvent.properties,distanceKm:distance});
 const badge=s.object({
@@ -37,6 +40,12 @@ export async function discoveryRoutes(app:FastifyInstance,pool:pg.Pool,allowTest
       items:{type:'array',items:venueEvent},truncated:{type:'boolean'},
     })}},
   },req=>repo.venueEvents(pool,req.params.id,allowTest));
+  const breweryEvent=s.object({...venueEvent.properties,venueId:optionalUuid,venueName:s.nullableText(300),city:s.nullableText(120)});
+  app.get<{Params:{id:string}}>('/v1/breweries/:id/events',{
+    schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({
+      items:{type:'array',items:breweryEvent},truncated:{type:'boolean'},
+    })}},
+  },req=>repo.breweryEvents(pool,req.params.id,allowTest));
   app.put<{Params:{id:string};Body:EventInput}>('/v1/moderation/events/:id',{
     schema:{...secure,params:s.idParams,body:s.object({...entry,source:{type:'string',minLength:1,maxLength:2000},
       published:{type:'boolean'}}),response:{...s.errors,200:response}},

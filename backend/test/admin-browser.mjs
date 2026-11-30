@@ -276,6 +276,8 @@ try {
   await page.getByRole('link',{name:'Мероприятия',exact:true}).click();
   await page.getByRole('button',{name:'Добавить мероприятие',exact:true}).click();
   await dialog.getByLabel('Название',{exact:true}).fill('Браузерное мероприятие');
+  await dialog.getByLabel('Адрес проведения',{exact:true}).fill('Адрес с афиши');
+  await dialog.getByLabel('Возраст от',{exact:true}).fill('21');
   await dialog.getByLabel('Заведение',{exact:true}).fill('Место для браузерной');
   await dialog.getByRole('button',{name:/Место для браузерной проверки/}).click();
   await dialog.getByLabel('Описание',{exact:true}).fill('Синтетический сценарий');
@@ -285,6 +287,8 @@ try {
   await screenshot('event-editor');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Браузерное мероприятие').waitFor();
+  await page.getByText('Адрес с афиши',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Добавить памятную медаль',exact:true}).waitFor();
 
   const thumb=await sharp({create:{width:24,height:16,channels:4,background:'#77a953'}}).webp().toBuffer();
   const artHash=createHash('sha256').update(thumb).digest('hex');

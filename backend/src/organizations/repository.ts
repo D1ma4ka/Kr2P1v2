@@ -3,6 +3,7 @@ import {transaction} from '../db/pool.js';
 import {notFound, ApiError} from '../http/errors.js';
 import {cursor, encode, fingerprint} from '../checkins/queries.js';
 import type {PageQuery} from '../social/repository.js';
+import {publishedEvent} from '../discovery/visibility.js';
 
 export const kinds = ['venue', 'brewery'] as const;
 export type Kind = typeof kinds[number];
@@ -82,7 +83,7 @@ export function publications(notifications: boolean, allowTest: string) {
  SELECT 1 AS rank,e.id,coalesce(e.published_at,e.starts_at) AS at,'venue' AS kind,v.id AS org_id,
   v.name AS org_name,e.title, e.description,e.starts_at AS starts_at
  FROM organization_subscriptions f JOIN venues v ON v.id=f.venue_id JOIN discovery_events e ON e.venue_id=v.id
- WHERE f.user_id=$1 AND ${venueVisible} AND (NOT v.is_test OR ${allowTest}) AND e.published AND e.ends_at>now()
+ WHERE f.user_id=$1 AND ${venueVisible} AND (NOT v.is_test OR ${allowTest}) AND ${publishedEvent}
  ${notifications ? 'AND f.events AND e.published_at>=f.followed_at' : ''}
  UNION ALL
  SELECT 2,v.id,m.updated_at,'venue',v.id,v.name,'Обновилось меню',NULL,NULL

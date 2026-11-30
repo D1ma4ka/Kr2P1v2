@@ -162,7 +162,7 @@ internal fun DiscoveryContent(
 }
 
 @Composable
-internal fun DiscoveryDetails(entry: JSONObject, onClose: () -> Unit, onVenue: ((String) -> Unit)? = null) {
+internal fun DiscoveryDetails(entry: JSONObject, onClose: () -> Unit, onVenue: ((String) -> Unit)? = null, api: AccountApi? = null) {
     val context = LocalContext.current
     var calendarError by remember(entry) { mutableStateOf(false) }
     AlertDialog(
@@ -170,7 +170,15 @@ internal fun DiscoveryDetails(entry: JSONObject, onClose: () -> Unit, onVenue: (
         title = { Text(entry.getString("title")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(listOfNotNull(entry.text("venueName"), entry.text("address")).joinToString(" · "))
+                listOfNotNull(entry.text("venueName"), entry.text("address")).takeIf { it.isNotEmpty() }?.let {
+                    Text(it.joinToString(" · "))
+                }
+                entry.text("organizer")?.let { Text("Организатор · $it") }
+                entry.text("minimumAge")?.let { Text("Возраст · от $it лет") }
+                entry.text("collectionItemName")?.let { Text("Коллекционный предмет · $it") }
+                if (api != null) entry.text("imageAssetId")?.let {
+                    ClubPhoto(api,it,"Изображение мероприятия",Modifier.fillMaxWidth().heightIn(min = 140.dp))
+                }
                 Text("Начало · ${DiaryDates.display(entry.getString("startsAt"))}")
                 Text("Окончание · ${DiaryDates.display(entry.getString("endsAt"))}")
                 Text(entry.getString("description"))

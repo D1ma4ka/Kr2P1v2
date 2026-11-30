@@ -7,9 +7,12 @@ import type pg from 'pg';
 import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
 import {requirePublishing} from '../moderation/restrictions.js';
+import {publishedEvent} from '../discovery/visibility.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
-const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues'} as const;
+const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues',events:'discovery_events'} as const;
+const entityType={catalog:'position',breweries:'brewery',venues:'venue',events:'event'} as const;
+const eventScope=` AND (venue_id IS NULL OR EXISTS(SELECT 1 FROM venues v WHERE v.id=venue_id AND (NOT v.is_test OR $2)))`;
 export type MediaSection = keyof typeof catalogTables;
 type Stored = {id:string;key:string;thumbnailKey:string;data:Buffer;width:number;height:number};
 const columns='id,width,height,size_bytes AS "sizeBytes",content_type AS "contentType"';
@@ -53,10 +56,11 @@ export class MediaService {
   } finally {this.inFlight--;}
  }
  async getCatalogImage(section:MediaSection,id:string,allowTest:boolean) {
+  const scope=section==='venues'?' AND (NOT d.is_test OR $2)':section==='events'?eventScope:'';
   const {rows}=await this.pool.query(`SELECT a.storage_key FROM ${catalogTables[section]} d
    JOIN media_assets a ON a.id=d.image_asset_id
-   WHERE d.id=$1 AND a.deleted_at IS NULL AND a.moderation_status='approved'${section==='venues'?' AND (NOT d.is_test OR $2)':''}`,
-  section==='venues'?[id,allowTest]:[id]);
+   WHERE d.id=$1 AND a.deleted_at IS NULL AND a.moderation_status='approved'${scope}`,
+  scope?[id,allowTest]:[id]);
   if(!rows[0]) throw notFound();
   return this.storage.get(rows[0].storage_key);
  }
@@ -77,8 +81,9 @@ export class MediaService {
   input:Buffer,contentType:string) {
   await authorizeOperator(this.pool,actor,section);
   const table=catalogTables[section];
-  const scope=section==='venues'?" AND status<>'hidden' AND (NOT is_test OR $2)":section==='catalog'?" AND status<>'merged'":'';
-  const args=section==='venues'?[record,allowTest]:[record];
+  const scope=section==='venues'?" AND status<>'hidden' AND (NOT is_test OR $2)":section==='catalog'?" AND status<>'merged'":
+   section==='events'?eventScope+" AND admin_state IS DISTINCT FROM 'archived'":'';
+  const args=section==='venues'||section==='events'?[record,allowTest]:[record];
   if(!(await this.pool.query(`SELECT id FROM ${table} WHERE id=$1${scope}`,args)).rowCount) throw notFound();
   return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
    await authorizeOperator(client,actor,section);
@@ -87,9 +92,9 @@ export class MediaService {
    const {rows}=await client.query<Media>(`INSERT INTO media_assets(id,admin_owner_id,storage_key,thumbnail_key,content_type,
     size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,'approved') RETURNING ${columns}`,
     [id,actor.id,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
-   const version=section==='venues'?',version=version+1':'';
-   await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,updated_at=now()${version} WHERE id=$1`,[record,id,source]);
-   await auditOperator(client,actor,{action:'catalog.image',type:section==='venues'?'venue':section==='catalog'?'position':'brewery',
+   const updates=section==='events'?'version=version+1':section==='venues'?'updated_at=now(),version=version+1':'updated_at=now()';
+   await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,${updates} WHERE id=$1`,[record,id,source]);
+   await auditOperator(client,actor,{action:'catalog.image',type:entityType[section],
     id:record,reason:source,before:{imageAssetId:previous.image_asset_id},after:{imageAssetId:id}});
    return rows[0]!;
   });
@@ -97,7 +102,14 @@ export class MediaService {
  async get(owner:string,id:string,thumbnail=false) {
   const result=await this.pool.query(`SELECT a.storage_key,a.thumbnail_key FROM media_assets a LEFT JOIN users u ON u.id=a.owner_id
     WHERE a.id=$1 AND (u.status='active' OR a.admin_owner_id IS NOT NULL) AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' AND
-    (a.owner_id=$2 OR EXISTS(SELECT 1 FROM checkin_media cm JOIN checkins c ON c.id=cm.checkin_id JOIN user_profiles p ON p.user_id=c.user_id WHERE cm.media_id=a.id AND ${active} AND ${visible.replaceAll('$1','$2')}) OR EXISTS(SELECT 1 FROM position_proposals pp JOIN users reviewer ON reviewer.id=$2 WHERE pp.status='pending' AND pp.proposed_data->>'imageAssetId'=a.id::text AND reviewer.role IN ('moderator','admin') AND reviewer.status='active') OR EXISTS(SELECT 1 FROM catalog_corrections cc JOIN users reviewer ON reviewer.id=$2 WHERE cc.evidence_id=a.id AND reviewer.status='active' AND reviewer.role IN ('moderator','admin')) OR (a.moderation_status='approved' AND (EXISTS(SELECT 1 FROM beer_positions bp JOIN beer_releases rel ON rel.id=bp.release_id JOIN breweries br ON br.id=rel.brewery_id WHERE bp.image_asset_id=a.id AND bp.status='verified' AND br.verification_status='verified') OR EXISTS(SELECT 1 FROM breweries br WHERE br.image_asset_id=a.id AND br.verification_status='verified') OR EXISTS(SELECT 1 FROM venues v WHERE v.image_asset_id=a.id AND v.status='verified' AND NOT v.is_test))) OR EXISTS(SELECT 1 FROM user_profiles p WHERE p.user_id=a.owner_id AND NOT users_blocked(a.owner_id,$2) AND (p.avatar_asset_id=a.id OR p.cover_asset_id=a.id)
+    (a.owner_id=$2 OR EXISTS(SELECT 1 FROM checkin_media cm JOIN checkins c ON c.id=cm.checkin_id JOIN user_profiles p ON p.user_id=c.user_id WHERE cm.media_id=a.id AND ${active} AND ${visible.replaceAll('$1','$2')}) OR EXISTS(SELECT 1 FROM position_proposals pp JOIN users reviewer ON reviewer.id=$2 WHERE pp.status='pending' AND pp.proposed_data->>'imageAssetId'=a.id::text AND reviewer.role IN ('moderator','admin') AND reviewer.status='active') OR EXISTS(SELECT 1 FROM catalog_corrections cc JOIN users reviewer ON reviewer.id=$2 WHERE cc.evidence_id=a.id AND reviewer.status='active' AND reviewer.role IN ('moderator','admin')) OR (a.moderation_status='approved' AND (
+       EXISTS(SELECT 1 FROM beer_positions bp JOIN beer_releases rel ON rel.id=bp.release_id JOIN breweries br ON br.id=rel.brewery_id WHERE bp.image_asset_id=a.id AND bp.status='verified' AND br.verification_status='verified')
+       OR EXISTS(SELECT 1 FROM breweries br WHERE br.image_asset_id=a.id AND br.verification_status='verified')
+       OR EXISTS(SELECT 1 FROM venues v WHERE v.image_asset_id=a.id AND v.status='verified' AND NOT v.is_test)
+       OR EXISTS(SELECT 1 FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id LEFT JOIN breweries b ON b.id=e.brewery_id
+        WHERE e.image_asset_id=a.id AND ${publishedEvent}
+         AND ((v.id IS NULL AND b.verification_status='verified') OR (v.status='verified' AND NOT v.is_test)))))
+     OR EXISTS(SELECT 1 FROM user_profiles p WHERE p.user_id=a.owner_id AND NOT users_blocked(a.owner_id,$2) AND (p.avatar_asset_id=a.id OR p.cover_asset_id=a.id)
      AND (p.profile_visibility='public' OR p.profile_visibility='friends' AND EXISTS(SELECT 1 FROM friendships f
       WHERE f.user_low=least(a.owner_id,$2::uuid) AND f.user_high=greatest(a.owner_id,$2::uuid)))))`,[id,owner]);
   if(!result.rows[0]) throw notFound();

@@ -78,6 +78,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                     CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api)
                     CatalogPage.POSITION, CatalogPage.BREWERY -> Detail(
                         state, model, api, upload, onCheckin, onOwnCheckin,
+                        expired = expired,
                         firstComparisonId = firstComparisonId,
                     ) { card ->
                         val id = card.getString("canonicalId")
@@ -261,7 +262,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
     }
 }
 @Composable private fun Detail(state: CatalogState, model: CatalogViewModel, api: AccountApi, upload: suspend (Uri) -> String, onCheckin: ((JSONObject?) -> Unit)?, onOwnCheckin: (String) -> Unit,
-    firstComparisonId: String?, onCompare: (JSONObject) -> Unit,
+    expired: () -> Unit, firstComparisonId: String?, onCompare: (JSONObject) -> Unit,
 ) {
     val data = state.detail ?: return
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -295,6 +296,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             if (data.text("duplicateOf") == null) ru.krapiva.app.organizations.FollowOrganization(
                 api, ru.krapiva.app.organizations.OrganizationKind.BREWERY, data.getString("id"))
             CatalogAction("Позиции пивоварни", !state.busy, model::selectBrewery)
+            ru.krapiva.app.places.VenueEvents(api, data.getString("id"), expired, brewery = true)
             ru.krapiva.app.account.ProfileLinks(data, organization = true)
         }
         data.text("address")?.let { Text(it) }

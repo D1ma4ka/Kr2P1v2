@@ -1,11 +1,11 @@
 import type pg from 'pg';
 import type {OrganizationType} from './business-review.js';
 
-export async function organizationCard(pool:pg.Pool,kind:OrganizationType,id:string) {
+export async function organizationCard(pool:pg.Pool,kind:OrganizationType,id:string,allowTest:boolean) {
  const venue=kind==='venues';
  const column=venue?'venue_id':'brewery_id';
  const subject=venue?'venue':'brewery';
- const [stats,related,history]=await Promise.all([
+ const [stats,related,history,events]=await Promise.all([
   pool.query(`SELECT
    (SELECT state FROM business_verification_reviews b WHERE b.${column}=$1) AS "businessStatus",
    (SELECT count(*)::int FROM organization_subscriptions s JOIN users u ON u.id=s.user_id AND u.status='active'
@@ -22,8 +22,10 @@ export async function organizationCard(pool:pg.Pool,kind:OrganizationType,id:str
     ORDER BY r.name,p.id LIMIT 20`,[id]),
   pool.query(`SELECT action,reason,created_at AS "createdAt" FROM audit_events
    WHERE entity_type=$1 AND entity_id=$2 ORDER BY created_at DESC,id LIMIT 20`,[subject,id]),
+  venue?null:pool.query(`SELECT e.id,e.title AS name FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id
+   WHERE e.brewery_id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2) ORDER BY e.starts_at DESC,e.id LIMIT 20`,[id,allowTest]),
  ]);
- return {...stats.rows[0],related:related.rows,history:history.rows};
+ return {...stats.rows[0],related:related.rows,history:history.rows,events:events?.rows??[]};
 }
 
 export async function catalogCardHistory(pool:pg.Pool,id:string) {

@@ -106,7 +106,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
   const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
 
   if(media) {
-    const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues']},id:s.uuid});
+    const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues','events']},id:s.uuid});
     type Attachment={section:MediaSection;id:string};
     app.get<{Params:Attachment}>(base+'/:section/:id/image',{schema:{hide:true,params:imageParams}},async(req,reply)=>{
       requireSection(await current(req),req.params.section);
@@ -141,7 +141,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
       const {id}=req.params;
       if (section==='breweries') {
         const brewery=await breweryEditor(pool,id);
-        return {...brewery,...await organizationCard(pool,section,id)};
+        return {...brewery,...await organizationCard(pool,section,id,allowTest)};
       }
       if (section==='catalog') {
         const position=await positionEditor(pool,id);
@@ -151,7 +151,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
         : section==='users' ? [id,['super_admin','administrator'].includes(actor.role)] : [id];
       const row=(await pool.query(details[section],values)).rows[0];
       if (!row) throw notFound();
-      if (section==='venues') return {...row,...await organizationCard(pool,section,id)};
+      if (section==='venues') return {...row,...await organizationCard(pool,section,id,allowTest)};
       if (section==='users') {
         const {rows}=await pool.query(`SELECT action,reason,created_at AS "createdAt",admin_role AS role
           FROM audit_events WHERE entity_type='user' AND entity_id=$1 ORDER BY created_at DESC LIMIT 20`,[id]);

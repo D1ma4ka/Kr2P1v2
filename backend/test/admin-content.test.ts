@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {test} from 'node:test';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import sharp from 'sharp';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
@@ -9,14 +12,20 @@ import {bootstrapAdmin} from '../src/admin/auth.js';
 import {factorCode} from '../src/admin/totp.js';
 import {testDatabase} from './database.js';
 import {fixtures} from './fixtures.js';
+import {MediaService} from '../src/media/service.js';
+import {FileStorage} from '../src/media/storage.js';
 
 test('admin event, badge, fitted artwork, shop price and wallet use the shared app data',async t=>{
  const db=await testDatabase();
  await migrate(db.pool);
  const f=await fixtures(db.pool);
  const key=randomBytes(32),factor=randomBytes(20),password=randomBytes(24).toString('base64url'),origin='http://127.0.0.1:53000';
- const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
- t.after(async()=>{await app.close();await db.close();});
+ const directory=await mkdtemp(join(tmpdir(),'admin-content-'));
+ const storage=new FileStorage(directory);
+ await storage.initialize();
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool,
+  new MediaService(db.pool,storage));
+ t.after(async()=>{await app.close();await db.close();await rm(directory,{force:true,recursive:true});});
  await bootstrapAdmin(db.pool,key,'owner',password,factor);
  let clock=Date.now();
  t.mock.method(Date,'now',()=>clock);
@@ -41,7 +50,8 @@ test('admin event, badge, fitted artwork, shop price and wallet use the shared a
  await request('PUT','/work/badges/'+badgeId,200,{version:0,venueId,eventId,startsAt,endsAt,
   title:'Тестовая медаль',description:'За подтверждённое участие',active:true});
  assert.deepEqual((await venueEvents())[0].badgeTitles,['Тестовая медаль']);
- await request('PUT','/work/events/'+eventId,200,{...event,version:1,adminState:'cancelled'});
+ await request('PUT','/work/events/'+eventId,403,{...event,version:1,adminState:'cancelled'});
+ await request('PUT','/work/events/'+eventId,200,{...event,version:1,adminState:'cancelled',...next()});
  assert.deepEqual(await venueEvents(),[]);
  const art=(await sharp({create:{width:24,height:24,channels:4,background:'#7A8F50'}}).webp().toBuffer()).toString('base64');
  const item={version:'',name:'Тестовая одежда',description:null,kind:'wear',category:'wear',rarity:'common',price:15,
@@ -57,6 +67,28 @@ test('admin event, badge, fitted artwork, shop price and wallet use the shared a
  assert.equal((await catalog())[0].forSale,true);
  await request('PUT',itemPath,200,{...item,...next(),version:added.version,price:19});
  assert.equal((await catalog())[0].price,19);
+ const brewery=(await db.pool.query('SELECT id FROM breweries LIMIT 1')).rows[0].id;
+ const separate=randomUUID();
+ const standalone={...event,venueId:null,breweryId:brewery,title:'Событие пивоварни',minimumAge:21,address:'Адрес с афиши',
+  availableFrom:new Date(Date.now()+600_000).toISOString(),collectionItemId:added.id};
+ await request('PUT','/work/events/'+separate,200,standalone);
+ const breweryEvents=async()=>(await request('GET','/v1/breweries/'+brewery+'/events',200,undefined,true)).json().items;
+ assert.deepEqual(await breweryEvents(),[]);
+ const visible={...standalone,version:1,availableFrom:new Date(Date.now()-600_000).toISOString()};
+ await request('PUT','/work/events/'+separate,200,visible);
+ const png=await sharp({create:{width:24,height:24,channels:3,background:'#7A8F50'}}).png().toBuffer();
+ const photo=(await request('POST','/work/events/'+separate+'/image',200,{
+  contentType:'image/png',file:png.toString('base64'),source:'Изображение для проверки',rightsConfirmed:true,
+ })).json();
+ const published=(await breweryEvents())[0];
+ assert.equal(published.id,separate);
+ assert.equal(published.venueId,null);
+ assert.equal(published.address,standalone.address);
+ assert.equal(published.minimumAge,21);
+ assert.equal(published.collectionItemName,item.name);
+ assert.equal(published.imageAssetId,photo.id);
+ assert.equal((await app.inject({url:'/v1/media/'+photo.id,headers:{authorization:'Bearer '+f.a.token}})).statusCode,200);
+ assert.equal((await request('GET','/work/breweries/'+brewery)).json().events[0].id,separate);
  assert.ok((await app.inject({url:'/admin/pet-preview/rigs.json',headers:{cookie}})).json().starter_hop);
  await request('POST','/v1/pets/adopt',200,{definitionId:'starter_hop',name:'Тест'},true);
  const beginning=(await request('GET','/work/users/'+f.a.id+'/wallet')).json().balance;

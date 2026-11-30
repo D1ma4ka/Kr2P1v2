@@ -29,17 +29,37 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
  app.get<{Params:{id:string}}>(base+'/events/:id',{schema:reportSchema},async req=>{
   requireSection(await current(req),'events');
   const {rows}=await pool.query(`SELECT e.id,e.version,e.title,e.description,e.source,e.organizer,e.venue_id AS "venueId",v.name AS "venueName",
-    e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.published,
+    e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.published,e.brewery_id AS "breweryId",b.name AS "breweryName",
+    e.minimum_age AS "minimumAge",e.address_override AS address,e.available_from AS "availableFrom",e.available_until AS "availableUntil",
+    e.collection_item_id AS "collectionItemId",i.name AS "collectionItemName",e.image_asset_id AS "imageAssetId",e.image_source AS "imageSource",
+    ARRAY(SELECT r.title FROM local_badge_targets t JOIN badge_rules r ON r.id=t.rule_id
+      WHERE t.event_id=e.id AND r.active ORDER BY r.title,r.id) AS "badgeTitles",
     coalesce(e.admin_state,CASE WHEN e.published THEN 'published' ELSE 'draft' END) AS "adminState"
-    FROM discovery_events e JOIN venues v ON v.id=e.venue_id WHERE e.id=$1 AND (NOT v.is_test OR $2)`,[req.params.id,allowTest]);
+    FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id LEFT JOIN breweries b ON b.id=e.brewery_id
+    LEFT JOIN kra_item_definitions i ON i.id=e.collection_item_id WHERE e.id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2)`,[req.params.id,allowTest]);
   if(!rows[0]) throw notFound();
   return rows[0];
  });
- app.put<{Params:{id:string};Body:EventInput}>(base+'/events/:id',{schema:{...reportSchema,
-  body:s.object({...timed,source:text(2000),organizer:s.nullableText(300),
-   adminState:{type:'string',enum:['draft','published','cancelled','archived']}})}},async req=>{
+ const eventCore={...timed,venueId:nullable(s.uuid),source:text(2000),organizer:s.nullableText(300),
+  adminState:{type:'string',enum:['draft','published','cancelled','archived']}};
+ app.put<{Params:{id:string};Body:EventInput&Partial<Credentials>}>(base+'/events/:id',{schema:{...reportSchema,
+  body:s.object({...eventCore,...proofFields,breweryId:nullable(s.uuid),address:s.nullableText(1000),
+   minimumAge:nullable({type:'integer',minimum:18,maximum:99}),availableFrom:nullable(s.timestamp),availableUntil:nullable(s.timestamp),
+   collectionItemId:nullable({type:'string',pattern:'^[a-z][a-z0-9_]{2,63}$'})},Object.keys(eventCore))}},async req=>{
   const actor=editable(await current(req),'events');
-  return saveEvent(pool,actor,req.params.id,{...req.body,published:req.body.adminState==='published'},allowTest);
+  const {password,code,...input}=req.body;
+  const published=input.adminState==='published';
+  if(input.version&&!published&&(await pool.query('SELECT published FROM discovery_events WHERE id=$1',[req.params.id])).rows[0]?.published) {
+   if(!password||!code) throw new ApiError(403,'CONFIRMATION_REQUIRED','Подтвердите снятие события с публикации');
+   await confirm(req,actor,{password,code});
+  }
+  return saveEvent(pool,actor,req.params.id,{...input,published},allowTest);
+ });
+ app.get<{Querystring:{q?:string}}>(base+'/event-items',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
+  requireSection(await current(req),'events');
+  const {rows}=await pool.query(`SELECT id,name AS title,'active' AS state FROM kra_item_definitions
+    WHERE enabled AND strpos(lower(name),lower($1))>0 ORDER BY lower(name),id LIMIT 8`,[req.query.q?.trim()??'']);
+  return {items:rows};
  });
  app.get<{Params:{id:string}}>(base+'/badges/:id',{schema:reportSchema},async req=>{
   requireSection(await current(req),'badges');

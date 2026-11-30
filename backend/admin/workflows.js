@@ -31,8 +31,12 @@ const timedFields = [
   ['startsAt','Начало (время браузера)','datetimeRequired'],['endsAt','Окончание (время браузера)','datetimeRequired'],
 ];
 const editors = {
-  events:{title:'Мероприятие',add:'Добавить мероприятие',fields:[...timedFields,
-    ['organizer','Организатор'],['source','Источник сведений','required'],
+  events:{title:'Мероприятие',add:'Добавить мероприятие',fields:[
+    ...timedFields.map(definition=>definition[0]==='venueId'?['venueId','Заведение','lookupOptional','venues']:definition),
+    ['breweryId','Пивоварня','lookupOptional','breweries'],['organizer','Организатор'],['address','Адрес проведения'],
+    ['minimumAge','Возраст от','number'],['availableFrom','Показать с (время браузера)','datetime'],
+    ['availableUntil','Показать до (время браузера)','datetime'],
+    ['collectionItemId','Коллекционный предмет','lookupOptional','event-items'],['source','Источник сведений','required'],
     ['adminState','Состояние','select',{draft:'Черновик',published:'Опубликовано',cancelled:'Отменено',archived:'Архив'}]]},
   badges:{title:'Медаль за участие',add:'Добавить медаль',fields:[...timedFields,
     ['eventId','Мероприятие (по желанию)','lookupOptional','events'],['active','Доступна участникам','checkbox']]},
@@ -115,9 +119,11 @@ export function platformWorkflows(ui) {
       const attempt = ++generation;
       const q = control.value.trim();
       try {
-        const data = await api('/sections/'+section+'?'+new URLSearchParams({q}));
+        const path=section==='event-items'?'/work/event-items':'/sections/'+section;
+        const data = await api(path+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
-        const allowed=section==='events'?['published','scheduled','draft']:section==='users'?['active']:['verified'];
+        const allowed=section==='events'?['published','scheduled','draft']:
+          ['users','event-items'].includes(section)?['active']:['verified'];
         const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;
@@ -195,6 +201,9 @@ export function platformWorkflows(ui) {
       if(section==='catalog' && !variantOf && data.published && !values.published) {
         showAction('Отправить в архив',()=>proofForm('Позиция будет скрыта в каталоге.',
           'Отправить в архив',save));
+      } else if(section==='events'&&data.published&&values.adminState!=='published') {
+        showAction('Снять мероприятие с публикации',()=>proofForm('Мероприятие исчезнет из приложения.',
+          'Снять с публикации',save));
       } else await save();
     });
     if(section==='badges') body.prepend(message('Медаль выдаётся после подтверждения участия в выбранном месте или мероприятии.'));
@@ -438,10 +447,15 @@ export function platformWorkflows(ui) {
       if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
     }
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
+    if(section==='events'&&data.venueId&&mayEdit('badges'))
+      actions.push(button('Добавить памятную медаль',()=>editor('badges',{
+        venueId:data.venueId,venueName:data.venueName,eventId:data.id,eventName:data.title,
+        startsAt:data.startsAt,endsAt:data.endsAt,active:true,
+      })));
     if (['venues','breweries'].includes(section)&&business.canSee())
       actions.push(button('Проверка организации',()=>business.inspect(section,data.id)));
-    const imageAllowed=session().catalogImages&&['catalog','breweries','venues'].includes(section);
-    if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status))
+    const imageAllowed=session().catalogImages&&['catalog','breweries','venues','events'].includes(section);
+    if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status)&&data.adminState!=='archived')
       actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
     const img=imageAllowed&&data.imageAssetId&&element('img',{className:'record-photo',
       attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name}});
@@ -453,6 +467,7 @@ export function platformWorkflows(ui) {
       ['Подписчики',data.followers],['Средняя публичная оценка',data.rating===null?'Нет оценок':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(data.rating)],
       ['Проверка организации',businessStates[data.businessStatus]??'Карточка каталога'],
       ...Object.entries(directoryLabels).map(([key,label])=>[label,data.socialLinks?.[key]]));
+    if(section==='events'&&data.badgeTitles.length) properties.push(['Памятные медали',data.badgeTitles.join(', ')]);
     return card(data.name??data.title,layout('toolbar',actions),img,listValues(properties));
   }
 
@@ -481,6 +496,8 @@ export function platformWorkflows(ui) {
     if (!latest()) return;
     const content = target==='users' ? userDetail(data) : restricted.has(target) ? moderationDetail(target,data) : [recordSummary(target,data)];
     if(organizationSections.has(target)) content.push(linkedRecords(target,data));
+    if(target==='breweries') content.push(card('События пивоварни',undefined,...(data.events.length?
+      data.events.map(item=>link('events',item.name,undefined,item.id)):[message('Связанных событий пока нет.')])));
     if((organizationSections.has(target)||target==='catalog')&&data.history?.length) content.push(cardHistory(data.history));
     container.replaceChildren(link(target,'Все записи'),...content);
   }

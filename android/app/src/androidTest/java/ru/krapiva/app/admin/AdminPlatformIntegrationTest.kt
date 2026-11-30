@@ -57,6 +57,11 @@ class AdminPlatformIntegrationTest {
                     .objects().first { it.getString("id") == fixture.getString("eventId") }
                 assertEquals(fixture.getString("eventTitle"), event.getString("title"))
                 assertEquals(fixture.getString("badgeTitle"), event.getJSONArray("badgeTitles").getString(0))
+                val breweryEvent = api.json("v1/breweries/${fixture.getString("breweryId")}/events")
+                    .getJSONArray("items").objects().first { it.getString("id") == fixture.getString("breweryEventId") }
+                assertEquals(21, breweryEvent.getInt("minimumAge"))
+                assertEquals(fixture.getString("eventImageId"), breweryEvent.getString("imageAssetId"))
+                assertTrue(api.bytes("v1/media/${breweryEvent.getString("imageAssetId")}").isNotEmpty())
                 val item = api.json("v1/pets/catalog").getJSONArray("items").objects()
                     .first { it.getString("id") == fixture.getString("itemId") }
                 assertEquals(fixture.getString("itemName"), item.getString("name"))

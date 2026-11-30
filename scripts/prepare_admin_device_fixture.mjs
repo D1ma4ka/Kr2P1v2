@@ -60,6 +60,13 @@ try {
  const startsAt=new Date(Date.now()+3600_000).toISOString(),endsAt=new Date(Date.now()+86_400_000).toISOString();
  await write('/work/events/'+eventId,{version:0,venueId,title:registry.eventTitle,description:source,source,
   organizer:null,startsAt,endsAt,adminState:'published'});
+ const breweryEventId=randomUUID();
+ await write('/work/events/'+breweryEventId,{version:0,venueId:null,breweryId,title:'Событие пивоварни',
+  description:source,source,organizer:'Тестовый организатор',minimumAge:21,address:'Адрес с афиши',startsAt,endsAt,adminState:'published'});
+ const eventPng=await sharp({create:{width:24,height:24,channels:3,background:'#5478a1'}}).png().toBuffer();
+ const eventArt=await write('/work/events/'+breweryEventId+'/image',{
+  contentType:'image/png',file:eventPng.toString('base64'),source,rightsConfirmed:true,
+ },'POST');
  await write('/work/badges/'+badgeId,{version:0,venueId,eventId,title:registry.badgeTitle,description:source,
   startsAt,endsAt,active:true});
  const itemId='admin_device_art';
@@ -93,7 +100,8 @@ try {
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,breweryId,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
+  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,price,itemId,itemPrice:22,
+  photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {
