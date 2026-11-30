@@ -1,0 +1,40 @@
+import type pg from 'pg';
+import type {FastifyInstance,FastifyRequest} from 'fastify';
+import * as s from '../http/schemas.js';
+import {requireSection,type AdminPrincipal} from './access.js';
+import {ApiError} from '../http/errors.js';
+import {confirmAdmin,type Credentials} from './auth.js';
+import {proofFields} from './team-routes.js';
+import {businessReview,changeBusinessReview,changeRepresentative,type OrganizationType,type Review,type Representative} from './business-review.js';
+
+const kind={type:'string',enum:['venues','breweries']};
+const version={...s.version,minimum:0};
+const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
+type Identity={kind:OrganizationType;id:string};
+
+export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>) {
+ const base=path+'/organizations/:kind/:id/review';
+ const schema={hide:true,params:s.object({kind,id:s.uuid})};
+ async function owner(req:FastifyRequest,body:Credentials) {
+  const actor=await current(req);
+  if(actor.role!=='super_admin') throw new ApiError(403,'FORBIDDEN','Требуется владелец панели');
+  await confirmAdmin(pool,key,req.ip,actor,body);
+  return actor;
+ }
+ app.get<{Params:Identity}>(base,{schema},async req=>{
+  const actor=await current(req);
+  requireSection(actor,req.params.kind);
+  if (!['super_admin','administrator'].includes(actor.role))
+   throw new ApiError(403,'FORBIDDEN','Проверки организаций доступны администраторам');
+  return businessReview(pool,req.params.kind,req.params.id,allowTest);
+ });
+ app.put<{Params:Identity;Body:Review&Credentials}>(base,{schema:{...schema,
+  body:s.object({...proofFields,version,state:{type:'string',enum:['pending','verified','rejected','archived']},source:text(1000),note:text(1500)})}},
+  async req=>changeBusinessReview(pool,await owner(req,req.body),req.params.kind,req.params.id,req.body,allowTest));
+ app.put<{Params:Identity&{userId:string};Body:Representative&Credentials}>(base+'/people/:userId',{schema:{hide:true,
+  params:s.object({kind,id:s.uuid,userId:s.uuid}),body:s.object({...proofFields,version,
+   state:{type:'string',enum:['pending','confirmed','rejected','revoked']},
+   proposedRole:{type:'string',enum:['owner','manager','editor']},reason:text(1500)})}},async req=>
+  changeRepresentative(pool,await owner(req,req.body),req.params.kind,req.params.id,req.params.userId,req.body,allowTest));
+}

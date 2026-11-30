@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import {buildApp} from '../src/app.js';
+import {readConfig} from '../src/config.js';
+import {migrate} from '../src/db/migrate.js';
+import {bootstrapAdmin} from '../src/admin/auth.js';
+import {factorCode} from '../src/admin/totp.js';
+import {testDatabase} from './database.js';
+import {fixtures} from './fixtures.js';
+
+test('business verification and representative review keep subscriptions and consumer rights unchanged',async t=>{
+ const db=await testDatabase();
+ await migrate(db.pool);
+ const f=await fixtures(db.pool);
+ const venue=randomUUID();
+ await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Тестовая площадка','bar','Тестоград','Синтетика','verified')",[venue]);
+ const key=randomBytes(32),factor=randomBytes(20),password=randomBytes(24).toString('base64url'),origin='http://127.0.0.1:53000';
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
+ t.after(async()=>{await app.close();await db.close();});
+ await bootstrapAdmin(db.pool,key,'owner',password,factor);
+ let time=Date.now();
+ t.mock.method(Date,'now',()=>time);
+ const proof=()=>({password,code:factorCode(factor,Math.floor(time/30_000))});
+ const next=()=>{time+=30_000;return proof();};
+ let cookie='';
+ const request=async(method:'GET'|'POST'|'PUT',url:string,status=200,body?:object)=>{
+  const response=await app.inject({url,method,headers:url.startsWith('/v1/')?{authorization:'Bearer '+f.a.token}:{origin,cookie},
+   ...(body?{payload:body}:{})});
+  assert.equal(response.statusCode,status,response.body);
+  return response;
+ };
+ cookie=String((await request('POST','/admin/api/login',204,{login:'owner',...proof()})).headers['set-cookie']).split(';')[0]!;
+ const consumer='/v1/organizations/venue/'+venue+'/subscription';
+ await request('PUT',consumer,200,{});
+ const base='/admin/api/organizations/venues/'+venue+'/review';
+ const before=(await request('GET',base)).json();
+ assert.equal(before.followers,1);
+ assert.equal(before.review,null);
+ await request('PUT',base,200,{...next(),version:0,state:'verified',source:'Проверенный источник теста',note:'Тестовые документы'});
+ const reviewer={version:0,state:'confirmed',proposedRole:'owner',reason:'Синтетическая проверка полномочий'};
+ await request('PUT',base+'/people/'+f.a.id,200,{...next(),...reviewer});
+ const after=(await request('GET',base)).json();
+ assert.equal(after.followers,1);
+ assert.equal(after.people[0].state,'confirmed');
+ assert.equal(after.review.state,'verified');
+ assert.equal((await request('GET',consumer)).json().following,true);
+ await request('GET','/v1/venues/'+venue+'/menu/draft',403);
+ assert.equal((await db.pool.query('SELECT 1 FROM venue_menu_operators WHERE venue_id=$1',[venue])).rowCount,0);
+ await request('PUT',base,200,{...next(),version:1,state:'archived',source:'Прежний источник',note:'Тест архивирования'});
+ assert.equal((await request('GET',base)).json().followers,1);
+ assert.equal((await request('GET','/v1/venues/'+venue)).json().id,venue);
+ await request('PUT',base+'/people/'+f.a.id,409,{...next(),...reviewer,version:1});
+});

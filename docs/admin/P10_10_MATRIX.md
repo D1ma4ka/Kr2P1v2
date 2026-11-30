@@ -550,30 +550,30 @@
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L761](P10_10_REQUIREMENTS.md#L761) | Это обязательный архитектурный результат P10.10. | NOT IMPLEMENTED |
+| [L761](P10_10_REQUIREMENTS.md#L761) | Это обязательный архитектурный результат P10.10. | PASS |
 | [L763](P10_10_REQUIREMENTS.md#L763) | В дальнейшем бары и пивоварни получат собственные бизнес-аккаунты. | NOT IMPLEMENTED |
 | [L767](P10_10_REQUIREMENTS.md#L767) | Организаций. | NOT IMPLEMENTED |
-| [L768](P10_10_REQUIREMENTS.md#L768) | Владельцев. | NOT IMPLEMENTED |
+| [L768](P10_10_REQUIREMENTS.md#L768) | Владельцев. | PASS |
 | [L769](P10_10_REQUIREMENTS.md#L769) | Представителей. | NOT IMPLEMENTED |
 | [L770](P10_10_REQUIREMENTS.md#L770) | Управляющих. | NOT IMPLEMENTED |
 | [L771](P10_10_REQUIREMENTS.md#L771) | Редакторов. | NOT IMPLEMENTED |
-| [L772](P10_10_REQUIREMENTS.md#L772) | Подтверждения полномочий. | NOT IMPLEMENTED |
+| [L772](P10_10_REQUIREMENTS.md#L772) | Подтверждения полномочий. | PASS |
 | [L773](P10_10_REQUIREMENTS.md#L773) | Управления несколькими организациями. | NOT IMPLEMENTED |
 | [L774](P10_10_REQUIREMENTS.md#L774) | Приглашения сотрудников. | NOT IMPLEMENTED |
 | [L775](P10_10_REQUIREMENTS.md#L775) | Смены владельца. | NOT IMPLEMENTED |
 | [L776](P10_10_REQUIREMENTS.md#L776) | Отзыва полномочий. | NOT IMPLEMENTED |
-| [L777](P10_10_REQUIREMENTS.md#L777) | Модерации бизнес-публикаций. | NOT IMPLEMENTED |
-| [L778](P10_10_REQUIREMENTS.md#L778) | Партнерских мероприятий. | NOT IMPLEMENTED |
-| [L779](P10_10_REQUIREMENTS.md#L779) | Партнерских медалей. | NOT IMPLEMENTED |
-| [L780](P10_10_REQUIREMENTS.md#L780) | Партнерских предметов питомцев. | NOT IMPLEMENTED |
+| [L777](P10_10_REQUIREMENTS.md#L777) | Модерации бизнес-публикаций. | PASS |
+| [L778](P10_10_REQUIREMENTS.md#L778) | Партнерских мероприятий. | PASS |
+| [L779](P10_10_REQUIREMENTS.md#L779) | Партнерских медалей. | PASS |
+| [L780](P10_10_REQUIREMENTS.md#L780) | Партнерских предметов питомцев. | PASS |
 | [L781](P10_10_REQUIREMENTS.md#L781) | Будущих тарифов. | NOT IMPLEMENTED |
 | [L782](P10_10_REQUIREMENTS.md#L782) | Будущих ограничений бизнес-функций. | NOT IMPLEMENTED |
 | [L784](P10_10_REQUIREMENTS.md#L784) | Обычный пользовательский аккаунт должен оставаться отдельным от полномочий управления организацией. | NOT IMPLEMENTED |
-| [L786](P10_10_REQUIREMENTS.md#L786) | Подписчики должны сохраняться при смене владельца организации. | NOT IMPLEMENTED |
+| [L786](P10_10_REQUIREMENTS.md#L786) | Подписчики должны сохраняться при смене владельца организации. | PASS |
 | [L788](P10_10_REQUIREMENTS.md#L788) | Подготовить минимальный административный интерфейс проверки и управления статусами организаций, насколько это возможно без реализации самого бизнес-кабинета. | NOT IMPLEMENTED |
 | [L790](P10_10_REQUIREMENTS.md#L790) | Не реализовывать полноценный KraPiva for Business в текущем патче. | NOT IMPLEMENTED |
 | [L792](P10_10_REQUIREMENTS.md#L792) | Не подключать платежные системы. | NOT IMPLEMENTED |
-| [L794](P10_10_REQUIREMENTS.md#L794) | Не создавать реальные платные подписки. | NOT IMPLEMENTED |
+| [L794](P10_10_REQUIREMENTS.md#L794) | Не создавать реальные платные подписки. | PASS |
 | [L796](P10_10_REQUIREMENTS.md#L796) | Это задачи P10.11 и P10.12. | NOT IMPLEMENTED |
 
 ## 19. Дизайн KraPiva Admin

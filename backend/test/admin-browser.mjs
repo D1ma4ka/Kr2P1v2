@@ -172,6 +172,11 @@ try {
   await dialog.getByLabel('Источник сведений',{exact:true}).fill('Синтетический источник');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Пивоварня для браузерной проверки').waitFor();
+  await page.getByRole('button',{name:'Проверка организации',exact:true}).click();
+  await dialog.getByRole('button',{name:'Рассмотреть организацию',exact:true}).click();
+  await dialog.getByLabel('Источник полномочий организации',{exact:true}).fill('Тестовый источник');
+  await screenshot('business-review');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Каталог пива',exact:true}).click();
   await page.getByRole('button',{name:'Добавить пиво',exact:true}).click();
   await dialog.getByLabel('Название',{exact:true}).fill('Позиция для браузерной проверки');

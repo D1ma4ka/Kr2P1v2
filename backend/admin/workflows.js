@@ -1,3 +1,4 @@
+import {organizationReview} from './business.js';
 import {platformTools} from './platform.js';
 import {petShop} from './pet-shop.js';
 import {catalogImporter} from './catalog-import.js';
@@ -52,6 +53,7 @@ export function platformWorkflows(ui) {
   const importer = catalogImporter(ui);
   const shop = petShop(ui,{field,form});
   const platform = platformTools(ui,{field,form});
+  const business = organizationReview(ui,{field,form,lookup});
   const mayEdit = section => session().editable.includes(section);
   const route = (section,id) => '/work/'+section+'/'+id;
 
@@ -102,7 +104,7 @@ export function platformWorkflows(ui) {
       try {
         const data = await api('/sections/'+section+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
-        const allowed=section==='events'?['published','scheduled','draft']:['verified'];
+        const allowed=section==='events'?['published','scheduled','draft']:section==='users'?['active']:['verified'];
         const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;
@@ -311,6 +313,8 @@ export function platformWorkflows(ui) {
       if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
     }
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
+    if (['venues','breweries'].includes(section)&&business.canSee())
+      actions.push(button('Проверка организации',()=>business.inspect(section,data.id)));
     return card(data.name??data.title,layout('toolbar',actions),listValues(
       editors[section].fields.map(([key,label,kind,values])=>[label,
         kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
