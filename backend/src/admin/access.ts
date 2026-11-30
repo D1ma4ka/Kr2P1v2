@@ -5,15 +5,15 @@ export type AdminRole = typeof roles[number];
 export type AdminPrincipal = {id: string; login: string; role: AdminRole};
 
 export const sectionIds = [
-  'overview', 'analytics', 'users', 'catalog', 'breweries', 'venues', 'reports', 'corrections',
+  'overview', 'analytics', 'users', 'catalog', 'breweries', 'venues', 'reports', 'corrections', 'proposals',
   'events', 'badges', 'pets', 'status', 'maintenance', 'advanced', 'audit', 'team',
 ] as const;
 export type SectionId = typeof sectionIds[number];
 
 const sections: Record<AdminRole, readonly SectionId[]> = {
   super_admin: sectionIds,
-  administrator: ['overview','analytics','users','catalog','breweries','venues','reports','corrections','events','badges','pets','status'],
-  moderator: ['overview','users','catalog','breweries','venues','reports','corrections','status'],
+  administrator: ['overview','analytics','users','catalog','breweries','venues','reports','corrections','proposals','events','badges','pets','status'],
+  moderator: ['overview','users','catalog','breweries','venues','reports','corrections','proposals','status'],
   content_manager: ['overview','catalog','breweries','venues','events','badges','pets','status'],
   analyst: ['overview','analytics','status'],
 };

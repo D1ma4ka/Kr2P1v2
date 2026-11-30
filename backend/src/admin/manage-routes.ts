@@ -1,0 +1,169 @@
+import type pg from 'pg';
+import type {FastifyInstance,FastifyRequest} from 'fastify';
+import * as s from '../http/schemas.js';
+import {notFound} from '../http/errors.js';
+import {requireSection,type AdminPrincipal} from './access.js';
+import {canEdit} from './operator.js';
+import {confirmAdmin,type Credentials} from './auth.js';
+import {proofFields} from './team-routes.js';
+import {breweryEditor,positionEditor,saveBrewery,savePosition,type BreweryInput,type PositionInput} from './catalog-edit.js';
+import {inputFields,similarQuery} from '../catalog/schemas.js';
+import * as proposals from '../catalog/proposals.js';
+import * as corrections from '../catalog/corrections.js';
+import * as moderation from '../moderation/repository.js';
+import * as venues from '../venues/repository.js';
+import {venueInput} from '../venues/routes.js';
+import * as menus from '../menus/repository.js';
+import {draftInput} from '../menus/routes.js';
+import {ApiError} from '../http/errors.js';
+
+const text = (maxLength:number) => ({type:'string',minLength:1,maxLength,pattern:'\\S'});
+const reason = text(1500);
+const status = {type:'string',enum:['active','suspended']};
+const details = {
+  users:`SELECT u.id,u.display_name AS name,u.handle,u.status,u.created_at AS "createdAt",
+      CASE WHEN $2 THEN u.email ELSE NULL END AS email, u.email_verified_at IS NOT NULL AS "emailVerified",
+      (SELECT max(created_at) FROM sessions WHERE user_id=u.id) AS "lastSession",
+      (SELECT count(*)::int FROM checkins WHERE user_id=u.id AND deleted_at IS NULL) AS checkins,
+      (SELECT count(*)::int FROM reports WHERE subject_id=u.id AND subject_type='user') AS reports,
+      (SELECT name FROM kra_pets WHERE user_id=u.id ORDER BY acquired_at LIMIT 1) AS pet,
+      (SELECT balance FROM kra_wallets WHERE user_id=u.id) AS balance,
+      (SELECT erase_after FROM account_deletion_requests WHERE user_id=u.id AND completed_at IS NULL) AS "eraseAfter"
+    FROM users u WHERE id=$1 AND status<>'deleted'`,
+  reports:`SELECT id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,created_at AS "createdAt"
+    FROM reports WHERE id=$1`,
+  proposals:`SELECT id,status,version,proposed_data AS proposal,decision_reason AS decision,position_id AS "positionId"
+    FROM position_proposals WHERE id=$1`,
+  corrections:`SELECT id,status,version,target_label AS name,field,comment,before_value AS previous,
+    proposed_value AS proposed,decision FROM catalog_corrections WHERE id=$1`,
+  venues:`SELECT id,version,name,type,city,country,address,source,latitude,longitude,coordinates_source AS "coordinatesSource",
+    image_asset_id AS "imageAssetId",image_source AS "imageSource",is_test AS "testOnly",
+    status='verified' AS verified,opening_hours AS "openingHours",contacts,menu_notice AS "menuNotice",status
+    FROM venues WHERE id=$1 AND (NOT is_test OR $2)`,
+} as const;
+
+const subjectPreview = {
+  user:"SELECT display_name AS title,NULL AS detail FROM users WHERE id=$1 AND status<>'deleted'",
+  venue:"SELECT name AS title,city AS detail FROM venues WHERE id=$1 AND (NOT is_test OR $2)",
+  checkin:"SELECT 'Чекин' AS title,left(body,1000) AS detail FROM checkins WHERE id=$1 AND deleted_at IS NULL AND visibility='public'",
+  comment:`SELECT 'Комментарий' AS title,left(c.body,1000) AS detail FROM comments c JOIN checkins p ON p.id=c.checkin_id
+    WHERE c.id=$1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND p.visibility='public'`,
+  position:`SELECT r.name AS title,p.packaging AS detail FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1`,
+} satisfies Record<moderation.Subject,string>;
+
+const breweryBody = s.object({
+  version:{type:'string',pattern:'^([0-9]{1,10})?$'}, name:text(200), country:s.nullableText(100),
+  city:s.nullableText(120),address:s.nullableText(500),website:s.nullableText(1000),description:s.nullableText(5000),
+  source:text(2000),verified:{type:'boolean'},
+});
+const positionFields = {
+  version:{type:'string',pattern:'^([0-9]{1,10}:[0-9]{1,10})?$'}, name:inputFields.name, breweryId:s.uuid,
+  styleName:inputFields.styleName,abv:inputFields.abv,ibu:inputFields.ibu,description:inputFields.description,
+  packaging:inputFields.packaging,volumeMl:inputFields.volumeMl,edition:inputFields.edition,variant:inputFields.variant,
+  source:inputFields.source,barcodes:{type:'array',maxItems:20,items:inputFields.gtin.anyOf[0]},
+  published:{type:'boolean'},newVariantOf:s.uuid,
+};
+const positionBody = s.object({...positionFields,...proofFields},Object.keys(positionFields).filter(key=>key!=='newVariantOf'));
+const venueBody = s.object({...venueInput.properties,openingHours:s.nullableText(2000),contacts:s.nullableText(2000),menuNotice:s.nullableText(2000)});
+const permitted = (actor:AdminPrincipal,section:Parameters<typeof canEdit>[1]) => {
+  requireSection(actor,section);
+  if (!canEdit(actor,section)) throw new ApiError(403,'FORBIDDEN','У вашей роли нет права на это действие');
+  return actor;
+};
+
+export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>) {
+  const base=path+'/work';
+  const schema={hide:true,params:s.idParams};
+  const decision=(actions:string[])=>({version:s.version,reason,action:{type:'string',enum:actions}});
+  const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
+
+  for (const section of [...Object.keys(details),'breweries','catalog'] as (keyof typeof details|'breweries'|'catalog')[]) {
+    app.get<{Params:{id:string}}>(base+'/'+section+'/:id',{schema},async req=>{
+      const actor=await current(req);
+      requireSection(actor,section);
+      const {id}=req.params;
+      if (section==='breweries') return breweryEditor(pool,id);
+      if (section==='catalog') return positionEditor(pool,id);
+      const values= section==='venues' ? [id,allowTest]
+        : section==='users' ? [id,['super_admin','administrator'].includes(actor.role)] : [id];
+      const row=(await pool.query(details[section],values)).rows[0];
+      if (!row) throw notFound();
+      if (section==='users') {
+        const {rows}=await pool.query(`SELECT action,reason,created_at AS "createdAt",admin_role AS role
+          FROM audit_events WHERE entity_type='user' AND entity_id=$1 ORDER BY created_at DESC LIMIT 20`,[id]);
+        return {...row,history:rows};
+      }
+      if (section==='reports') {
+        const type=row.subjectType as moderation.Subject;
+        const preview=(await pool.query(subjectPreview[type],type==='venue'?[row.subjectId,allowTest]:[row.subjectId])).rows[0]??null;
+        return {...row,preview};
+      }
+      return row;
+    });
+  }
+
+  app.put<{Params:{id:string};Body:BreweryInput}>(base+'/breweries/:id',{schema:{...schema,body:breweryBody}},
+    async req=>saveBrewery(pool,permitted(await current(req),'breweries'),req.params.id,req.body));
+  app.put<{Params:{id:string};Body:PositionInput&Partial<Credentials>}>(base+'/catalog/:id',{schema:{...schema,body:positionBody}},
+    async req=>{
+      const actor=permitted(await current(req),'catalog');
+      const {password,code,...position}=req.body;
+      if (position.version && !position.published && (await positionEditor(pool,req.params.id)).published) {
+        if (!password||!code) throw new ApiError(403,'CONFIRMATION_REQUIRED','Подтвердите архивирование паролем и свежим кодом');
+        await confirm(req,actor,{password,code});
+      }
+      return savePosition(pool,actor,req.params.id,position);
+    });
+  app.get<{Querystring:Parameters<typeof proposals.similarPositions>[1]}>(base+'/similar',{
+    schema:{hide:true,querystring:similarQuery}},async req=>{
+    requireSection(await current(req),'catalog');
+    return {items:await proposals.similarPositions(pool,req.query)};
+  });
+  app.put<{Params:{id:string};Body:venues.VenueInput}>(base+'/venues/:id',{schema:{...schema,body:venueBody}},
+    async req=>venues.save(pool,permitted(await current(req),'venues'),req.params.id,req.body,allowTest));
+  app.get<{Params:{id:string}}>(base+'/venues/:id/menu',{schema},async req=>{
+    const actor=await current(req);
+    return {draft:(await menus.readMenu(pool,actor,req.params.id,allowTest,'draft')).menu,
+      published:(await menus.readMenu(pool,actor,req.params.id,allowTest,'published')).menu};
+  });
+  app.put<{Params:{id:string};Body:menus.Draft}>(base+'/venues/:id/menu',{bodyLimit:256*1024,schema:{...schema,body:draftInput}},
+    async req=>menus.saveDraft(pool,permitted(await current(req),'venues'),req.params.id,allowTest,req.body));
+  app.post<{Params:{id:string};Body:Credentials&{version:number}}>(base+'/venues/:id/menu/publish',{
+    schema:{...schema,body:s.object({...proofFields,version:s.version})}},async req=>{
+    const actor=permitted(await current(req),'venues');
+    await confirm(req,actor,req.body);
+    return menus.publish(pool,actor,req.params.id,allowTest,req.body.version);
+  });
+
+  app.post<{Params:{id:string};Body:Credentials & Parameters<typeof moderation.manageUser>[3]}>(base+'/users/:id',{
+    schema:{...schema,body:s.object({...proofFields,reason,expectedStatus:status,
+      action:{type:'string',enum:['hide','restore','revoke','warn']}})}},async req=>{
+    const actor=permitted(await current(req),'users');
+    await confirm(req,actor,req.body);
+    return moderation.manageUser(pool,actor,req.params.id,req.body);
+  });
+  app.post<{Params:{id:string};Body:Partial<Credentials>&Parameters<typeof moderation.decide>[3]}>(base+'/reports/:id',{
+    schema:{...schema,body:s.object({...decision(['hide','restore','dismiss']),...proofFields},['version','reason','action'])}},async req=>{
+    const actor=permitted(await current(req),'reports');
+    const {code,password,...input}=req.body;
+    if (input.action!=='dismiss') {
+      if (!code||!password) throw new ApiError(403,'CONFIRMATION_REQUIRED','Подтвердите действие свежим кодом и паролем');
+      await confirm(req,actor,{code,password});
+    }
+    return moderation.decide(pool,actor,req.params.id,input);
+  });
+  app.post<{Params:{id:string};Body:proposals.Decision}>(base+'/proposals/:id',{schema:{...schema,
+    body:s.object({...decision(['accept','link','reject']),positionId:s.uuid,allowDuplicate:{type:'boolean'}},
+     ['version','reason','action'])}},async req=>proposals.decide(pool,permitted(await current(req),'proposals'),req.params.id,req.body));
+  app.post<{Params:{id:string};Body:Partial<Credentials>&Parameters<typeof corrections.decide>[3]}>(base+'/corrections/:id',{
+    schema:{...schema,body:s.object({...decision(['accepted','rejected','needs_info','restored']),...proofFields,value:text(5000)},['version','reason','action'])}},async req=>{
+    const actor=permitted(await current(req),'corrections');
+    const {code,password,...input}=req.body;
+    if (input.action==='restored') {
+      if (!code||!password) throw new ApiError(403,'CONFIRMATION_REQUIRED','Подтвердите восстановление свежим кодом и паролем');
+      await confirm(req,actor,{code,password});
+    }
+    return corrections.decide(pool,actor,req.params.id,input,allowTest);
+  });
+}

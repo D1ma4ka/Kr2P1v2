@@ -1,13 +1,14 @@
+import {platformWorkflows} from './workflows.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
-  breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога',
+  breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
   events:'Мероприятия', badges:'Достижения', pets:'Питомцы', status:'Состояние сервисов',
   maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда',
 };
 const groups = [
   ['', ['overview','analytics']],
   ['Платформа', ['users','catalog','breweries','venues','events','badges','pets']],
-  ['Модерация', ['reports','corrections']],
+  ['Модерация', ['reports','corrections','proposals']],
   ['Управление', ['status','maintenance','team','audit','advanced']],
 ];
 const roleLabels = {
@@ -384,7 +385,8 @@ function listing(container, target, id, latest, signal) {
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
     form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
-    table.replaceChildren(form,content);
+    const actions = [form, work.add(target)].filter(Boolean);
+    table.replaceChildren(layout('toolbar list-toolbar',actions),content);
   }
   let request = 0;
   async function load(page) {
@@ -594,6 +596,7 @@ async function render(notification) {
     else if (target==='advanced') advanced(container);
     else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);
+    else if (id && work.handles(target)) await work.openDetail(target,id,container,latest,signal);
     else await listing(container,target,id,latest,signal);
   } catch (error) {
     if (latest() && error.name !== 'AbortError')
@@ -707,6 +710,8 @@ window.addEventListener('hashchange',()=>{
   if (session) main.focus();
 });
 
+const work = platformWorkflows({element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,
+  session:()=>session,render});
 storeTheme(saved('krapiva-admin-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 async function boot() {
   if (location.hash.startsWith('#setup/')) {await enrollment(location.hash.slice(7)); return;}

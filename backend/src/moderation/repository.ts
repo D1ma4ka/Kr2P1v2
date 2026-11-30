@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,type PlatformOperator} from '../admin/operator.js';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
@@ -54,16 +55,19 @@ const subjects:Record<Subject,{table:string;state:string;normal:string;hidden:st
  checkin:{table:'checkins',state:'hidden_at',normal:'visible',hidden:'hidden'},
  comment:{table:'comments',state:'hidden_at',normal:'visible',hidden:'hidden'},
 };
-async function change(db:pg.PoolClient,actor:string,type:Subject,id:string,action:'hide'|'restore') {
+async function change(db:pg.PoolClient,actor:PlatformOperator,type:Subject,id:string,action:'hide'|'restore',expectedStatus?:string) {
  const cfg=subjects[type];if(!cfg)throw new ApiError(422,'INVALID_SUBJECT','Неизвестный тип контента');
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220028))',[`${type}:${id}`]);
  const row=(await db.query(`SELECT * FROM ${cfg.table} WHERE id=$1 FOR UPDATE`,[id])).rows[0];
  if(!row)throw notFound();
  if(row.deleted_at||row.status==='deleted')throw new ApiError(422,'DELETED_CONTENT','Удалённый контент не восстанавливается');
  if(type==='user') {
+  if(expectedStatus && row.status!==expectedStatus) throw conflict();
   if(id===actor)throw new ApiError(422,'SELF_MODERATION','Нельзя скрыть собственный аккаунт');
-  const role=(await db.query('SELECT role FROM users WHERE id=$1',[actor])).rows[0]?.role;
-  if(row.role!=='user'&&role!=='admin')throw new ApiError(403,'FORBIDDEN','Требуется администратор');
+  const elevated=typeof actor==='string'
+   ? (await db.query('SELECT role FROM users WHERE id=$1',[actor])).rows[0]?.role==='admin'
+   : actor.role==='super_admin';
+  if(row.role!=='user'&&!elevated)throw new ApiError(403,'FORBIDDEN','Требуется администратор');
   if((await db.query('SELECT 1 FROM account_deletion_requests WHERE user_id=$1',[id])).rowCount)throw new ApiError(422,'DELETION_REQUESTED','Нельзя отменить запрос удаления модерацией');
  }
  const hold=(await db.query('SELECT previous_state FROM moderation_holds WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id])).rows[0];
@@ -80,13 +84,14 @@ async function change(db:pg.PoolClient,actor:string,type:Subject,id:string,actio
   await db.query('DELETE FROM moderation_holds WHERE subject_type=$1 AND subject_id=$2',[type,id]);
  }
 }
-export async function decide(pool:pg.Pool,actor:string,id:string,input:{version:number;action:'hide'|'restore'|'dismiss';reason:string}) {
+export async function decide(pool:pg.Pool,actor:PlatformOperator,id:string,input:{version:number;action:'hide'|'restore'|'dismiss';reason:string}) {
  return transaction(pool,async db=>{
-  await requireModerator(db,actor);
+  await authorizeOperator(db,actor,'reports');
   const row=(await db.query('SELECT * FROM reports WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!row)throw notFound();if(row.version!==input.version)throw conflict();
   if(input.action!=='dismiss')await change(db,actor,row.subject_type,row.subject_id,input.action);
   await db.query('UPDATE reports SET status=$2,version=version+1,resolved_at=now() WHERE id=$1',[id,input.action==='dismiss'?'rejected':'resolved']);
-  await db.query('INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason)VALUES($1,$2,$3,$4,$5)',[actor,'moderation.'+input.action,row.subject_type,row.subject_id,input.reason.trim()]);
+  await auditOperator(db,actor,{action:'moderation.'+input.action,type:row.subject_type,id:row.subject_id,reason:input.reason.trim(),
+   before:{status:row.status},after:{status:input.action==='dismiss'?'rejected':'resolved',reportId:id}});
   return (await db.query(`SELECT ${reportCols},reporter_id AS "reporterId" FROM reports WHERE id=$1`,[id])).rows[0];
  });
 }
@@ -106,5 +111,25 @@ export async function role(pool:pg.Pool,actor:string,id:string,input:{expectedRo
   await db.query('UPDATE users SET role=$2,updated_at=now() WHERE id=$1',[id,input.role]);
   await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason)VALUES($1,'role.'||$2,'user',$3,$4)",[actor,input.role,id,input.reason.trim()]);
   return {userId:id,role:input.role};
+ });
+}
+
+export async function manageUser(pool:pg.Pool,actor:Exclude<PlatformOperator,string>,id:string,
+ input:{action:'hide'|'restore'|'revoke'|'warn';expectedStatus:string;reason:string}) {
+ return transaction(pool,async db=>{
+  await authorizeOperator(db,actor,'users');
+  const {action,expectedStatus,reason} = input;
+  if (action==='hide'||action==='restore') await change(db,actor,'user',id,action,expectedStatus);
+  else {
+   const user=(await db.query("SELECT status,role FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+   if (!user || user.status==='deleted') throw notFound();
+   if (user.status!==expectedStatus) throw conflict();
+   if (user.role!=='user' && actor.role!=='super_admin') throw new ApiError(403,'FORBIDDEN','Требуется владелец панели');
+   if (action==='revoke') await db.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',[id]);
+  }
+  const status=action==='hide'?'suspended':action==='restore'?'active':expectedStatus;
+  await auditOperator(db,actor,{action:'user.'+action,type:'user',id,reason:reason.trim(),
+   before:{status:expectedStatus},after:{status}});
+  return {status};
  });
 }

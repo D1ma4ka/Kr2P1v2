@@ -57,13 +57,13 @@
 | [L80](P10_10_REQUIREMENTS.md#L80) | Событиями. | NOT IMPLEMENTED |
 | [L81](P10_10_REQUIREMENTS.md#L81) | Медалями. | NOT IMPLEMENTED |
 | [L82](P10_10_REQUIREMENTS.md#L82) | Предметами питомцев. | NOT IMPLEMENTED |
-| [L86](P10_10_REQUIREMENTS.md#L86) | Работа с жалобами. | NOT IMPLEMENTED |
+| [L86](P10_10_REQUIREMENTS.md#L86) | Работа с жалобами. | PASS |
 | [L87](P10_10_REQUIREMENTS.md#L87) | Пользовательским контентом. | NOT IMPLEMENTED |
-| [L88](P10_10_REQUIREMENTS.md#L88) | Предложениями исправлений. | NOT IMPLEMENTED |
-| [L89](P10_10_REQUIREMENTS.md#L89) | Ограничениями аккаунтов в пределах назначенных полномочий. | NOT IMPLEMENTED |
-| [L93](P10_10_REQUIREMENTS.md#L93) | Каталог. | NOT IMPLEMENTED |
-| [L94](P10_10_REQUIREMENTS.md#L94) | Пивоварни. | NOT IMPLEMENTED |
-| [L95](P10_10_REQUIREMENTS.md#L95) | Заведения. | NOT IMPLEMENTED |
+| [L88](P10_10_REQUIREMENTS.md#L88) | Предложениями исправлений. | PASS |
+| [L89](P10_10_REQUIREMENTS.md#L89) | Ограничениями аккаунтов в пределах назначенных полномочий. | PASS |
+| [L93](P10_10_REQUIREMENTS.md#L93) | Каталог. | PASS |
+| [L94](P10_10_REQUIREMENTS.md#L94) | Пивоварни. | PASS |
+| [L95](P10_10_REQUIREMENTS.md#L95) | Заведения. | PASS |
 | [L96](P10_10_REQUIREMENTS.md#L96) | Мероприятия. | NOT IMPLEMENTED |
 | [L97](P10_10_REQUIREMENTS.md#L97) | Графические материалы. | NOT IMPLEMENTED |
 | [L101](P10_10_REQUIREMENTS.md#L101) | Доступ к разрешенным агрегированным показателям без возможности изменять данные. | PASS |
@@ -136,31 +136,31 @@
 | [L201](P10_10_REQUIREMENTS.md#L201) | Фильтры. | NOT IMPLEMENTED |
 | [L202](P10_10_REQUIREMENTS.md#L202) | Сортировку. | NOT IMPLEMENTED |
 | [L203](P10_10_REQUIREMENTS.md#L203) | Пагинацию. | PASS |
-| [L204](P10_10_REQUIREMENTS.md#L204) | Дату регистрации. | NOT IMPLEMENTED |
+| [L204](P10_10_REQUIREMENTS.md#L204) | Дату регистрации. | PASS |
 | [L205](P10_10_REQUIREMENTS.md#L205) | Последнюю активность. | NOT IMPLEMENTED |
 | [L206](P10_10_REQUIREMENTS.md#L206) | Статус аккаунта. | PASS |
-| [L207](P10_10_REQUIREMENTS.md#L207) | Статус подтверждения почты. | NOT IMPLEMENTED |
+| [L207](P10_10_REQUIREMENTS.md#L207) | Статус подтверждения почты. | PASS |
 | [L213](P10_10_REQUIREMENTS.md#L213) | ID. | PASS |
 | [L214](P10_10_REQUIREMENTS.md#L214) | Никнейм. | PASS |
 | [L215](P10_10_REQUIREMENTS.md#L215) | Имя. | PASS |
 | [L216](P10_10_REQUIREMENTS.md#L216) | Аватар. | NOT IMPLEMENTED |
 | [L217](P10_10_REQUIREMENTS.md#L217) | Статус аккаунта. | PASS |
-| [L218](P10_10_REQUIREMENTS.md#L218) | Дату регистрации. | NOT IMPLEMENTED |
+| [L218](P10_10_REQUIREMENTS.md#L218) | Дату регистрации. | PASS |
 | [L219](P10_10_REQUIREMENTS.md#L219) | Социальную активность. | NOT IMPLEMENTED |
 | [L220](P10_10_REQUIREMENTS.md#L220) | Историю нарушений. | NOT IMPLEMENTED |
-| [L221](P10_10_REQUIREMENTS.md#L221) | Жалобы. | NOT IMPLEMENTED |
-| [L222](P10_10_REQUIREMENTS.md#L222) | Питомца. | NOT IMPLEMENTED |
-| [L223](P10_10_REQUIREMENTS.md#L223) | Баланс KrapiCoin. | NOT IMPLEMENTED |
-| [L224](P10_10_REQUIREMENTS.md#L224) | Историю административных действий. | NOT IMPLEMENTED |
+| [L221](P10_10_REQUIREMENTS.md#L221) | Жалобы. | PASS |
+| [L222](P10_10_REQUIREMENTS.md#L222) | Питомца. | PASS |
+| [L223](P10_10_REQUIREMENTS.md#L223) | Баланс KrapiCoin. | PASS |
+| [L224](P10_10_REQUIREMENTS.md#L224) | Историю административных действий. | PASS |
 | [L226](P10_10_REQUIREMENTS.md#L226) | Персональные данные должны быть доступны только ролям, которым они необходимы. | NOT IMPLEMENTED |
 | [L230](P10_10_REQUIREMENTS.md#L230) | Вынести предупреждение. | NOT IMPLEMENTED |
 | [L231](P10_10_REQUIREMENTS.md#L231) | Временно ограничить аккаунт. | NOT IMPLEMENTED |
-| [L232](P10_10_REQUIREMENTS.md#L232) | Заблокировать аккаунт с указанием причины. | NOT IMPLEMENTED |
-| [L233](P10_10_REQUIREMENTS.md#L233) | Разблокировать аккаунт. | NOT IMPLEMENTED |
+| [L232](P10_10_REQUIREMENTS.md#L232) | Заблокировать аккаунт с указанием причины. | PASS |
+| [L233](P10_10_REQUIREMENTS.md#L233) | Разблокировать аккаунт. | PASS |
 | [L234](P10_10_REQUIREMENTS.md#L234) | Ограничить публикацию контента. | NOT IMPLEMENTED |
-| [L235](P10_10_REQUIREMENTS.md#L235) | Отозвать активные сессии. | NOT IMPLEMENTED |
+| [L235](P10_10_REQUIREMENTS.md#L235) | Отозвать активные сессии. | PASS |
 | [L236](P10_10_REQUIREMENTS.md#L236) | Рассмотреть запрос на удаление аккаунта. | NOT IMPLEMENTED |
-| [L237](P10_10_REQUIREMENTS.md#L237) | Просмотреть статус процедуры удаления. | NOT IMPLEMENTED |
+| [L237](P10_10_REQUIREMENTS.md#L237) | Просмотреть статус процедуры удаления. | PASS |
 | [L239](P10_10_REQUIREMENTS.md#L239) | Не добавлять скрытый вход в аккаунт пользователя от его имени. | PASS |
 | [L241](P10_10_REQUIREMENTS.md#L241) | Не разрешать незаметное изменение пользовательских оценок, комментариев и персональной статистики. | PASS |
 | [L243](P10_10_REQUIREMENTS.md#L243) | Персональная блокировка между пользователями и административная блокировка аккаунта должны оставаться разными механизмами. | PASS |
@@ -170,24 +170,24 @@
 | Строка | Критерий | Статус |
 | --- | --- | --- |
 | [L247](P10_10_REQUIREMENTS.md#L247) | Создай полноценный инструмент управления каталогом. | NOT IMPLEMENTED |
-| [L253](P10_10_REQUIREMENTS.md#L253) | Создавать позиции. | NOT IMPLEMENTED |
-| [L254](P10_10_REQUIREMENTS.md#L254) | Редактировать позиции. | NOT IMPLEMENTED |
-| [L255](P10_10_REQUIREMENTS.md#L255) | Архивировать позиции. | NOT IMPLEMENTED |
+| [L253](P10_10_REQUIREMENTS.md#L253) | Создавать позиции. | PASS |
+| [L254](P10_10_REQUIREMENTS.md#L254) | Редактировать позиции. | PASS |
+| [L255](P10_10_REQUIREMENTS.md#L255) | Архивировать позиции. | PASS |
 | [L256](P10_10_REQUIREMENTS.md#L256) | Добавлять изображения. | NOT IMPLEMENTED |
-| [L257](P10_10_REQUIREMENTS.md#L257) | Изменять названия. | NOT IMPLEMENTED |
-| [L258](P10_10_REQUIREMENTS.md#L258) | Указывать пивоварню. | NOT IMPLEMENTED |
-| [L259](P10_10_REQUIREMENTS.md#L259) | Указывать стиль. | NOT IMPLEMENTED |
-| [L260](P10_10_REQUIREMENTS.md#L260) | Указывать ABV и IBU. | NOT IMPLEMENTED |
-| [L261](P10_10_REQUIREMENTS.md#L261) | Добавлять описание. | NOT IMPLEMENTED |
-| [L262](P10_10_REQUIREMENTS.md#L262) | Указывать объем. | NOT IMPLEMENTED |
-| [L263](P10_10_REQUIREMENTS.md#L263) | Указывать тип упаковки. | NOT IMPLEMENTED |
-| [L264](P10_10_REQUIREMENTS.md#L264) | Добавлять и исправлять штрихкоды. | NOT IMPLEMENTED |
-| [L265](P10_10_REQUIREMENTS.md#L265) | Указывать источники информации. | NOT IMPLEMENTED |
+| [L257](P10_10_REQUIREMENTS.md#L257) | Изменять названия. | PASS |
+| [L258](P10_10_REQUIREMENTS.md#L258) | Указывать пивоварню. | PASS |
+| [L259](P10_10_REQUIREMENTS.md#L259) | Указывать стиль. | PASS |
+| [L260](P10_10_REQUIREMENTS.md#L260) | Указывать ABV и IBU. | PASS |
+| [L261](P10_10_REQUIREMENTS.md#L261) | Добавлять описание. | PASS |
+| [L262](P10_10_REQUIREMENTS.md#L262) | Указывать объем. | PASS |
+| [L263](P10_10_REQUIREMENTS.md#L263) | Указывать тип упаковки. | PASS |
+| [L264](P10_10_REQUIREMENTS.md#L264) | Добавлять и исправлять штрихкоды. | PASS |
+| [L265](P10_10_REQUIREMENTS.md#L265) | Указывать источники информации. | PASS |
 | [L266](P10_10_REQUIREMENTS.md#L266) | Просматривать историю изменений. | NOT IMPLEMENTED |
 | [L268](P10_10_REQUIREMENTS.md#L268) | Сохранить утвержденный принцип KraPiva: разные варианты упаковки одного пива могут быть отдельными позициями каталога. | PASS |
 | [L270](P10_10_REQUIREMENTS.md#L270) | Не объединять позиции только на основании одинакового названия. | PASS |
 | [L276](P10_10_REQUIREMENTS.md#L276) | Названия. | NOT IMPLEMENTED |
-| [L277](P10_10_REQUIREMENTS.md#L277) | Пивоварни. | NOT IMPLEMENTED |
+| [L277](P10_10_REQUIREMENTS.md#L277) | Пивоварни. | PASS |
 | [L278](P10_10_REQUIREMENTS.md#L278) | Стиля. | NOT IMPLEMENTED |
 | [L279](P10_10_REQUIREMENTS.md#L279) | Крепости. | NOT IMPLEMENTED |
 | [L280](P10_10_REQUIREMENTS.md#L280) | Штрихкода. | NOT IMPLEMENTED |
@@ -198,20 +198,20 @@
 | [L288](P10_10_REQUIREMENTS.md#L288) | Сохранять связанные чекины, оценки, коллекции и другие пользовательские данные. | NOT IMPLEMENTED |
 | [L290](P10_10_REQUIREMENTS.md#L290) | Предусмотреть журнал объединения и контролируемое восстановление ошибочно объединенных записей. | NOT IMPLEMENTED |
 | [L294](P10_10_REQUIREMENTS.md#L294) | Подготовить инструмент загрузки большого каталога через CSV и, при возможности использования безопасных библиотек, XLSX. | NOT IMPLEMENTED |
-| [L296](P10_10_REQUIREMENTS.md#L296) | Поддержать импорт не менее 10 000 позиций. | NOT IMPLEMENTED |
-| [L300](P10_10_REQUIREMENTS.md#L300) | Скачивание шаблона. | NOT IMPLEMENTED |
-| [L301](P10_10_REQUIREMENTS.md#L301) | Загрузку файла. | NOT IMPLEMENTED |
-| [L302](P10_10_REQUIREMENTS.md#L302) | Сопоставление столбцов. | NOT IMPLEMENTED |
-| [L303](P10_10_REQUIREMENTS.md#L303) | Предварительную проверку. | NOT IMPLEMENTED |
-| [L304](P10_10_REQUIREMENTS.md#L304) | Dry run без изменения основной базы. | NOT IMPLEMENTED |
-| [L305](P10_10_REQUIREMENTS.md#L305) | Обнаружение дублей. | NOT IMPLEMENTED |
-| [L306](P10_10_REQUIREMENTS.md#L306) | Проверку штрихкодов. | NOT IMPLEMENTED |
-| [L307](P10_10_REQUIREMENTS.md#L307) | Проверку обязательных полей. | NOT IMPLEMENTED |
-| [L308](P10_10_REQUIREMENTS.md#L308) | Отчет об ошибках. | NOT IMPLEMENTED |
+| [L296](P10_10_REQUIREMENTS.md#L296) | Поддержать импорт не менее 10 000 позиций. | PASS |
+| [L300](P10_10_REQUIREMENTS.md#L300) | Скачивание шаблона. | PASS |
+| [L301](P10_10_REQUIREMENTS.md#L301) | Загрузку файла. | PASS |
+| [L302](P10_10_REQUIREMENTS.md#L302) | Сопоставление столбцов. | PASS |
+| [L303](P10_10_REQUIREMENTS.md#L303) | Предварительную проверку. | PASS |
+| [L304](P10_10_REQUIREMENTS.md#L304) | Dry run без изменения основной базы. | PASS |
+| [L305](P10_10_REQUIREMENTS.md#L305) | Обнаружение дублей. | PASS |
+| [L306](P10_10_REQUIREMENTS.md#L306) | Проверку штрихкодов. | PASS |
+| [L307](P10_10_REQUIREMENTS.md#L307) | Проверку обязательных полей. | PASS |
+| [L308](P10_10_REQUIREMENTS.md#L308) | Отчет об ошибках. | PASS |
 | [L309](P10_10_REQUIREMENTS.md#L309) | Прогресс импорта. | NOT IMPLEMENTED |
-| [L310](P10_10_REQUIREMENTS.md#L310) | Повторный безопасный запуск. | NOT IMPLEMENTED |
-| [L311](P10_10_REQUIREMENTS.md#L311) | Отмену или контролируемый откат импорта. | NOT IMPLEMENTED |
-| [L312](P10_10_REQUIREMENTS.md#L312) | Экспорт ошибочных строк. | NOT IMPLEMENTED |
+| [L310](P10_10_REQUIREMENTS.md#L310) | Повторный безопасный запуск. | PASS |
+| [L311](P10_10_REQUIREMENTS.md#L311) | Отмену или контролируемый откат импорта. | PASS |
+| [L312](P10_10_REQUIREMENTS.md#L312) | Экспорт ошибочных строк. | PASS |
 | [L314](P10_10_REQUIREMENTS.md#L314) | Не загружать автоматически данные из сторонних источников без подтверждения прав на их использование. | PASS |
 | [L316](P10_10_REQUIREMENTS.md#L316) | Подготовить архитектуру для будущего автоматизированного наполнения каталога. | NOT IMPLEMENTED |
 
@@ -220,14 +220,14 @@
 | Строка | Критерий | Статус |
 | --- | --- | --- |
 | [L320](P10_10_REQUIREMENTS.md#L320) | Создай раздел «Пивоварни». | NOT IMPLEMENTED |
-| [L324](P10_10_REQUIREMENTS.md#L324) | Создание и редактирование карточек. | NOT IMPLEMENTED |
-| [L325](P10_10_REQUIREMENTS.md#L325) | Название. | NOT IMPLEMENTED |
+| [L324](P10_10_REQUIREMENTS.md#L324) | Создание и редактирование карточек. | PASS |
+| [L325](P10_10_REQUIREMENTS.md#L325) | Название. | PASS |
 | [L326](P10_10_REQUIREMENTS.md#L326) | Логотип. | NOT IMPLEMENTED |
-| [L327](P10_10_REQUIREMENTS.md#L327) | Описание. | NOT IMPLEMENTED |
-| [L328](P10_10_REQUIREMENTS.md#L328) | Страна. | NOT IMPLEMENTED |
-| [L329](P10_10_REQUIREMENTS.md#L329) | Город. | NOT IMPLEMENTED |
-| [L330](P10_10_REQUIREMENTS.md#L330) | Адрес. | NOT IMPLEMENTED |
-| [L331](P10_10_REQUIREMENTS.md#L331) | Сайт. | NOT IMPLEMENTED |
+| [L327](P10_10_REQUIREMENTS.md#L327) | Описание. | PASS |
+| [L328](P10_10_REQUIREMENTS.md#L328) | Страна. | PASS |
+| [L329](P10_10_REQUIREMENTS.md#L329) | Город. | PASS |
+| [L330](P10_10_REQUIREMENTS.md#L330) | Адрес. | PASS |
+| [L331](P10_10_REQUIREMENTS.md#L331) | Сайт. | PASS |
 | [L332](P10_10_REQUIREMENTS.md#L332) | Социальные сети. | NOT IMPLEMENTED |
 | [L333](P10_10_REQUIREMENTS.md#L333) | Связанные позиции каталога. | NOT IMPLEMENTED |
 | [L334](P10_10_REQUIREMENTS.md#L334) | Связанные мероприятия. | NOT IMPLEMENTED |
@@ -247,32 +247,32 @@
 | Строка | Критерий | Статус |
 | --- | --- | --- |
 | [L353](P10_10_REQUIREMENTS.md#L353) | Создай раздел «Заведения». | NOT IMPLEMENTED |
-| [L357](P10_10_REQUIREMENTS.md#L357) | Создание и редактирование карточек. | NOT IMPLEMENTED |
-| [L358](P10_10_REQUIREMENTS.md#L358) | Название. | NOT IMPLEMENTED |
+| [L357](P10_10_REQUIREMENTS.md#L357) | Создание и редактирование карточек. | PASS |
+| [L358](P10_10_REQUIREMENTS.md#L358) | Название. | PASS |
 | [L359](P10_10_REQUIREMENTS.md#L359) | Фотографии. | NOT IMPLEMENTED |
-| [L360](P10_10_REQUIREMENTS.md#L360) | Тип заведения. | NOT IMPLEMENTED |
-| [L361](P10_10_REQUIREMENTS.md#L361) | Адрес. | NOT IMPLEMENTED |
-| [L362](P10_10_REQUIREMENTS.md#L362) | Город. | NOT IMPLEMENTED |
-| [L363](P10_10_REQUIREMENTS.md#L363) | Координаты. | NOT IMPLEMENTED |
-| [L364](P10_10_REQUIREMENTS.md#L364) | Время работы. | NOT IMPLEMENTED |
-| [L365](P10_10_REQUIREMENTS.md#L365) | Контактные данные. | NOT IMPLEMENTED |
+| [L360](P10_10_REQUIREMENTS.md#L360) | Тип заведения. | PASS |
+| [L361](P10_10_REQUIREMENTS.md#L361) | Адрес. | PASS |
+| [L362](P10_10_REQUIREMENTS.md#L362) | Город. | PASS |
+| [L363](P10_10_REQUIREMENTS.md#L363) | Координаты. | PASS |
+| [L364](P10_10_REQUIREMENTS.md#L364) | Время работы. | PASS |
+| [L365](P10_10_REQUIREMENTS.md#L365) | Контактные данные. | PASS |
 | [L366](P10_10_REQUIREMENTS.md#L366) | Социальные сети. | NOT IMPLEMENTED |
 | [L367](P10_10_REQUIREMENTS.md#L367) | Описание. | NOT IMPLEMENTED |
-| [L368](P10_10_REQUIREMENTS.md#L368) | Меню. | NOT IMPLEMENTED |
+| [L368](P10_10_REQUIREMENTS.md#L368) | Меню. | PASS |
 | [L369](P10_10_REQUIREMENTS.md#L369) | События. | NOT IMPLEMENTED |
 | [L370](P10_10_REQUIREMENTS.md#L370) | Количество подписчиков. | NOT IMPLEMENTED |
 | [L371](P10_10_REQUIREMENTS.md#L371) | Агрегированные оценки. | NOT IMPLEMENTED |
 | [L372](P10_10_REQUIREMENTS.md#L372) | Статус работы заведения. | NOT IMPLEMENTED |
 | [L373](P10_10_REQUIREMENTS.md#L373) | Статус подтверждения бизнеса. | NOT IMPLEMENTED |
 | [L375](P10_10_REQUIREMENTS.md#L375) | Добавить возможность выбора координат через карту при наличии действующего лицензированного картографического сервиса. | BLOCKED |
-| [L377](P10_10_REQUIREMENTS.md#L377) | Если ключ отсутствует, использовать ручной ввод координат и не имитировать доступную карту. | NOT IMPLEMENTED |
-| [L383](P10_10_REQUIREMENTS.md#L383) | Добавлять позиции из общего каталога. | NOT IMPLEMENTED |
-| [L384](P10_10_REQUIREMENTS.md#L384) | Указывать наличие. | NOT IMPLEMENTED |
-| [L385](P10_10_REQUIREMENTS.md#L385) | Указывать объем подачи. | NOT IMPLEMENTED |
-| [L386](P10_10_REQUIREMENTS.md#L386) | Указывать цену при необходимости. | NOT IMPLEMENTED |
-| [L387](P10_10_REQUIREMENTS.md#L387) | Обновлять меню. | NOT IMPLEMENTED |
-| [L388](P10_10_REQUIREMENTS.md#L388) | Архивировать отсутствующие позиции. | NOT IMPLEMENTED |
-| [L389](P10_10_REQUIREMENTS.md#L389) | Просматривать дату последнего обновления. | NOT IMPLEMENTED |
+| [L377](P10_10_REQUIREMENTS.md#L377) | Если ключ отсутствует, использовать ручной ввод координат и не имитировать доступную карту. | PASS |
+| [L383](P10_10_REQUIREMENTS.md#L383) | Добавлять позиции из общего каталога. | PASS |
+| [L384](P10_10_REQUIREMENTS.md#L384) | Указывать наличие. | PASS |
+| [L385](P10_10_REQUIREMENTS.md#L385) | Указывать объем подачи. | PASS |
+| [L386](P10_10_REQUIREMENTS.md#L386) | Указывать цену при необходимости. | PASS |
+| [L387](P10_10_REQUIREMENTS.md#L387) | Обновлять меню. | PASS |
+| [L388](P10_10_REQUIREMENTS.md#L388) | Архивировать отсутствующие позиции. | PASS |
+| [L389](P10_10_REQUIREMENTS.md#L389) | Просматривать дату последнего обновления. | PASS |
 | [L391](P10_10_REQUIREMENTS.md#L391) | В будущем управление меню будет передано подтвержденным представителям заведений через KraPiva for Business. | NOT IMPLEMENTED |
 
 ## 8. Модерация
@@ -280,27 +280,27 @@
 | Строка | Критерий | Статус |
 | --- | --- | --- |
 | [L395](P10_10_REQUIREMENTS.md#L395) | Создай единый центр модерации. | NOT IMPLEMENTED |
-| [L399](P10_10_REQUIREMENTS.md#L399) | Жалобы на пользователей. | NOT IMPLEMENTED |
-| [L400](P10_10_REQUIREMENTS.md#L400) | Жалобы на чекины. | NOT IMPLEMENTED |
-| [L401](P10_10_REQUIREMENTS.md#L401) | Жалобы на комментарии. | NOT IMPLEMENTED |
+| [L399](P10_10_REQUIREMENTS.md#L399) | Жалобы на пользователей. | PASS |
+| [L400](P10_10_REQUIREMENTS.md#L400) | Жалобы на чекины. | PASS |
+| [L401](P10_10_REQUIREMENTS.md#L401) | Жалобы на комментарии. | PASS |
 | [L402](P10_10_REQUIREMENTS.md#L402) | Жалобы на фотографии. | NOT IMPLEMENTED |
 | [L403](P10_10_REQUIREMENTS.md#L403) | Жалобы на бизнес-контент при его появлении. | NOT IMPLEMENTED |
-| [L404](P10_10_REQUIREMENTS.md#L404) | Предложения исправления каталога. | NOT IMPLEMENTED |
-| [L405](P10_10_REQUIREMENTS.md#L405) | Предложения исправления штрихкодов. | NOT IMPLEMENTED |
-| [L406](P10_10_REQUIREMENTS.md#L406) | Предложения исправления заведений и пивоварен. | NOT IMPLEMENTED |
+| [L404](P10_10_REQUIREMENTS.md#L404) | Предложения исправления каталога. | PASS |
+| [L405](P10_10_REQUIREMENTS.md#L405) | Предложения исправления штрихкодов. | PASS |
+| [L406](P10_10_REQUIREMENTS.md#L406) | Предложения исправления заведений и пивоварен. | PASS |
 | [L408](P10_10_REQUIREMENTS.md#L408) | Использовать существующие механизмы P10.7 и P10.8. | NOT IMPLEMENTED |
-| [L412](P10_10_REQUIREMENTS.md#L412) | Очередь обращений. | NOT IMPLEMENTED |
+| [L412](P10_10_REQUIREMENTS.md#L412) | Очередь обращений. | PASS |
 | [L413](P10_10_REQUIREMENTS.md#L413) | Фильтрацию по типу и статусу. | NOT IMPLEMENTED |
 | [L414](P10_10_REQUIREMENTS.md#L414) | Приоритет обращения. | NOT IMPLEMENTED |
 | [L415](P10_10_REQUIREMENTS.md#L415) | Назначение ответственного. | NOT IMPLEMENTED |
 | [L416](P10_10_REQUIREMENTS.md#L416) | Просмотр исходного контента в пределах полномочий. | NOT IMPLEMENTED |
-| [L417](P10_10_REQUIREMENTS.md#L417) | Принятие решения. | NOT IMPLEMENTED |
-| [L418](P10_10_REQUIREMENTS.md#L418) | Запрос уточнения. | NOT IMPLEMENTED |
-| [L419](P10_10_REQUIREMENTS.md#L419) | Причину решения. | NOT IMPLEMENTED |
+| [L417](P10_10_REQUIREMENTS.md#L417) | Принятие решения. | PASS |
+| [L418](P10_10_REQUIREMENTS.md#L418) | Запрос уточнения. | PASS |
+| [L419](P10_10_REQUIREMENTS.md#L419) | Причину решения. | PASS |
 | [L420](P10_10_REQUIREMENTS.md#L420) | Уведомление пользователя. | NOT IMPLEMENTED |
 | [L421](P10_10_REQUIREMENTS.md#L421) | Историю рассмотрения. | NOT IMPLEMENTED |
 | [L422](P10_10_REQUIREMENTS.md#L422) | Возможность пересмотра решения. | NOT IMPLEMENTED |
-| [L424](P10_10_REQUIREMENTS.md#L424) | Для пользовательских исправлений показывать старое и предлагаемое значение. | NOT IMPLEMENTED |
+| [L424](P10_10_REQUIREMENTS.md#L424) | Для пользовательских исправлений показывать старое и предлагаемое значение. | PASS |
 | [L426](P10_10_REQUIREMENTS.md#L426) | Не применять исправления без подтверждения модератором. | PASS |
 | [L428](P10_10_REQUIREMENTS.md#L428) | Не удалять материалы необратимо без соответствующего основания и полномочий. | PASS |
 | [L430](P10_10_REQUIREMENTS.md#L430) | Не показывать личность автора жалобы пользователю, на которого она поступила. | PASS |
@@ -612,11 +612,11 @@
 | [L840](P10_10_REQUIREMENTS.md#L840) | Разграничение ролей. | PASS |
 | [L841](P10_10_REQUIREMENTS.md#L841) | Попытки обхода прав доступа. | PASS |
 | [L842](P10_10_REQUIREMENTS.md#L842) | Управление тестовыми пользователями. | NOT IMPLEMENTED |
-| [L843](P10_10_REQUIREMENTS.md#L843) | Модерацию. | NOT IMPLEMENTED |
-| [L844](P10_10_REQUIREMENTS.md#L844) | Исправления каталога. | NOT IMPLEMENTED |
-| [L845](P10_10_REQUIREMENTS.md#L845) | Создание пивоварен и заведений. | NOT IMPLEMENTED |
-| [L846](P10_10_REQUIREMENTS.md#L846) | Массовый импорт каталога. | NOT IMPLEMENTED |
-| [L847](P10_10_REQUIREMENTS.md#L847) | Обнаружение дублей. | NOT IMPLEMENTED |
+| [L843](P10_10_REQUIREMENTS.md#L843) | Модерацию. | PASS |
+| [L844](P10_10_REQUIREMENTS.md#L844) | Исправления каталога. | PASS |
+| [L845](P10_10_REQUIREMENTS.md#L845) | Создание пивоварен и заведений. | PASS |
+| [L846](P10_10_REQUIREMENTS.md#L846) | Массовый импорт каталога. | PASS |
+| [L847](P10_10_REQUIREMENTS.md#L847) | Обнаружение дублей. | PASS |
 | [L848](P10_10_REQUIREMENTS.md#L848) | Создание мероприятий. | NOT IMPLEMENTED |
 | [L849](P10_10_REQUIREMENTS.md#L849) | Добавление медалей. | NOT IMPLEMENTED |
 | [L850](P10_10_REQUIREMENTS.md#L850) | Добавление предметов питомцев. | NOT IMPLEMENTED |
@@ -694,10 +694,10 @@
 | [L952](P10_10_REQUIREMENTS.md#L952) | Как создать первого администратора. | PASS |
 | [L953](P10_10_REQUIREMENTS.md#L953) | Как войти в систему. | PASS |
 | [L954](P10_10_REQUIREMENTS.md#L954) | Как настроить двухфакторную аутентификацию. | PASS |
-| [L955](P10_10_REQUIREMENTS.md#L955) | Как добавить пиво. | NOT IMPLEMENTED |
-| [L956](P10_10_REQUIREMENTS.md#L956) | Как загрузить большой каталог. | NOT IMPLEMENTED |
-| [L957](P10_10_REQUIREMENTS.md#L957) | Как исправить карточку. | NOT IMPLEMENTED |
-| [L958](P10_10_REQUIREMENTS.md#L958) | Как добавить заведение. | NOT IMPLEMENTED |
+| [L955](P10_10_REQUIREMENTS.md#L955) | Как добавить пиво. | PASS |
+| [L956](P10_10_REQUIREMENTS.md#L956) | Как загрузить большой каталог. | PASS |
+| [L957](P10_10_REQUIREMENTS.md#L957) | Как исправить карточку. | PASS |
+| [L958](P10_10_REQUIREMENTS.md#L958) | Как добавить заведение. | PASS |
 | [L959](P10_10_REQUIREMENTS.md#L959) | Как создать мероприятие. | NOT IMPLEMENTED |
 | [L960](P10_10_REQUIREMENTS.md#L960) | Как добавить медаль. | NOT IMPLEMENTED |
 | [L961](P10_10_REQUIREMENTS.md#L961) | Как добавить одежду или декор питомца. | NOT IMPLEMENTED |

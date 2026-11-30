@@ -223,3 +223,16 @@ dialog::backdrop { background: #14291ccb; }
   .login-form { margin-top: 1rem; }
   .record { flex-wrap: wrap; }
 }
+
+textarea {
+  font: inherit; width: 100%; min-height: 4.5rem; padding: .6rem .75rem; border: 1px solid var(--border);
+  border-radius: .55rem; background: var(--surface); color: var(--text); resize: vertical;
+}
+.check-field { display: flex; align-items: center; gap: .65rem; min-height: 42px; }
+.check-field input { order: -1; width: 1.15rem; min-height: 1.15rem; padding: 0; }
+.attribute-list { display: grid; grid-template-columns: minmax(9rem,1fr) minmax(0,2fr); gap: .65rem 1rem; margin: .5rem 0; }
+.attribute-list dt { color: var(--muted); }
+.attribute-list dd { margin: 0; overflow-wrap: anywhere; }
+.lookup-results { display: grid; max-height: 12rem; overflow: auto; }
+.lookup-choice { justify-content: flex-start; text-align: left; }
+.list-toolbar { justify-content: space-between; }

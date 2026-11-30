@@ -25,7 +25,7 @@ async function eraseDueAccount(pool:pg.Pool) {
       SELECT storage_key FROM media_assets WHERE owner_id=$1 UNION SELECT thumbnail_key FROM media_assets
       WHERE owner_id=$1 AND thumbnail_key IS NOT NULL ON CONFLICT DO NOTHING`,args);
     for (const sql of [
-      `DELETE FROM audit_events WHERE actor_id=$1 OR entity_id IN (${removedSubjects})`,
+      `DELETE FROM audit_events WHERE admin_result IS NULL AND (actor_id=$1 OR entity_id IN (${removedSubjects}))`,
       `DELETE FROM moderation_holds WHERE subject_id IN (${removedSubjects})`,
       `DELETE FROM reports WHERE reporter_id=$1 OR subject_id IN (${removedSubjects})`,
       'DELETE FROM badge_pins WHERE user_id=$1','DELETE FROM user_badges WHERE user_id=$1',

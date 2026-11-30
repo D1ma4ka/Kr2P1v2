@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import {isDeepStrictEqual} from 'node:util';
@@ -11,7 +12,7 @@ import {requireModerator} from './proposals.js';
 import {applyChanges,changesFor,correctionFields,evidenceLink,target,type Change,type CorrectionType} from './correction-fields.js';
 
 const statuses=['pending','accepted','rejected','needs_info'] as const;
-type Decision='accepted'|'rejected'|'needs_info'|'restored';
+export type Decision='accepted'|'rejected'|'needs_info'|'restored';
 interface Submission {
  id:string; targetType:CorrectionType; targetKey:string; field:string; proposedValue:string;
  comment?:string; sourceUrl?:string; evidenceId?:string; rightsConfirmed?:boolean;
@@ -36,7 +37,7 @@ function text(value:string|undefined) {
  if(trimmed?.includes('\0')) throw new ApiError(422,'INVALID_CORRECTION','Проверьте текст предложения');
  return trimmed||null;
 }
-async function addHistory(db:pg.PoolClient,id:string,version:number,actor:string,action:string,note:string|null,changes:Change[]|null=null) {
+async function addHistory(db:pg.PoolClient,id:string,version:number,actor:string|null,action:string,note:string|null,changes:Change[]|null=null) {
  await db.query('INSERT INTO catalog_correction_history(correction_id,version,actor_id,action,note,changes) VALUES($1,$2,$3,$4,$5,$6)',
   [id,version,actor,action,note,changes===null?null:JSON.stringify(changes)]);
 }
@@ -108,11 +109,11 @@ async function clarify(pool:pg.Pool,user:string,id:string,version:number,note:st
  });
 }
 
-async function decide(
- pool:pg.Pool,actor:string,id:string,body:{version:number;action:Decision;reason:string;value?:string},allowTest:boolean,
+export async function decide(
+ pool:pg.Pool,actor:PlatformOperator,id:string,body:{version:number;action:Decision;reason:string;value?:string},allowTest:boolean,
 ) {
  return transaction(pool,async db=>{
-  await requireModerator(db,actor);
+  await authorizeOperator(db,actor,'corrections');
   const row=(await db.query('SELECT * FROM catalog_corrections WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!row) throw notFound();
   const reason=text(body.reason);
@@ -143,9 +144,9 @@ async function decide(
   const updated=(await db.query(`UPDATE catalog_corrections SET status=$2,decision=$3,applied_change=$4,
     updated_at=now(),version=version+1 WHERE id=$1 RETURNING ${columns}`,
     [id,body.action==='restored'?'rejected':body.action,reason,body.action==='accepted'?JSON.stringify(changes):row.applied_change===null?null:JSON.stringify(row.applied_change)])).rows[0];
-  await addHistory(db,id,updated.version,actor,body.action,reason,changes);
-  await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason) VALUES($1,$2,'catalog_correction',$3,$4)",
-   [actor,'catalog.correction.'+body.action,id,reason]);
+  await addHistory(db,id,updated.version,consumerActor(actor),body.action,reason,changes);
+  await auditOperator(db,actor,{action:'catalog.correction.'+body.action,type:'catalog_correction',id,reason,
+   before:{status:row.status,version:row.version},after:{status:updated.status,version:updated.version}});
   return updated;
  });
 }

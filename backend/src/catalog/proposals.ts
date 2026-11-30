@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
@@ -95,9 +96,9 @@ export async function similarPositions(db:Db,input:{name:string;breweryName:stri
  return rows.rows.map(row=>({...row,score:Number(row.score)}));
 }
 export interface Decision {version:number;action:'accept'|'reject'|'link';reason:string;positionId?:string;breweryId?:string;releaseId?:string;allowDuplicate?:boolean;}
-export async function decide(pool:pg.Pool,user:string,id:string,input:Decision) {
+export async function decide(pool:pg.Pool,user:PlatformOperator,id:string,input:Decision) {
  return transaction(pool,async db=>{
-  await requireModerator(db,user);
+  await authorizeOperator(db,user,'proposals');
   await db.query('SELECT pg_advisory_xact_lock(220024)');
   const row=(await db.query('SELECT * FROM position_proposals WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!row) throw notFound();
@@ -137,15 +138,16 @@ export async function decide(pool:pg.Pool,user:string,id:string,input:Decision) 
    if(old.rows[0]&&old.rows[0].position_id!==positionId) throw new ApiError(409,'BARCODE_CONFLICT','Код уже связан с другой позицией');
    if(!old.rowCount) await db.query("INSERT INTO barcode_mappings(position_id,gtin,source,status) VALUES($1,$2,$3,'verified')",[positionId,data.gtin,data.source]);
   }
-  const result=await db.query(`UPDATE position_proposals SET status=$2,position_id=$3,moderator_id=$4,decision_reason=$5,decided_at=now(),version=version+1 WHERE id=$1 RETURNING ${columns}`,[id,input.action==='reject'?'rejected':'accepted',positionId,user,input.reason]);
-  await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason) VALUES($1,$2,'position_proposal',$3,$4)",[user,'catalog.'+input.action,id,input.reason]);
+  const result=await db.query(`UPDATE position_proposals SET status=$2,position_id=$3,moderator_id=$4,decision_reason=$5,decided_at=now(),version=version+1 WHERE id=$1 RETURNING ${columns}`,[id,input.action==='reject'?'rejected':'accepted',positionId,consumerActor(user),input.reason]);
+  await auditOperator(db,user,{action:'catalog.'+input.action,type:'position_proposal',id,reason:input.reason,
+   before:{status:row.status,version:row.version},after:{status:result.rows[0].status,positionId}});
   return result.rows[0];
  });
 }
-export async function merge(pool:pg.Pool,user:string,from:string,to:string,reason:string) {
+export async function merge(pool:pg.Pool,user:PlatformOperator,from:string,to:string,reason:string) {
  if(from===to) throw new ApiError(422,'INVALID_MERGE','Нельзя объединить позицию с собой');
  return transaction(pool,async db=>{
-  await requireModerator(db,user);await db.query('SELECT pg_advisory_xact_lock(220024)');
+  await authorizeOperator(db,user,'catalog');await db.query('SELECT pg_advisory_xact_lock(220024)');
   const canonical=await position(db,to);
   if(canonical.id===from) throw new ApiError(422,'INVALID_MERGE','Циклическое объединение запрещено');
   const source=await db.query("SELECT id FROM beer_positions WHERE id=$1 AND status='verified' FOR UPDATE",[from]);
@@ -158,7 +160,8 @@ export async function merge(pool:pg.Pool,user:string,from:string,to:string,reaso
   await db.query('UPDATE position_proposals SET position_id=$2 WHERE position_id=$1',[from,target]);
   await db.query("UPDATE beer_positions SET merged_into_id=$2,updated_at=now() WHERE merged_into_id=$1",[from,target]);
   await db.query("UPDATE beer_positions SET status='merged',merged_into_id=$2,updated_at=now() WHERE id=$1",[from,target]);
-  await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason) VALUES($1,'catalog.merge','position',$2,$3)",[user,from,JSON.stringify({target,reason})]);
+  await auditOperator(db,user,{action:'catalog.merge',type:'position',id:from,
+   reason:typeof user==='string'?JSON.stringify({target,reason}):reason,after:{target}});
   return position(db,from);
  });
 }

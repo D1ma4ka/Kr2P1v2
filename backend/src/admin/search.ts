@@ -18,6 +18,8 @@ const sources = {
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
     subject_id::text AS detail, status AS state FROM reports`,
+  proposals: `SELECT id::text,coalesce(proposed_data->>'name','Предложение') AS title,
+    coalesce(proposed_data->>'breweryName','') AS detail,status AS state FROM position_proposals`,
   corrections: `SELECT id::text, target_label AS title, '' AS detail, status AS state FROM catalog_corrections`,
   events: `SELECT e.id::text, e.title, v.name AS detail, CASE WHEN e.published THEN 'published' ELSE 'draft' END AS state
     FROM discovery_events e JOIN venues v ON v.id=e.venue_id WHERE NOT v.is_test OR $3::boolean`,

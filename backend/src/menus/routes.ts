@@ -26,6 +26,10 @@ export const menu = s.object({
  })},
 });
 const expected = {expectedRevision:s.version};
+export const draftInput = s.object({
+   expectedRevision:{...s.version,minimum:0},source:text(500),
+   sections:{type:'array',maxItems:40,items:section},items:{type:'array',maxItems:250,items:item},
+});
 const result = s.object({revision:s.version});
 
 export async function menuRoutes(app: FastifyInstance, pool: pg.Pool, allowTest: boolean) {
@@ -41,10 +45,7 @@ export async function menuRoutes(app: FastifyInstance, pool: pg.Pool, allowTest:
  }
  app.put<{Params:{id:string};Body:menus.Draft}>(base+'/draft', {
   bodyLimit:256*1024,
-  schema:{...secure,body:s.object({
-   expectedRevision:{...s.version,minimum:0},source:text(500),
-   sections:{type:'array',maxItems:40,items:section},items:{type:'array',maxItems:250,items:item},
-  }),response:{...s.errors,200:result}},
+  schema:{...secure,body:draftInput,response:{...s.errors,200:result}},
  }, req => menus.saveDraft(pool,req.userId,req.params.id,allowTest,req.body));
  const params = s.object({id:s.uuid,positionId:s.uuid});
  app.put<{Params:{id:string;positionId:string};Body:menus.Offer & {expectedRevision:number}}>(base+'/draft/items/:positionId', {

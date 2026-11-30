@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import {creditActivity} from '../pets/repository.js';
 import type pg from 'pg';
 import {createHash} from 'node:crypto';
@@ -7,7 +8,7 @@ import {requireModerator} from '../catalog/proposals.js';
 import * as diary from '../checkins/queries.js';
 export type VenueScope = 'all'|'visited'|'saved';
 export interface VenueQuery {scope?:VenueScope;q?:string;city?:string;type?:string;bbox?:string;limit?:string;cursor?:string;status?:string;}
-export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;}
+export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;openingHours?:string|null;contacts?:string|null;menuNotice?:string|null;}
 const cols=`v.id,v.name,v.type,v.city,v.country,v.address,v.source,v.latitude,v.longitude,
  v.opening_hours AS "openingHours",v.contacts,v.menu_notice AS "menuNotice",v.duplicate_of AS "duplicateOf",
  v.coordinates_source AS "coordinatesSource",v.coordinates_verified_at AS "coordinatesVerifiedAt",
@@ -107,19 +108,20 @@ export async function changeSaved(pool:pg.Pool,user:string,id:string,saved:boole
  });
 }
 
-export async function save(pool:pg.Pool,actor:string,id:string,input:VenueInput,allowTest:boolean) {
+export async function save(pool:pg.Pool,actor:PlatformOperator,id:string,input:VenueInput,allowTest:boolean) {
  return transaction(pool,async db=>{
-  await requireModerator(db,actor);
+  await authorizeOperator(db,actor,'venues');
   if(input.testOnly&&!allowTest)throw new ApiError(422,'TEST_ONLY','Тестовые заведения запрещены в production');
   if(!input.name.trim()||!input.city.trim()||!input.source.trim())throw new ApiError(422,'SOURCE_REQUIRED','Нужны название, город и источник');
   if((input.latitude===null)!==(input.longitude===null)||input.latitude!==null&&!input.coordinatesSource?.trim())throw new ApiError(422,'COORDINATE_SOURCE_REQUIRED','Подтвердите координаты отдельным источником');
   if(input.latitude===null&&input.coordinatesSource!==null)throw new ApiError(422,'INVALID_COORDINATES','Источник координат задан без координат');
   if(input.imageAssetId) {
    if(!input.rightsConfirmed||!input.imageSource?.trim())throw new ApiError(422,'IMAGE_RIGHTS_REQUIRED','Подтвердите источник и права на фото');
-   const asset=await db.query("SELECT id FROM media_assets WHERE id=$1 AND (owner_id=$2 OR moderation_status='approved' AND EXISTS(SELECT 1 FROM venues WHERE venues.id=$3 AND venues.image_asset_id=media_assets.id)) AND deleted_at IS NULL AND moderation_status<>'hidden' FOR UPDATE",[input.imageAssetId,actor,id]);if(!asset.rowCount)throw notFound();
+   const asset=await db.query("SELECT id FROM media_assets WHERE id=$1 AND (owner_id=$2 OR moderation_status='approved' AND EXISTS(SELECT 1 FROM venues WHERE venues.id=$3 AND venues.image_asset_id=media_assets.id)) AND deleted_at IS NULL AND moderation_status<>'hidden' FOR UPDATE",[input.imageAssetId,consumerActor(actor),id]);if(!asset.rowCount)throw notFound();
   } else if(input.imageSource!==null||input.rightsConfirmed)throw new ApiError(422,'INVALID_IMAGE','Фотография не выбрана');
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220028))',[`venue:${id.toLowerCase()}`]);
-  const old=(await db.query('SELECT version,status FROM venues WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const old=(await db.query('SELECT version,status,is_test FROM venues WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if (old?.is_test && typeof actor !== 'string' && !allowTest) throw notFound();
   if(old?.status==='hidden')throw conflict();
   if(old?old.version!==input.version:input.version!==0)throw conflict();
   const values=[id,input.name.trim(),input.type,input.city.trim(),input.country?.trim()||null,input.address?.trim()||null,input.source.trim(),input.latitude,input.longitude,input.coordinatesSource?.trim()||null,input.imageAssetId,input.imageSource?.trim()||null,input.testOnly,input.verified?'verified':'pending'];
@@ -128,8 +130,12 @@ export async function save(pool:pg.Pool,actor:string,id:string,input:VenueInput,
    ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=excluded.type,city=excluded.city,country=excluded.country,address=excluded.address,source=excluded.source,
     latitude=excluded.latitude,longitude=excluded.longitude,coordinates_source=excluded.coordinates_source,coordinates_verified_at=excluded.coordinates_verified_at,
     image_asset_id=excluded.image_asset_id,image_source=excluded.image_source,is_test=excluded.is_test,status=excluded.status,version=venues.version+1,updated_at=now()`,values);
+  if (typeof actor !== 'string') await db.query(
+   'UPDATE venues SET opening_hours=$2,contacts=$3,menu_notice=$4 WHERE id=$1',
+   [id,input.openingHours?.trim()||null,input.contacts?.trim()||null,input.menuNotice?.trim()||null]);
   if(input.imageAssetId)await db.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1",[input.imageAssetId]);
-  await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason)VALUES($1,'venue.save','venue',$2,$3)",[actor,id,input.source.trim()]);
+  await auditOperator(db,actor,{action:'venue.save',type:'venue',id,reason:input.source.trim(),
+   ...(old?{before:{version:old.version,status:old.status}}:{}),after:{name:input.name.trim(),city:input.city.trim()}});
   return (await db.query(`SELECT ${cols} FROM venues v LEFT JOIN media_assets ma ON ma.id=v.image_asset_id WHERE v.id=$1`,[id])).rows[0];
  });
 }

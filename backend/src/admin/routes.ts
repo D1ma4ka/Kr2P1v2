@@ -1,3 +1,6 @@
+import {importRoutes} from './import-routes.js';
+import {manageRoutes} from './manage-routes.js';
+import {canEdit} from './operator.js';
 import {proofFields as credentials,teamRoutes} from './team-routes.js';
 import {readFile} from 'node:fs/promises';
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
@@ -48,6 +51,8 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   for (const [route, file, type] of [
     ['/admin', 'index.html', 'text/html; charset=utf-8'],
     ['/admin/', 'index.html', 'text/html; charset=utf-8'],
+    ['/admin/catalog-import.js', 'catalog-import.js', 'text/javascript; charset=utf-8'],
+    ['/admin/workflows.js', 'workflows.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.css', 'admin.css', 'text/css; charset=utf-8'],
     ['/admin/mark.png', 'mark.png', 'image/png'],
@@ -72,7 +77,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
   app.get(path+'/session', {schema}, async request => {
     const actor = await current(request);
-    return {login:actor.login, role:actor.role, sections:navigation(actor.role), timezone:config.timezone,
+    return {login:actor.login, role:actor.role, sections:navigation(actor.role), editable:navigation(actor.role).filter(section=>canEdit(actor,section)), timezone:config.timezone,
       environment:config.current, environments:config.environments.map(({id,label,stage}) => ({id,label,stage}))};
   });
   app.delete(path+'/session', {schema}, async (request, reply) => {
@@ -113,6 +118,8 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
 
   teamRoutes(app,path,pool,config.totpKey,current);
+  manageRoutes(app,path,pool,config.totpKey,allowTest,current);
+  importRoutes(app,path,pool,config.totpKey,current);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

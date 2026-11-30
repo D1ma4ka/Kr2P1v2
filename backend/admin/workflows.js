@@ -1,0 +1,395 @@
+import {catalogImporter} from './catalog-import.js';
+const catalogFields = [
+  ['name','Название','required'],['breweryId','Пивоварня','lookup','breweries'],['styleName','Стиль'],
+  ['abv','Крепость, %','decimal'],['ibu','Горечь, IBU','decimal'],['description','Описание','memo'],
+  ['packaging','Упаковка'],['volumeMl','Объём, мл','number'],['edition','Издание'],['variant','Вариант'],
+  ['barcodes','Штрихкоды, по одному в строке','codes'],['source','Источник сведений','required'],
+  ['published','Опубликовать в каталоге','checkbox'],
+];
+const venueFields = [
+  ['name','Название','required'],['type','Тип заведения','select',{bar:'Бар',beer_shop:'Пивной магазин',brewery:'Площадка пивоварни'}],
+  ['city','Город','required'],['country','Страна'],['address','Адрес'],['openingHours','Время работы'],
+  ['contacts','Контактные данные'],['latitude','Широта','decimal'],['longitude','Долгота','decimal'],
+  ['coordinatesSource','Источник координат'],['menuNotice','Примечание к меню'],['source','Источник сведений','required'],
+  ['verified','Опубликовать карточку','checkbox'],
+];
+const breweryFields = [
+  ['name','Название','required'],['country','Страна'],['city','Город'],['address','Адрес'],
+  ['website','Сайт'],['description','Описание','memo'],['source','Источник сведений','required'],
+  ['verified','Подтвердить карточку каталога','checkbox'],
+];
+const editors = {
+  catalog:{title:'Позиция пива', add:'Добавить пиво',fields:catalogFields},
+  breweries:{title:'Пивоварня',add:'Добавить пивоварню',fields:breweryFields},
+  venues:{title:'Заведение',add:'Добавить заведение',fields:venueFields},
+};
+const restricted = new Set(['users','reports','corrections','proposals']);
+const moderationLabels = {
+  'user.hide':'Аккаунт ограничен','user.restore':'Ограничение снято','user.warn':'Предупреждение',
+  'user.revoke':'Сеансы завершены','moderation.hide':'Ограничение по жалобе',
+  'moderation.restore':'Пересмотр жалобы','moderation.dismiss':'Жалоба отклонена',
+};
+const correctionLabels = {
+  name:'Название', abv:'Крепость', ibu:'Горечь', style:'Стиль', description:'Описание', image:'Фотография',
+  logo:'Логотип', gtin:'Штрихкод', packaging:'Упаковка', volume:'Объём',
+  address:'Адрес', contacts:'Контакты', website:'Сайт', source:'Источник',
+};
+
+export function platformWorkflows(ui) {
+  const {element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,session,render} = ui;
+  const importer = catalogImporter(ui);
+  const mayEdit = section => session().editable.includes(section);
+  const route = (section,id) => '/work/'+section+'/'+id;
+
+  function field(descriptor,initial) {
+    const [name,label,kind,args] = descriptor;
+    if (kind === 'lookup') return lookup(name,label,args,initial?.id,initial?.title);
+    const attrs = {name,'aria-label':label};
+    let input;
+    if (kind === 'select') {
+      input = element('select',{attrs},Object.entries(args).map(([value,text])=>element('option',{text,attrs:{value}})));
+    } else if (kind === 'memo' || kind === 'codes') {
+      input = element('textarea',{attrs:{...attrs,rows:kind==='codes'?3:4}});
+    } else {
+      const type = ['number','decimal'].includes(kind) ? 'number' : kind === 'checkbox' ? 'checkbox' : 'text';
+      input = element('input',{attrs:{...attrs,type,...(kind==='decimal'?{step:'any'}:{})}});
+      if (kind === 'required') input.required = true;
+    }
+    if (kind === 'checkbox') input.checked = initial ?? true;
+    else if (kind === 'codes') input.value = initial?.join('\n') ?? '';
+    else if (initial !== null && initial !== undefined) input.value = String(initial);
+    const get = () => {
+      if (kind === 'checkbox') return input.checked;
+      if (kind === 'codes') return input.value.split(/[\n,;]+/).map(line=>line.trim()).filter(Boolean);
+      if (['number','decimal'].includes(kind)) return input.value === '' ? null : +input.value;
+      return input.value.trim() || null;
+    };
+    return {node:element('label',{text:label,className:kind==='checkbox'?'check-field':''},input),get};
+  }
+
+  function lookup(name,label,section,initialId,initialTitle) {
+    const control = element('input',{attrs:{name,autocomplete:'off',placeholder:'Введите часть названия','aria-label':label}});
+    const items = layout('lookup-results');
+    let id = initialId || '';
+    let generation = 0;
+    control.value = initialTitle ?? '';
+    control.required = true;
+    control.addEventListener('input',()=>{id=''; control.setCustomValidity(''); items.replaceChildren(); void search();});
+    control.addEventListener('focus',()=>{if(!id && !items.childElementCount) void search();});
+    async function search() {
+      const attempt = ++generation;
+      const q = control.value.trim();
+      try {
+        const data = await api('/sections/'+section+'?'+new URLSearchParams({q}));
+        if (attempt !== generation) return;
+        const choices = data.items.filter(item=>item.state==='verified').slice(0,8);
+        items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
+          id = item.id;
+          control.value = item.title;
+          control.setCustomValidity('');
+          items.replaceChildren();
+        },'quiet lookup-choice')));
+        if (!choices.length) items.append(message('Подходящих подтверждённых записей нет.'));
+      } catch (error) {
+        if (attempt === generation) items.replaceChildren(message(error.message,'notice error','alert'));
+      }
+    }
+    return {node:layout('stack-sm',element('label',{text:label},control),items),get:()=>{
+      if (id) return id;
+      control.setCustomValidity('Выберите запись из списка');
+      control.reportValidity();
+      throw new Error('Выберите запись из списка');
+    }};
+  }
+
+  function form(fields,onSubmit,title='Сохранить') {
+    const result = message('','notice error','alert');
+    result.hidden = true;
+    const save = submit(title);
+    const control = element('form',{className:'stack-sm'},fields, result,layout('toolbar',save));
+    control.addEventListener('submit',async event=>{
+      event.preventDefault();
+      result.hidden = true;
+      save.disabled = true;
+      try { await onSubmit(); }
+      catch (error) {
+        result.textContent = error.message;
+        result.hidden = false;
+      } finally {save.disabled=false;}
+    });
+    return control;
+  }
+
+  function editor(section,data={},variantOf) {
+    const details = editors[section];
+    const id = variantOf ? crypto.randomUUID() : data.id ?? crypto.randomUUID();
+    const fields = details.fields.map(definition=>{
+      const key = definition[0];
+      const initial = definition[2] === 'lookup'
+        ? {id:data[key],title:data.breweryName} : data[key];
+      return [key,field(definition,initial)];
+    });
+    if (variantOf) {
+      for (const [key,field] of fields) if (['packaging','volumeMl','edition','variant','barcodes'].includes(key)) {
+        const input = field.node.querySelector('input,textarea');
+        if (input) input.value = '';
+      }
+    }
+    const body = form(fields.map(([,control])=>control.node),async()=>{
+      const values = Object.fromEntries(fields.map(([name,control])=>[name,control.get()]));
+      if (section==='venues') Object.assign(values,{
+        version:data.version ?? 0, imageAssetId:data.imageAssetId ?? null,imageSource:data.imageSource??null,
+        testOnly:data.testOnly??false,rightsConfirmed:Boolean(data.imageAssetId),
+      });
+      else values.version = variantOf ? '' : data.version ?? '';
+      if (variantOf) values.newVariantOf=variantOf;
+      const save = async (proof={})=>{
+        await api(route(section,id),{method:'PUT',body:{...values,...proof}});
+        actionDialog.close();
+        if (location.hash==='#'+section+'/'+id) await render('Сохранено.');
+        else location.hash='#'+section+'/'+id;
+      };
+      if(section==='catalog' && !variantOf && data.published && !values.published) {
+        showAction('Отправить в архив',()=>proofForm('Позиция будет скрыта в каталоге.',
+          'Отправить в архив',save));
+      } else await save();
+    });
+    if (section==='catalog' && data.variants>1 && !variantOf)
+      body.prepend(message('Название, стиль и описание относятся ко всем упаковкам этого выпуска.','notice warning'));
+    showAction(variantOf ? 'Новая упаковка' : data.id ? 'Редактировать · '+details.title : details.add,()=>body);
+  }
+
+  function commitAction(title,description,action,needsProof) {
+    const note = element('textarea',{attrs:{name:'reason',rows:3,required:'',maxlength:1500,'aria-label':'Причина'}});
+    const noteField = element('label',{text:'Причина решения'},note);
+    const save = async proof=>{
+      if (!note.value.trim()) throw new Error('Укажите причину решения');
+      await action(note.value.trim(),proof);
+      actionDialog.close();
+      await render('Решение сохранено.');
+    };
+    const content = needsProof ? proofForm(description,title,save) : form([message(description)],()=>save({}),title);
+    content.prepend(noteField);
+    showAction(title,()=>content);
+  }
+
+  function listValues(values) {
+    const visible = values.filter(([,value])=>value !== null && value !== undefined && value !== '');
+    const list = element('dl',{className:'attribute-list'});
+    for (const [label,value] of visible)
+      list.append(element('dt',{text:label}),element('dd',{text:String(value)}));
+    return list;
+  }
+
+  function localTime(value) {
+    if (!value) return null;
+    return new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session().timezone}).format(new Date(value));
+  }
+
+  function userDetail(data) {
+    const actions = [];
+    if (mayEdit('users') && !data.eraseAfter) {
+      const suspended = data.status==='suspended';
+      actions.push(button(suspended?'Снять ограничение':'Ограничить аккаунт',()=>decide(suspended?'restore':'hide',suspended?'Снять ограничение':'Ограничить аккаунт'),'primary'));
+      if (!suspended) actions.push(button('Завершить сеансы',()=>decide('revoke','Завершить сеансы')));
+      actions.push(button('Записать предупреждение',()=>decide('warn','Записать предупреждение')));
+    }
+    function decide(action,title) {
+      const description = action==='warn' ? 'Предупреждение появится в истории модерации.'
+        : 'Действие применяется к профилю «'+data.name+'» в текущем окружении.';
+      commitAction(title,description,(reason,proof)=>
+        api(route('users',data.id),{method:'POST',body:{action,expectedStatus:data.status,reason,...proof}}),true);
+    }
+    return [
+      card(data.name,layout('toolbar',actions),listValues([
+        ['Никнейм',data.handle],['Почта',data.email],['Почта подтверждена',data.emailVerified ? 'Да':'Нет'],
+        ['Статус',data.status==='active'?'Аккаунт активен':'Доступ ограничен'],['Регистрация',localTime(data.createdAt)],
+        ['Последний вход',localTime(data.lastSession)],['Чекины',data.checkins],['Жалобы',data.reports],
+        ['Питомец',data.pet],['Монеты',data.balance],['Удаление ожидается',localTime(data.eraseAfter)],
+      ])),
+      card('История модерации',undefined,data.history.length
+        ? layout('stack-sm',data.history.map(item=>layout('check-row',
+          element('span',{text:(moderationLabels[item.action]??'Действие модерации')+' · '+localTime(item.createdAt)}),
+          element('span',{text:item.reason??'',className:'muted small'}))))
+        : message('Записей пока нет.')),
+    ];
+  }
+
+  function moderationDetail(section,data) {
+    const proposal = data.proposal??{};
+    const previous = data.previous && Object.values(data.previous).filter(value=>typeof value==='string'||typeof value==='number').join(' · ');
+    const title = data.preview?.title??data.name??proposal.name??'Обращение';
+    const values = section==='reports'
+      ? [['Жалоба',data.reason],['Что опубликовано',data.preview?.detail],['Получена',localTime(data.createdAt)]]
+      : section==='corrections' ? [['Что исправить',correctionLabels[data.field]??'Сведения карточки'],
+        ['Сейчас',previous],['Предложено',data.proposed],['Комментарий',data.comment]]
+        : [['Пивоварня',proposal.breweryName],['Стиль',proposal.styleName],['Упаковка',proposal.packaging],
+          ['Крепость',proposal.abv],['Объём, мл',proposal.volumeMl],['Штрихкод',proposal.gtin],['Источник',proposal.source],
+          ['Описание',proposal.description]];
+    const actions = [];
+    function act(action,label,proof=false) {
+      const description = proof ? 'Действие изменит доступность или данные, которые видят пользователи.' : 'Решение сохранится в истории.';
+      if (action==='link') {
+        const choice=lookup('position','Позиция в каталоге','catalog');
+        const note=element('input',{attrs:{required:'',maxlength:1500,'aria-label':'Причина'}});
+        showAction(label,()=>form([choice.node,element('label',{text:'Причина'},note)],async()=>{
+          await api(route(section,data.id),{method:'POST',body:{action,reason:note.value.trim(),version:data.version,positionId:choice.get()}});
+          actionDialog.close(); await render('Решение сохранено.');
+        },label));
+        return;
+      }
+      commitAction(label,description,(reason,credentials)=>
+        api(route(section,data.id),{method:'POST',body:{version:data.version,action,reason,...credentials}}),proof);
+    }
+    if (mayEdit(section)) {
+      if (section==='reports') {
+        actions.push(button('Отклонить жалобу',()=>act('dismiss','Отклонить жалобу')));
+        if (data.status==='resolved') actions.push(button('Восстановить материал',()=>act('restore','Восстановить материал',true)));
+        else actions.push(button(data.subjectType==='user'?'Ограничить аккаунт':'Скрыть материал',
+          ()=>act('hide',data.subjectType==='user'?'Ограничить аккаунт':'Скрыть материал',true),'primary'));
+      } else if (section==='corrections') {
+        if (['pending','needs_info'].includes(data.status)) actions.push(
+          button('Применить исправление',()=>act('accepted','Применить исправление'),'primary'),
+          button('Запросить уточнение',()=>act('needs_info','Запросить уточнение')),
+          button('Отклонить',()=>act('rejected','Отклонить исправление')));
+        if (data.status==='accepted') actions.push(button('Вернуть прежнее значение',()=>act('restored','Вернуть прежнее значение',true)));
+      } else if (data.status==='pending') actions.push(
+        button('Добавить в каталог',()=>act('accept','Добавить в каталог'),'primary'),
+        button('Связать с позицией',()=>act('link','Связать с позицией')),
+        button('Отклонить',()=>act('reject','Отклонить предложение')));
+    }
+    return [card(title,layout('toolbar',actions),listValues([...values,['Решение',data.decision]]))];
+  }
+
+  async function similar(data) {
+    const criteria = new URLSearchParams({name:data.name,breweryName:data.breweryName});
+    if (data.barcodes?.[0]) criteria.set('gtin',data.barcodes[0]);
+    const region = layout('stack-sm',message('Ищем похожие позиции…'));
+    showAction('Похожие позиции',()=>region);
+    try {
+      const matches = (await api('/work/similar?'+criteria)).items.filter(item=>item.id!==data.id);
+      region.replaceChildren(...(matches.length ? matches.map(item=>{
+        const choice = link('catalog',[item.name,item.breweryName,item.packaging,item.volumeMl && item.volumeMl+' мл']
+          .filter(Boolean).join(' · '),'action-link',item.id);
+        choice.addEventListener('click',()=>actionDialog.close());
+        return choice;
+      }) : [message('Похожие карточки не найдены.')]));
+    } catch (error) {region.replaceChildren(message(error.message,'notice error','alert'));}
+  }
+
+  function recordSummary(section,data) {
+    const actions = [];
+    if (mayEdit(section) && !['merged','hidden'].includes(data.status)) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
+    if (section==='catalog') {
+      actions.push(button('Похожие позиции',()=>similar(data)));
+      if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
+    }
+    if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
+    return card(data.name,layout('toolbar',actions),listValues(
+      editors[section].fields.map(([key,label,kind,values])=>[label,
+        kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
+          : key==='breweryId'?data.breweryName : data[key]])));
+  }
+
+  async function openDetail(target,id,container,latest,signal) {
+    container.append(message('Загружаем карточку…'));
+    const data = await api(route(target,id),{signal});
+    if (!latest()) return;
+    const content = target==='users' ? userDetail(data) : restricted.has(target) ? moderationDetail(target,data) : [recordSummary(target,data)];
+    container.replaceChildren(link(target,'Все записи'),...content);
+  }
+
+  async function menu(venue) {
+    const body = layout('stack-sm',message('Загружаем меню…'));
+    showAction('Меню · '+venue.name,()=>body);
+    try {
+      const {draft,published} = await api(route('venues',venue.id)+'/menu');
+      renderMenu(body,venue,draft,published);
+    } catch (error) {body.replaceChildren(message(error.message,'notice error','alert'));}
+  }
+
+  function renderMenu(body,venue,draft,published) {
+    const editable = mayEdit('venues');
+    const version = draft?.revision ?? 0;
+    const sample = draft??published;
+    const sections = (sample?.sections??[]).map(data=>({...data}));
+    const items = (sample?.items??[]).map(data=>({...data}));
+    const source = element('input',{attrs:{name:'source',required:'',value:sample?.source??'','aria-label':'Источник меню'}});
+    const groups = layout('stack-sm');
+    const rows = layout('stack-sm');
+    const description = published ? 'Опубликовано '+localTime(published.updatedAt)+'.' : 'Меню ещё не опубликовано.';
+    const renderRows = () => {
+      groups.replaceChildren(...sections.map(section=>layout('toolbar',element('span',{text:section.name}),
+        editable && button('Удалить раздел',()=>{
+          const index=sections.indexOf(section);
+          sections.splice(index,1);
+          for(let i=items.length-1;i>=0;i--) if(items[i].sectionId===section.id) items.splice(i,1);
+          renderRows();
+        },'quiet'))));
+      rows.replaceChildren(...items.map(item=>layout('check-row',
+        element('span',{text:item.name+(item.price===null?'':' · '+item.price+' '+item.currency)}),
+        editable && button('Изменить',()=>editItem(item),'quiet'),editable && button('Убрать',()=>{
+          items.splice(items.indexOf(item),1);renderRows();
+        },'quiet'),
+        message(item.available?'В наличии':'Нет в наличии','muted small'))));
+    };
+    function editItem(item) {
+      if (!sections.length) {groups.prepend(message('Сначала добавьте раздел меню.','notice warning'));return;}
+      const holder=layout('stack-sm');
+      const selected = !item && lookup('positionId','Позиция в каталоге','catalog');
+      const def = [
+        ['sectionId','Раздел','select',Object.fromEntries(sections.map(({id,name})=>[id,name]))],
+        ['price','Цена','decimal'],['currency','Валюта','select',{'':'По цене не указано',RUB:'Рубли',EUR:'Евро',USD:'Доллары',TRY:'Лиры'}],
+        ['volumeMl','Объём подачи, мл','number'],['servingFormat','Формат подачи'],
+        ['available','В наличии','checkbox'],
+      ];
+      const values = def.map(config=>[config[0],field(config,item?.[config[0]])]);
+      holder.append(form([selected && selected.node,...values.map(([,entry])=>entry.node)],async()=>{
+        const entry=Object.fromEntries(values.map(([name,control])=>[name,control.get()]));
+        if(item) Object.assign(item,entry);
+        else {
+          const positionId = selected.get();
+          if (items.some(item=>item.positionId===positionId)) throw new Error('Эта позиция уже есть в меню');
+          const position=await api(route('catalog',positionId));
+          items.push({...entry,positionId,name:position.name});
+        }
+        holder.remove(); renderRows();
+      },'Применить'));
+      rows.after(holder);
+    }
+    const addSection = element('input',{attrs:{maxlength:120,'aria-label':'Название раздела',placeholder:'Название раздела'}});
+    const controls = layout('toolbar',addSection,button('Добавить раздел',()=>{
+      const name=addSection.value.trim();
+      if(!name) return;
+      sections.push({id:crypto.randomUUID(),name}); addSection.value=''; renderRows();
+    }));
+    const save = editable && form([element('label',{text:'Источник меню'},source)],async()=>{
+      if (!sections.length) throw new Error('Добавьте хотя бы один раздел');
+      const bodyItems = items.map(({sectionId,positionId,price,currency,volumeMl,servingFormat,available},ordinal)=>
+        ({sectionId,positionId,price,currency,volumeMl,servingFormat,available,ordinal}));
+      await api(route('venues',venue.id)+'/menu',{method:'PUT',body:{expectedRevision:version,source:source.value.trim(),sections,items:bodyItems}});
+      await menu(venue);
+    },'Сохранить черновик');
+    const publish = draft && editable && button('Опубликовать сохранённое меню',()=>{
+      showAction('Опубликовать меню',()=>proofForm('Пользователи увидят сохранённый черновик меню.',
+        'Опубликовать',async proof=>{
+          await api(route('venues',venue.id)+'/menu/publish',{method:'POST',body:{version,...proof}});
+          await menu(venue);
+        }));
+    });
+    renderRows();
+    body.replaceChildren(message(description),groups,editable?controls:layout(''),rows,
+      ...(editable?[button('Добавить позицию',()=>editItem()),save]:[]),...(publish?[publish]:[]));
+  }
+
+  return {
+    handles:section=>section in editors || restricted.has(section),
+    add:(section)=>{
+      const details=editors[section];
+      if (!details || !mayEdit(section)) return undefined;
+      return layout('toolbar',button(details.add,()=>editor(section),'primary'),
+        section==='catalog' && button('Загрузить каталог',importer.show));
+    },
+    openDetail,
+  };
+}
