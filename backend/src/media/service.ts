@@ -1,3 +1,5 @@
+import {authorizeOperator,auditOperator} from '../admin/operator.js';
+import type {AdminPrincipal} from '../admin/access.js';
 import {visible,active} from '../checkins/queries.js';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
@@ -6,12 +8,23 @@ import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
+const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues'} as const;
+export type MediaSection = keyof typeof catalogTables;
+type Stored = {id:string;key:string;thumbnailKey:string;data:Buffer;width:number;height:number};
 const columns='id,width,height,size_bytes AS "sizeBytes",content_type AS "contentType"';
 export class MediaService {
  private inFlight=0;
  constructor(private pool:pg.Pool,private storage:Storage) {}
  async ready() {await this.storage.check();}
  async upload(owner:string,input:Buffer,contentType:string):Promise<Media> {
+  return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
+   const result=await client.query<Media>(`INSERT INTO media_assets(id,owner_id,storage_key,thumbnail_key,content_type,size_bytes,width,height,sha256)
+    VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8) RETURNING ${columns}`,
+    [id,owner,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
+   return result.rows[0]!;
+  });
+ }
+ private async store(input:Buffer,contentType:string,write:(client:pg.PoolClient,stored:Stored)=>Promise<Media>):Promise<Media> {
   if(this.inFlight>=2) throw new ApiError(429,'UPLOAD_BUSY','Повторите загрузку позже');
   this.inFlight++;
   const id=randomUUID(),key=`${id}-original.jpg`,thumbnailKey=`${id}-thumbnail.jpg`;
@@ -31,21 +44,45 @@ export class MediaService {
    await this.storage.put(key,data);
    await this.storage.put(thumbnailKey,thumbnail);
    databaseAttempted=true;
-   return await transaction(this.pool,async client=>{
-    const result=await client.query<Media>(`INSERT INTO media_assets(id,owner_id,storage_key,thumbnail_key,content_type,size_bytes,width,height,sha256)
-     VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8) RETURNING ${columns}`,
-     [id,owner,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
-    return result.rows[0]!;
-   });
+   return await transaction(this.pool,client=>write(client,{id,key,thumbnailKey,data,width,height}));
   } catch(error) {
    // A lost COMMIT acknowledgement is ambiguous: retain files rather than destroy possibly committed data.
    if(!databaseAttempted) await Promise.allSettled([this.storage.delete(key),this.storage.delete(thumbnailKey)]);
    throw error;
   } finally {this.inFlight--;}
  }
+ async getCatalogImage(section:MediaSection,id:string,allowTest:boolean) {
+  const {rows}=await this.pool.query(`SELECT a.storage_key FROM ${catalogTables[section]} d
+   JOIN media_assets a ON a.id=d.image_asset_id
+   WHERE d.id=$1 AND a.deleted_at IS NULL AND a.moderation_status='approved'${section==='venues'?' AND (NOT d.is_test OR $2)':''}`,
+  section==='venues'?[id,allowTest]:[id]);
+  if(!rows[0]) throw notFound();
+  return this.storage.get(rows[0].storage_key);
+ }
+ async uploadCatalogImage(actor:AdminPrincipal,section:MediaSection,record:string,allowTest:boolean,source:string,
+  input:Buffer,contentType:string) {
+  await authorizeOperator(this.pool,actor,section);
+  const table=catalogTables[section];
+  const scope=section==='venues'?" AND status<>'hidden' AND (NOT is_test OR $2)":section==='catalog'?" AND status<>'merged'":'';
+  const args=section==='venues'?[record,allowTest]:[record];
+  if(!(await this.pool.query(`SELECT id FROM ${table} WHERE id=$1${scope}`,args)).rowCount) throw notFound();
+  return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
+   await authorizeOperator(client,actor,section);
+   const previous=(await client.query(`SELECT image_asset_id,image_source FROM ${table} WHERE id=$1${scope} FOR UPDATE`,args)).rows[0];
+   if(!previous) throw notFound();
+   const {rows}=await client.query<Media>(`INSERT INTO media_assets(id,admin_owner_id,storage_key,thumbnail_key,content_type,
+    size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,'approved') RETURNING ${columns}`,
+    [id,actor.id,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
+   const version=section==='venues'?',version=version+1':'';
+   await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,updated_at=now()${version} WHERE id=$1`,[record,id,source]);
+   await auditOperator(client,actor,{action:'catalog.image',type:section==='venues'?'venue':section==='catalog'?'position':'brewery',
+    id:record,reason:source,before:{imageAssetId:previous.image_asset_id},after:{imageAssetId:id}});
+   return rows[0]!;
+  });
+ }
  async get(owner:string,id:string,thumbnail=false) {
-  const result=await this.pool.query(`SELECT a.storage_key,a.thumbnail_key FROM media_assets a JOIN users u ON u.id=a.owner_id
-    WHERE a.id=$1 AND u.status='active' AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' AND
+  const result=await this.pool.query(`SELECT a.storage_key,a.thumbnail_key FROM media_assets a LEFT JOIN users u ON u.id=a.owner_id
+    WHERE a.id=$1 AND (u.status='active' OR a.admin_owner_id IS NOT NULL) AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' AND
     (a.owner_id=$2 OR EXISTS(SELECT 1 FROM checkin_media cm JOIN checkins c ON c.id=cm.checkin_id JOIN user_profiles p ON p.user_id=c.user_id WHERE cm.media_id=a.id AND ${active} AND ${visible.replaceAll('$1','$2')}) OR EXISTS(SELECT 1 FROM position_proposals pp JOIN users reviewer ON reviewer.id=$2 WHERE pp.status='pending' AND pp.proposed_data->>'imageAssetId'=a.id::text AND reviewer.role IN ('moderator','admin') AND reviewer.status='active') OR EXISTS(SELECT 1 FROM catalog_corrections cc JOIN users reviewer ON reviewer.id=$2 WHERE cc.evidence_id=a.id AND reviewer.status='active' AND reviewer.role IN ('moderator','admin')) OR (a.moderation_status='approved' AND (EXISTS(SELECT 1 FROM beer_positions bp JOIN beer_releases rel ON rel.id=bp.release_id JOIN breweries br ON br.id=rel.brewery_id WHERE bp.image_asset_id=a.id AND bp.status='verified' AND br.verification_status='verified') OR EXISTS(SELECT 1 FROM breweries br WHERE br.image_asset_id=a.id AND br.verification_status='verified') OR EXISTS(SELECT 1 FROM venues v WHERE v.image_asset_id=a.id AND v.status='verified' AND NOT v.is_test))) OR EXISTS(SELECT 1 FROM user_profiles p WHERE p.user_id=a.owner_id AND NOT users_blocked(a.owner_id,$2) AND (p.avatar_asset_id=a.id OR p.cover_asset_id=a.id)
      AND (p.profile_visibility='public' OR p.profile_visibility='friends' AND EXISTS(SELECT 1 FROM friendships f
       WHERE f.user_low=least(a.owner_id,$2::uuid) AND f.user_high=greatest(a.owner_id,$2::uuid)))))`,[id,owner]);

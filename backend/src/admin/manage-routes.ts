@@ -1,3 +1,4 @@
+import type {MediaService,MediaSection} from '../media/service.js';
 import {mergePreview,mergeWithHistory,restoreMerge} from './catalog-merge.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
@@ -73,12 +74,30 @@ const permitted = (actor:AdminPrincipal,section:Parameters<typeof canEdit>[1]) =
 };
 
 export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
- current:(request:FastifyRequest)=>Promise<AdminPrincipal>) {
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>,media?:MediaService) {
   const base=path+'/work';
   const schema={hide:true,params:s.idParams};
   const decision=(actions:string[])=>({version:s.version,reason,action:{type:'string',enum:actions}});
   const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
 
+  if(media) {
+    const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues']},id:s.uuid});
+    type Attachment={section:MediaSection;id:string};
+    app.get<{Params:Attachment}>(base+'/:section/:id/image',{schema:{hide:true,params:imageParams}},async(req,reply)=>{
+      requireSection(await current(req),req.params.section);
+      return reply.type('image/jpeg').send(await media.getCatalogImage(req.params.section,req.params.id,allowTest));
+    });
+    app.post<{Params:Attachment;Body:{contentType:string;file:string;source:string}}>(base+'/:section/:id/image',{
+      bodyLimit:7*1024*1024,schema:{hide:true,params:imageParams,body:s.object({
+       contentType:{type:'string',enum:['image/jpeg','image/png','image/webp']},
+       file:{type:'string',minLength:4,maxLength:6_990_508,pattern:'^[A-Za-z0-9+/]+={0,2}$'},
+       source:text(1000),rightsConfirmed:{type:'boolean',const:true},
+      })}},async req=>{
+        const actor=permitted(await current(req),req.params.section);
+        return media.uploadCatalogImage(actor,req.params.section,req.params.id,allowTest,
+          req.body.source.trim(),Buffer.from(req.body.file,'base64'),req.body.contentType);
+      });
+  }
   for (const section of [...Object.keys(details),'breweries','catalog'] as (keyof typeof details|'breweries'|'catalog')[]) {
     app.get<{Params:{id:string}}>(base+'/'+section+'/:id',{schema},async req=>{
       const actor=await current(req);

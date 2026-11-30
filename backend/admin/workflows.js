@@ -320,6 +320,24 @@ export function platformWorkflows(ui) {
     } catch(error) {body.replaceChildren(message(error.message,'notice error','alert'));}
   }
 
+  function editImage(section,data) {
+    const file=element('input',{attrs:{type:'file',accept:'image/jpeg,image/png,image/webp',required:'','aria-label':'Файл изображения'}});
+    const source=field(['source','Источник изображения','required'],data.imageSource);
+    const rights=field(['rights','У меня есть право использовать изображение','checkbox'],false);
+    showAction('Изображение карточки',()=>form([element('label',{text:'Файл изображения'},file),source.node,rights.node],async()=>{
+      const selected=file.files[0];
+      if(!selected||selected.size>5*1024*1024) throw new Error('Выберите изображение до 5 МБ');
+      if(!rights.get()) throw new Error('Подтвердите права на использование изображения');
+      if(!source.get()) throw new Error('Укажите источник изображения');
+      const bytes=new Uint8Array(await selected.arrayBuffer());
+      let text='';
+      for(let i=0;i<bytes.length;i+=8192) text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      await api(route(section,data.id)+'/image',{method:'POST',body:{contentType:selected.type,source:source.get(),file:btoa(text),rightsConfirmed:true}});
+      actionDialog.close();
+      await render('Изображение сохранено.');
+    },'Сохранить изображение'));
+  }
+
   function recordSummary(section,data) {
     const actions = [];
     if (mayEdit(section) && !['merged','hidden'].includes(data.status) && (section!=='badges'||data.metric==='local_attendance')) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
@@ -333,7 +351,12 @@ export function platformWorkflows(ui) {
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
     if (['venues','breweries'].includes(section)&&business.canSee())
       actions.push(button('Проверка организации',()=>business.inspect(section,data.id)));
-    return card(data.name??data.title,layout('toolbar',actions),listValues(
+    const imageAllowed=session().catalogImages&&['catalog','breweries','venues'].includes(section);
+    if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status))
+      actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
+    const img=imageAllowed&&data.imageAssetId&&element('img',{className:'catalog-photo',
+      attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name}});
+    return card(data.name??data.title,layout('toolbar',actions),img,listValues(
       editors[section].fields.map(([key,label,kind,values])=>[label,
         kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
           : ['lookup','lookupOptional'].includes(kind)?data[key.replace(/Id$/,'Name')]

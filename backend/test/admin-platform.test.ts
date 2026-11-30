@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {test} from 'node:test';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import sharp from 'sharp';
+import {FileStorage} from '../src/media/storage.js';
+import {MediaService} from '../src/media/service.js';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
@@ -15,8 +21,11 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  const fixture=await fixtures(db.pool);
  const origin='http://127.0.0.1:53000';
  const key=randomBytes(32), factor=randomBytes(20), password=randomBytes(24).toString('base64url');
- const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
- t.after(async()=>{await app.close();await db.close();});
+ const directory=await mkdtemp(join(tmpdir(),'admin-platform-media-'));
+ const storage=new FileStorage(directory);
+ await storage.initialize();
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool,new MediaService(db.pool,storage));
+ t.after(async()=>{await app.close();await db.close();await rm(directory,{recursive:true,force:true});});
  await bootstrapAdmin(db.pool,key,'owner',password,factor);
  let now=Date.now();
  t.mock.method(Date,'now',()=>now);
@@ -55,6 +64,14 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  await request('PUT','/work/catalog/'+beerId,200,{...position,version:saved.version,volumeMl:450});
  assert.equal((await mobile('/v1/positions/'+variant.id)).volumeMl,500);
  await request('PUT','/work/catalog/'+beerId,409,{...position,version:saved.version});
+ const photo=await sharp({create:{width:30,height:20,channels:3,background:'#61a25e'}}).png().toBuffer();
+ const imageBody={contentType:'image/png',file:photo.toString('base64'),source,rightsConfirmed:true};
+ const image=(await request('POST','/work/catalog/'+beerId+'/image',200,imageBody)).json();
+ assert.equal((await mobile('/v1/positions/'+beerId)).imageAssetId,image.id);
+ const downloaded=await app.inject({url:'/v1/media/'+image.id,headers:{authorization:'Bearer '+fixture.a.token}});
+ assert.equal(downloaded.statusCode,200,downloaded.body);
+ assert.equal(downloaded.headers['content-type'],'image/jpeg');
+ assert.equal((await app.inject({method:'DELETE',url:'/v1/media/'+image.id,headers:{authorization:'Bearer '+fixture.a.token}})).statusCode,404);
  const venue={version:0,name:'Заведение для проверки',type:'bar',city:'Тестоград',country:null,address:'Тестовая улица',
   source,latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,
   testOnly:false,verified:true,openingHours:'12:00–22:00',contacts:null,menuNotice:null};

@@ -23,7 +23,7 @@ export type PositionInput = {
 const cleaned = (value:string|null) => value?.trim() || null;
 
 export async function breweryEditor(db:Connection,id:string,lock=false) {
- const {rows} = await db.query(`SELECT id,xmin::text AS version,name,country,city,address,website,description,source,
+ const {rows} = await db.query(`SELECT id,xmin::text AS version,name,country,city,address,website,description,source,image_asset_id AS "imageAssetId",
    verification_status='verified' AS verified FROM breweries WHERE id=$1${lock?' FOR UPDATE':''}`,[id]);
  if (!rows[0]) throw notFound();
  return rows[0];
@@ -59,7 +59,7 @@ export async function saveBrewery(pool:pg.Pool,actor:AdminPrincipal,id:string,in
 export async function positionEditor(db:Connection,id:string,lock=false) {
  const {rows} = await db.query(`SELECT p.id,p.xmin::text||':'||r.xmin::text AS version,r.id AS "releaseId",r.name,
     r.brewery_id AS "breweryId", b.name AS "breweryName", st.name AS "styleName",r.abv::float8,r.ibu::float8,r.description,
-    p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,p.duplicate_of AS "duplicateOf",
+    p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,p.image_asset_id AS "imageAssetId",p.duplicate_of AS "duplicateOf",
     p.status='verified' AS published,
     (SELECT count(*)::int FROM beer_positions v WHERE v.release_id=r.id AND v.status<>'merged') AS variants,
     ARRAY(SELECT gtin FROM barcode_mappings WHERE position_id=p.id AND status='verified' ORDER BY gtin) AS barcodes

@@ -91,7 +91,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
   app.get(path+'/session', {schema}, async request => {
     const actor = await current(request);
-    return {login:actor.login, role:actor.role, sections:navigation(actor.role), editable:navigation(actor.role).filter(section=>canEdit(actor,section)), timezone:config.timezone,
+    return {login:actor.login, role:actor.role, sections:navigation(actor.role), editable:navigation(actor.role).filter(section=>canEdit(actor,section)), catalogImages:Boolean(media), timezone:config.timezone,
       environment:config.current, environments:config.environments.map(({id,label,stage}) => ({id,label,stage}))};
   });
   app.delete(path+'/session', {schema}, async (request, reply) => {
@@ -137,7 +137,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
 
   teamRoutes(app,path,pool,config.totpKey,current);
-  manageRoutes(app,path,pool,config.totpKey,allowTest,current);
+  manageRoutes(app,path,pool,config.totpKey,allowTest,current,media);
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
   platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates);
