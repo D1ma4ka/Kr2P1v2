@@ -1,0 +1,115 @@
+import type pg from 'pg';
+import type {FastifyInstance,FastifyRequest} from 'fastify';
+import * as s from '../http/schemas.js';
+import {ApiError,notFound} from '../http/errors.js';
+import {requireSection,type AdminPrincipal,type SectionId} from './access.js';
+import {canEdit} from './operator.js';
+import {confirmAdmin,type Credentials} from './auth.js';
+import {proofFields} from './team-routes.js';
+import {saveBadge,saveEvent,type BadgeInput,type EventInput} from '../discovery/repository.js';
+import {adjustWallet,artwork,decorSlots,history,wearSlots} from '../pets/repository.js';
+import {petItem,savePetItem,shopList,type ItemInput} from './pet-editor.js';
+
+const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
+const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
+const timed={version:{...s.version,minimum:0},venueId:s.uuid,title:text(300),description:text(4000),startsAt:s.timestamp,endsAt:s.timestamp};
+const decimals=(minimum:number,maximum:number)=>({type:'number',minimum,maximum});
+const editable=(actor:AdminPrincipal,section:SectionId)=>{
+ requireSection(actor,section);
+ if(!canEdit(actor,section)) throw new ApiError(403,'FORBIDDEN','У вашей роли нет права на это действие');
+ return actor;
+};
+
+export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>) {
+ const base=path+'/work';
+ const schema={hide:true};
+ const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
+ const reportSchema={...schema,params:s.idParams};
+ app.get<{Params:{id:string}}>(base+'/events/:id',{schema:reportSchema},async req=>{
+  requireSection(await current(req),'events');
+  const {rows}=await pool.query(`SELECT e.id,e.version,e.title,e.description,e.source,e.organizer,e.venue_id AS "venueId",v.name AS "venueName",
+    e.starts_at AS "startsAt",e.ends_at AS "endsAt",e.published,
+    coalesce(e.admin_state,CASE WHEN e.published THEN 'published' ELSE 'draft' END) AS "adminState"
+    FROM discovery_events e JOIN venues v ON v.id=e.venue_id WHERE e.id=$1 AND (NOT v.is_test OR $2)`,[req.params.id,allowTest]);
+  if(!rows[0]) throw notFound();
+  return rows[0];
+ });
+ app.put<{Params:{id:string};Body:EventInput}>(base+'/events/:id',{schema:{...reportSchema,
+  body:s.object({...timed,source:text(2000),organizer:s.nullableText(300),
+   adminState:{type:'string',enum:['draft','published','cancelled','archived']}})}},async req=>{
+  const actor=editable(await current(req),'events');
+  return saveEvent(pool,actor,req.params.id,{...req.body,published:req.body.adminState==='published'},allowTest);
+ });
+ app.get<{Params:{id:string}}>(base+'/badges/:id',{schema:reportSchema},async req=>{
+  requireSection(await current(req),'badges');
+  const {rows}=await pool.query(`SELECT b.id,b.version,b.title,b.description,b.active,b.metric,
+    t.starts_at AS "startsAt",t.ends_at AS "endsAt",v.id AS "venueId",v.name AS "venueName",e.id AS "eventId",e.title AS "eventName"
+    FROM badge_rules b LEFT JOIN local_badge_targets t ON t.rule_id=b.id
+    LEFT JOIN venues v ON v.id=t.venue_id LEFT JOIN discovery_events e ON e.id=t.event_id
+    WHERE b.id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2)`,[req.params.id,allowTest]);
+  if(!rows[0]) throw notFound();
+  return rows[0];
+ });
+ app.put<{Params:{id:string};Body:BadgeInput}>(base+'/badges/:id',{schema:{...reportSchema,
+  body:s.object({...timed,eventId:nullable(s.uuid),active:{type:'boolean'}})}},async req=>
+  saveBadge(pool,editable(await current(req),'badges'),req.params.id,req.body,allowTest));
+
+ const petId={type:'string',pattern:'^[a-z][a-z0-9_]{2,63}$'};
+ const hash={type:'string',pattern:'^[a-f0-9]{64}$'};
+ const fitRender=s.object({displayWidth:decimals(20,850),originX:decimals(0,1),originY:decimals(0,1),
+  scale:decimals(0.15,3),dx:decimals(-250,250),dy:decimals(-250,250),rotation:decimals(-180,180)});
+ const fit={type:'array',minItems:1,maxItems:6,
+  items:s.object({anchor:{type:'string',enum:[...wearSlots,'leg_left','leg_right','shoe_left','shoe_right']},render:fitRender,assetHash:hash},['anchor','render'])};
+ const itemData={
+  version:{type:'string',pattern:'^[0-9]{0,10}$'},name:text(80),description:s.nullableText(2000),category:petId,
+  kind:{type:'string',enum:['wear','food','decor']},rarity:{type:'string',enum:['common','uncommon','rare','epic','legendary','exclusive']},
+  price:nullable({type:'integer',minimum:0,maximum:100000}),
+  slots:{type:'array',maxItems:20,uniqueItems:true,items:{type:'string',enum:[...wearSlots,...decorSlots]}},
+  enabled:{type:'boolean'},availableFrom:nullable(s.timestamp),availableUntil:nullable(s.timestamp),partnerId:nullable(petId),
+ };
+ app.get(base+'/pets/shop',{schema},async req=>{requireSection(await current(req),'pets');return shopList(pool);});
+ app.get<{Params:{hash:string}}>(base+'/pets/art/:hash',{schema:{...schema,params:s.object({hash})}},async (req,reply)=>{
+  requireSection(await current(req),'pets');
+  return reply.type('image/webp').send(await artwork(pool,req.params.hash));
+ });
+ app.get<{Params:{id:string}}>(base+'/pets/shop/:id',{schema:{...schema,params:s.object({id:petId})}},async req=>{
+  requireSection(await current(req),'pets');
+  return petItem(pool,req.params.id);
+ });
+ app.put<{Params:{id:string};Body:ItemInput&Credentials}>(base+'/pets/shop/:id',{
+  bodyLimit:1_450_000,schema:{...schema,params:s.object({id:petId}),body:s.object({...itemData,...proofFields,
+   art:{type:'string',maxLength:1_398_104,pattern:'^[A-Za-z0-9+/]+={0,2}$'},rightsConfirmed:{type:'boolean'},
+   fits:s.object({starter_hop:fit,starter_cap:fit,starter_bottle:fit,starter_nettle:fit,starter_tap:fit},[])},
+   [...Object.keys(itemData),'password','code'])}},async req=>{
+  const actor=editable(await current(req),'pets');
+  await confirm(req,actor,req.body);
+  return savePetItem(pool,actor,req.params.id,req.body);
+ });
+ app.get<{Params:{id:string}}>(base+'/users/:id/wallet',{schema:reportSchema},async req=>{
+  const actor=await current(req);
+  requireSection(actor,'wallet');
+  const balance=(await pool.query('SELECT balance FROM kra_wallets WHERE user_id=$1',[req.params.id])).rows[0]?.balance;
+  return {...await history(pool,req.params.id),balance:balance??null};
+ });
+ app.post<{Params:{id:string};Body:Credentials&{requestId:string;delta:number;reason:string}}>(base+'/users/:id/wallet',{
+  schema:{...reportSchema,body:s.object({...proofFields,requestId:s.uuid,reason:text(500),
+   delta:{type:'integer',minimum:-100000,maximum:100000,not:{const:0}}})}},async req=>{
+   const actor=await current(req);
+   requireSection(actor,'wallet');
+   await confirm(req,actor,req.body);
+   const {requestId,delta,reason}=req.body;
+   return adjustWallet(pool,actor,req.params.id,requestId,delta,reason.trim());
+ });
+ app.get(base+'/wallet',{schema},async req=>{
+  requireSection(await current(req),'wallet');
+  const [balance,entries]=await Promise.all([
+   pool.query(`SELECT (SELECT coalesce(sum(balance),0) FROM kra_wallets)::text AS balance,
+    coalesce(sum(amount) FILTER (WHERE amount>0),0)::text AS credited,
+    abs(coalesce(sum(amount) FILTER (WHERE amount<0),0))::text AS debited FROM kra_wallet_entries`),
+   pool.query(`SELECT w.reason,w.amount,w.note,w.id::text,w.created_at AS "createdAt",w.user_id AS "userId",u.display_name AS name
+    FROM kra_wallet_entries w JOIN users u ON u.id=w.user_id ORDER BY w.id DESC LIMIT 50`),
+  ]);
+  return {totals:balance.rows[0],items:entries.rows};
+ });
+}

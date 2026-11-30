@@ -2,12 +2,12 @@ import {platformWorkflows} from './workflows.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
-  events:'Мероприятия', badges:'Достижения', pets:'Питомцы', status:'Состояние сервисов',
+  events:'Мероприятия', badges:'Достижения', pets:'Питомцы', wallet:'KrapiCoin', status:'Состояние сервисов',
   maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда',
 };
 const groups = [
   ['', ['overview','analytics']],
-  ['Платформа', ['users','catalog','breweries','venues','events','badges','pets']],
+  ['Платформа', ['users','catalog','breweries','venues','events','badges','pets','wallet']],
   ['Модерация', ['reports','corrections','proposals']],
   ['Управление', ['status','maintenance','team','audit','advanced']],
 ];
@@ -28,7 +28,7 @@ const healthLabels = {ready:'Работает', unavailable:'Недоступн�
 const stateLabels = {
   active:'Активно', suspended:'Ограничен', inactive:'Выключено', verified:'Подтверждено', hidden:'Скрыто',
   pending:'На рассмотрении', rejected:'Отклонено', merged:'Объединено', resolved:'Рассмотрено',
-  needs_info:'Нужно уточнение', accepted:'Принято', published:'Опубликовано', draft:'Черновик',
+  needs_info:'Нужно уточнение', accepted:'Принято', published:'Опубликовано', draft:'Черновик', scheduled:'Запланировано', finished:'Завершено', cancelled:'Отменено', archived:'Архив',
 };
 const auditLabels = {
   'account.bootstrap':'Создание первого администратора',
@@ -298,7 +298,7 @@ async function dashboard(container, latest, signal, target) {
   const extra = layout('overview-pair');
   container.append(analyticsCard, isHome ? extra : '');
   if (isHome) {
-    const quick = card('Быстрые действия',undefined);
+    const quick = card('Быстрые действия',work.quick());
     const status = card('Состояние сервисов',link('status','Подробнее'),message('Проверяем доступность…'));
     extra.append(quick,status);
     void api('/status',{signal}).then(data=>{
@@ -594,6 +594,8 @@ async function render(notification) {
     else if (target==='status') await status(container,latest,signal);
     else if (target==='maintenance') await maintenancePage(container,latest,signal);
     else if (target==='advanced') advanced(container);
+    else if (target==='pets'&&!id) await work.shop.page(container,latest,signal);
+    else if (target==='wallet') await work.shop.walletPage(container,latest,signal);
     else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);
     else if (id && work.handles(target)) await work.openDetail(target,id,container,latest,signal);

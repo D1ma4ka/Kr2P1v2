@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import {createHash} from 'node:crypto';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
@@ -37,9 +38,10 @@ async function wallet(db:pg.PoolClient,user:string) {
   if(!row) throw missingPet();
   return row.balance;
 }
-async function entry(db:pg.PoolClient,user:string,reason:string,event:string,delta:number,version:number,actor?:string,note?:string) {
-  const result=await db.query(`INSERT INTO kra_wallet_entries(user_id,reason,event_id,amount,config_version,actor_id,note)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(user_id,reason,event_id) DO NOTHING`,[user,reason,event,delta,version,actor,note]);
+async function entry(db:pg.PoolClient,user:string,reason:string,event:string,delta:number,version:number,actor?:PlatformOperator,note?:string) {
+  const result=await db.query(`INSERT INTO kra_wallet_entries(user_id,reason,event_id,amount,config_version,actor_id,note,admin_actor_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(user_id,reason,event_id) DO NOTHING`,
+   [user,reason,event,delta,version,actor===undefined?null:consumerActor(actor),note,typeof actor==='object'?actor.id:null]);
   if(result.rowCount) await db.query('UPDATE kra_wallets SET balance=balance+$2 WHERE user_id=$1',[user,delta]);
   return Boolean(result.rowCount);
 }
@@ -293,19 +295,28 @@ export async function artwork(pool:pg.Pool,hash:string) {
   if(!row) throw notFound();
   return row.bytes;
 }
-export async function adjustWallet(pool:pg.Pool,actor:string,user:string,request:string,delta:number,note:string) {
+export async function adjustWallet(pool:pg.Pool,actor:PlatformOperator,user:string,request:string,delta:number,note:string) {
   return transaction(pool,async db=>{
-    if(!(await db.query("SELECT id FROM users WHERE id=$1 AND status='active' AND role='admin'",[actor])).rowCount)
-      throw new ApiError(403,'FORBIDDEN','Нужна роль администратора');
+    if (typeof actor==='string') {
+      if(!(await db.query("SELECT id FROM users WHERE id=$1 AND status='active' AND role='admin'",[actor])).rowCount)
+        throw new ApiError(403,'FORBIDDEN','Нужна роль администратора');
+    } else {
+      if (actor.role!=='super_admin') throw new ApiError(403,'FORBIDDEN','Требуется владелец панели');
+      await authorizeOperator(db,actor,'pets');
+      if (!(await db.query("SELECT 1 FROM users WHERE id=$1 AND status='active' FOR SHARE",[user])).rowCount) throw notFound();
+    }
     const balance=await wallet(db,user);
-    const old=(await db.query<{amount:number;actor_id:string;note:string}>(`SELECT amount,actor_id,note FROM kra_wallet_entries
+    const old=(await db.query<{amount:number;actor_id:string|null;admin_actor_id:string|null;note:string}>(`SELECT amount,actor_id,admin_actor_id,note FROM kra_wallet_entries
       WHERE user_id=$1 AND reason='admin' AND event_id=$2`,[user,request])).rows[0];
     if(old) {
-      if(old.amount!==delta || old.actor_id!==actor || old.note!==note) throw conflict();
+      const same = typeof actor==='string' ? old.actor_id===actor : old.admin_actor_id===actor.id;
+      if(old.amount!==delta || !same || old.note!==note) throw conflict();
       return {balance};
     }
     if(balance+delta<0) throw new ApiError(409,'INSUFFICIENT_KC','Недостаточно KrapiCoin');
     await entry(db,user,'admin',request,delta,(await config(db)).version,actor,note);
+    if (typeof actor!=='string') await auditOperator(db,actor,{action:'wallet.adjust',type:'user',id:user,reason:note,
+      before:{balance},after:{balance:balance+delta,delta,request}});
     return {balance:balance+delta};
   });
 }

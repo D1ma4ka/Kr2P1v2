@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {randomBytes,randomUUID} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import sharp from 'sharp';
 import {existsSync} from 'node:fs';
 import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -187,6 +188,48 @@ try {
   await dialog.getByRole('button',{name:'Проверить строки',exact:true}).click();
   await dialog.getByText('Готово: 1 из 1. Ошибок: 0.',{exact:true}).waitFor();
   await screenshot('catalog-import-preview');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+
+  const eventVenue=randomUUID();
+  await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Место для браузерной проверки','bar','Тестоград','Синтетика','verified')",[eventVenue]);
+  await page.getByRole('link',{name:'Мероприятия',exact:true}).click();
+  await page.getByRole('button',{name:'Добавить мероприятие',exact:true}).click();
+  await dialog.getByLabel('Название',{exact:true}).fill('Браузерное мероприятие');
+  await dialog.getByLabel('Заведение',{exact:true}).fill('Место для браузерной');
+  await dialog.getByRole('button',{name:/Место для браузерной проверки/}).click();
+  await dialog.getByLabel('Описание',{exact:true}).fill('Синтетический сценарий');
+  await dialog.getByLabel('Начало (время браузера)',{exact:true}).fill('2027-01-10T18:00');
+  await dialog.getByLabel('Окончание (время браузера)',{exact:true}).fill('2027-01-10T21:00');
+  await dialog.getByLabel('Источник сведений',{exact:true}).fill('Синтетический источник');
+  await screenshot('event-editor');
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await heading('Браузерное мероприятие').waitFor();
+
+  const thumb=await sharp({create:{width:24,height:16,channels:4,background:'#77a953'}}).webp().toBuffer();
+  const artHash=createHash('sha256').update(thumb).digest('hex');
+  await db.pool.query('INSERT INTO kra_art(hash,bytes) VALUES($1,$2)',[artHash,thumb]);
+  await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,slots,render,asset_hash)
+    VALUES('browser_preview_hat','Образец посадки','wear','wear','common',ARRAY['head'],'{"displayWidth":160}',$1)`,[artHash]);
+  await page.getByRole('link',{name:'Питомцы',exact:true}).click();
+  const item=page.locator('.check-row').filter({hasText:'Образец посадки'});
+  await item.getByRole('button',{name:'Предпросмотр',exact:true}).click();
+  const petPicker=dialog.getByLabel('Питомец',{exact:true});
+  const bitmap=dialog.locator('canvas');
+  await bitmap.waitFor();
+  const snapshots=new Set();
+  for(const name of ['hop','cap','bottle','nettle','tap']) {
+    await petPicker.selectOption('starter_'+name);
+    const prior=[...snapshots];
+    const image=await page.waitForFunction(history=>{
+      const canvas=document.querySelector('canvas');
+      if(!canvas) return;
+      const data=canvas.toDataURL();
+      if(data.length>6000 && !history.includes(data)) return data;
+    },prior);
+    snapshots.add(await image.jsonValue());
+  }
+  assert.equal(snapshots.size,5);
+  await screenshot('pet-fitting');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('button',{name:'Тёмная тема',exact:true}).click();
   await page.setViewportSize({width:390,height:844});

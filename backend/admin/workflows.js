@@ -1,3 +1,4 @@
+import {petShop} from './pet-shop.js';
 import {catalogImporter} from './catalog-import.js';
 const catalogFields = [
   ['name','Название','required'],['breweryId','Пивоварня','lookup','breweries'],['styleName','Стиль'],
@@ -18,7 +19,17 @@ const breweryFields = [
   ['website','Сайт'],['description','Описание','memo'],['source','Источник сведений','required'],
   ['verified','Подтвердить карточку каталога','checkbox'],
 ];
+const timedFields = [
+  ['title','Название','required'],['venueId','Заведение','lookup','venues'],['description','Описание','memoRequired'],
+  ['startsAt','Начало (время браузера)','datetimeRequired'],['endsAt','Окончание (время браузера)','datetimeRequired'],
+];
 const editors = {
+  events:{title:'Мероприятие',add:'Добавить мероприятие',fields:[...timedFields,
+    ['organizer','Организатор'],['source','Источник сведений','required'],
+    ['adminState','Состояние','select',{draft:'Черновик',published:'Опубликовано',cancelled:'Отменено',archived:'Архив'}]]},
+  badges:{title:'Медаль за участие',add:'Добавить медаль',fields:[...timedFields,
+    ['eventId','Мероприятие (по желанию)','lookupOptional','events'],['active','Доступна участникам','checkbox']]},
+
   catalog:{title:'Позиция пива', add:'Добавить пиво',fields:catalogFields},
   breweries:{title:'Пивоварня',add:'Добавить пивоварню',fields:breweryFields},
   venues:{title:'Заведение',add:'Добавить заведение',fields:venueFields},
@@ -38,28 +49,35 @@ const correctionLabels = {
 export function platformWorkflows(ui) {
   const {element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,session,render} = ui;
   const importer = catalogImporter(ui);
+  const shop = petShop(ui,{field,form});
   const mayEdit = section => session().editable.includes(section);
   const route = (section,id) => '/work/'+section+'/'+id;
 
   function field(descriptor,initial) {
     const [name,label,kind,args] = descriptor;
-    if (kind === 'lookup') return lookup(name,label,args,initial?.id,initial?.title);
+    if (['lookup','lookupOptional'].includes(kind)) return lookup(name,label,args,initial?.id,initial?.title,kind==='lookupOptional');
     const attrs = {name,'aria-label':label};
     let input;
     if (kind === 'select') {
       input = element('select',{attrs},Object.entries(args).map(([value,text])=>element('option',{text,attrs:{value}})));
-    } else if (kind === 'memo' || kind === 'codes') {
+    } else if (['memo','memoRequired','codes'].includes(kind)) {
       input = element('textarea',{attrs:{...attrs,rows:kind==='codes'?3:4}});
     } else {
-      const type = ['number','decimal'].includes(kind) ? 'number' : kind === 'checkbox' ? 'checkbox' : 'text';
-      input = element('input',{attrs:{...attrs,type,...(kind==='decimal'?{step:'any'}:{})}});
-      if (kind === 'required') input.required = true;
+      const type = ['number','decimal'].includes(kind) ? 'number' : kind === 'checkbox' ? 'checkbox'
+        : kind?.startsWith('datetime') ? 'datetime-local' : 'text';
+      input = element('input',{attrs:{...attrs,type,...(kind==='decimal'?{step:'any'}:type==='datetime-local'?{step:'1'}:{})}});
+
     }
+    if (kind === 'required'||kind?.endsWith('Required')) input.required=true;
     if (kind === 'checkbox') input.checked = initial ?? true;
     else if (kind === 'codes') input.value = initial?.join('\n') ?? '';
-    else if (initial !== null && initial !== undefined) input.value = String(initial);
+    else if (kind?.startsWith('datetime')&&initial) {
+      const value=new Date(initial);
+      input.value=new Date(value.getTime()-value.getTimezoneOffset()*60_000).toISOString().slice(0,19);
+    } else if (initial !== null && initial !== undefined && (kind!=='select'||Object.hasOwn(args,initial))) input.value = String(initial);
     const get = () => {
       if (kind === 'checkbox') return input.checked;
+      if (kind?.startsWith('datetime')) return input.value ? new Date(input.value).toISOString() : null;
       if (kind === 'codes') return input.value.split(/[\n,;]+/).map(line=>line.trim()).filter(Boolean);
       if (['number','decimal'].includes(kind)) return input.value === '' ? null : +input.value;
       return input.value.trim() || null;
@@ -67,13 +85,13 @@ export function platformWorkflows(ui) {
     return {node:element('label',{text:label,className:kind==='checkbox'?'check-field':''},input),get};
   }
 
-  function lookup(name,label,section,initialId,initialTitle) {
+  function lookup(name,label,section,initialId,initialTitle,optional=false) {
     const control = element('input',{attrs:{name,autocomplete:'off',placeholder:'Введите часть названия','aria-label':label}});
     const items = layout('lookup-results');
     let id = initialId || '';
     let generation = 0;
     control.value = initialTitle ?? '';
-    control.required = true;
+    control.required = !optional;
     control.addEventListener('input',()=>{id=''; control.setCustomValidity(''); items.replaceChildren(); void search();});
     control.addEventListener('focus',()=>{if(!id && !items.childElementCount) void search();});
     async function search() {
@@ -82,7 +100,8 @@ export function platformWorkflows(ui) {
       try {
         const data = await api('/sections/'+section+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
-        const choices = data.items.filter(item=>item.state==='verified').slice(0,8);
+        const allowed=section==='events'?['published','scheduled','draft']:['verified'];
+        const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;
           control.value = item.title;
@@ -96,6 +115,7 @@ export function platformWorkflows(ui) {
     }
     return {node:layout('stack-sm',element('label',{text:label},control),items),get:()=>{
       if (id) return id;
+      if (optional&&!control.value.trim()) return null;
       control.setCustomValidity('Выберите запись из списка');
       control.reportValidity();
       throw new Error('Выберите запись из списка');
@@ -125,8 +145,8 @@ export function platformWorkflows(ui) {
     const id = variantOf ? crypto.randomUUID() : data.id ?? crypto.randomUUID();
     const fields = details.fields.map(definition=>{
       const key = definition[0];
-      const initial = definition[2] === 'lookup'
-        ? {id:data[key],title:data.breweryName} : data[key];
+      const initial = ['lookup','lookupOptional'].includes(definition[2])
+        ? {id:data[key],title:data[key.replace(/Id$/,'Name')]} : data[key];
       return [key,field(definition,initial)];
     });
     if (variantOf) {
@@ -141,6 +161,7 @@ export function platformWorkflows(ui) {
         version:data.version ?? 0, imageAssetId:data.imageAssetId ?? null,imageSource:data.imageSource??null,
         testOnly:data.testOnly??false,rightsConfirmed:Boolean(data.imageAssetId),
       });
+      else if (section==='events'||section==='badges') values.version=data.version??0;
       else values.version = variantOf ? '' : data.version ?? '';
       if (variantOf) values.newVariantOf=variantOf;
       const save = async (proof={})=>{
@@ -154,6 +175,7 @@ export function platformWorkflows(ui) {
           'Отправить в архив',save));
       } else await save();
     });
+    if(section==='badges') body.prepend(message('Медаль выдаётся после подтверждения участия в выбранном месте или мероприятии.'));
     if (section==='catalog' && data.variants>1 && !variantOf)
       body.prepend(message('Название, стиль и описание относятся ко всем упаковкам этого выпуска.','notice warning'));
     showAction(variantOf ? 'Новая упаковка' : data.id ? 'Редактировать · '+details.title : details.add,()=>body);
@@ -200,6 +222,8 @@ export function platformWorkflows(ui) {
       commitAction(title,description,(reason,proof)=>
         api(route('users',data.id),{method:'POST',body:{action,expectedStatus:data.status,reason,...proof}}),true);
     }
+    if(session().sections.includes('wallet')&&data.balance!==null)
+      actions.push(button('Кошелёк KrapiCoin',()=>shop.userWallet(data)));
     return [
       card(data.name,layout('toolbar',actions),listValues([
         ['Никнейм',data.handle],['Почта',data.email],['Почта подтверждена',data.emailVerified ? 'Да':'Нет'],
@@ -279,16 +303,17 @@ export function platformWorkflows(ui) {
 
   function recordSummary(section,data) {
     const actions = [];
-    if (mayEdit(section) && !['merged','hidden'].includes(data.status)) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
+    if (mayEdit(section) && !['merged','hidden'].includes(data.status) && (section!=='badges'||data.metric==='local_attendance')) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
     if (section==='catalog') {
       actions.push(button('Похожие позиции',()=>similar(data)));
       if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
     }
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
-    return card(data.name,layout('toolbar',actions),listValues(
+    return card(data.name??data.title,layout('toolbar',actions),listValues(
       editors[section].fields.map(([key,label,kind,values])=>[label,
         kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
-          : key==='breweryId'?data.breweryName : data[key]])));
+          : ['lookup','lookupOptional'].includes(kind)?data[key.replace(/Id$/,'Name')]
+            : kind?.startsWith('datetime')?localTime(data[key]):data[key]])));
   }
 
   async function openDetail(target,id,container,latest,signal) {
@@ -384,6 +409,13 @@ export function platformWorkflows(ui) {
 
   return {
     handles:section=>section in editors || restricted.has(section),
+    shop,
+    quick:()=>{
+      const choices=Object.entries(editors).filter(([id])=>['catalog','events','badges'].includes(id)&&mayEdit(id))
+        .map(([section,info])=>button(info.add,()=>editor(section)));
+      if(mayEdit('pets')) choices.push(button('Добавить предмет',()=>shop.edit()));
+      return choices.length&&button('Добавить',()=>showAction('Что добавить',()=>layout('stack-sm',choices)),'secondary');
+    },
     add:(section)=>{
       const details=editors[section];
       if (!details || !mayEdit(section)) return undefined;

@@ -1,3 +1,4 @@
+import {authorizeOperator,auditOperator,type PlatformOperator} from '../admin/operator.js';
 import type pg from 'pg';
 import {requireModerator} from '../catalog/proposals.js';
 import {transaction} from '../db/pool.js';
@@ -5,11 +6,12 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import {validDate} from '../checkins/queries.js';
 import {distanceSql,nearby,type NearbyQuery} from '../venues/repository.js';
 
-interface EventInput {
+export interface EventInput {
   version:number; venueId:string; title:string; description:string; source:string;
   startsAt:string; endsAt:string; published:boolean;
+  organizer?:string|null; adminState?:'draft'|'published'|'cancelled'|'archived';
 }
-interface BadgeInput {
+export interface BadgeInput {
   version:number; venueId:string; eventId:string|null; title:string; description:string;
   startsAt:string; endsAt:string; active:boolean;
 }
@@ -61,31 +63,34 @@ export async function nearbyDiscovery(pool:pg.Pool,q:NearbyQuery,allowTest:boole
   return {places:places.items,events:events.rows,badges:badges.rows};
 }
 
-export async function saveEvent(pool:pg.Pool,actor:string,id:string,input:EventInput,allowTest:boolean) {
+export async function saveEvent(pool:pg.Pool,actor:PlatformOperator,id:string,input:EventInput,allowTest:boolean) {
   return transaction(pool,async db=>{
-    await requireModerator(db,actor);
+    await authorizeOperator(db,actor,'events');
     verifyWindow(input.startsAt,input.endsAt);
     await verifyVenue(db,input.venueId,allowTest);
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220030))',[id.toLowerCase()]);
-    const previous=(await db.query('SELECT version,venue_id FROM discovery_events WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    const previous=(await db.query('SELECT version,venue_id,published,admin_state FROM discovery_events WHERE id=$1 FOR UPDATE',[id])).rows[0];
     if(previous?previous.version!==input.version||previous.venue_id!==input.venueId.toLowerCase():input.version!==0) throw conflict();
     if(!input.title.trim()||!input.description.trim()||!input.source.trim())
       throw new ApiError(422,'SOURCE_REQUIRED','Укажите название, описание и источник события');
-    const result=await db.query(`INSERT INTO discovery_events(id,venue_id,title,description,source,starts_at,ends_at,published)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+    const result=await db.query(`INSERT INTO discovery_events(id,venue_id,title,description,source,starts_at,ends_at,published,organizer,admin_state)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,source=excluded.source,
-       starts_at=excluded.starts_at,ends_at=excluded.ends_at,published=excluded.published,version=discovery_events.version+1
+       starts_at=excluded.starts_at,ends_at=excluded.ends_at,published=excluded.published,
+       organizer=CASE WHEN $10::text IS NULL THEN discovery_events.organizer ELSE excluded.organizer END,
+       admin_state=excluded.admin_state,version=discovery_events.version+1
       RETURNING id,version`,
-      [id,input.venueId,input.title.trim(),input.description.trim(),input.source.trim(),input.startsAt,input.endsAt,input.published]);
-    await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason) VALUES($1,'discovery.event.save','event',$2,$3)",
-      [actor,id,input.source.trim()]);
+      [id,input.venueId,input.title.trim(),input.description.trim(),input.source.trim(),input.startsAt,input.endsAt,input.published,input.organizer?.trim()??null,input.adminState??null]);
+    await auditOperator(db,actor,{action:'discovery.event.save',type:'event',id,reason:input.source.trim(),
+      ...(previous?{before:{version:previous.version,published:previous.published,state:previous.admin_state}}:{}),
+      after:{version:result.rows[0].version,published:input.published,state:input.adminState??null}});
     return result.rows[0];
   });
 }
 
-export async function saveBadge(pool:pg.Pool,actor:string,id:string,input:BadgeInput,allowTest:boolean) {
+export async function saveBadge(pool:pg.Pool,actor:PlatformOperator,id:string,input:BadgeInput,allowTest:boolean) {
   return transaction(pool,async db=>{
-    await requireModerator(db,actor);
+    await authorizeOperator(db,actor,'badges');
     verifyWindow(input.startsAt,input.endsAt);
     await verifyVenue(db,input.venueId,allowTest);
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220031))',[id.toLowerCase()]);
@@ -107,7 +112,8 @@ export async function saveBadge(pool:pg.Pool,actor:string,id:string,input:BadgeI
       RETURNING id,version`,[id,input.title.trim(),input.description.trim(),input.active]);
     if(!existing) await db.query('INSERT INTO local_badge_targets(rule_id,venue_id,event_id,starts_at,ends_at) VALUES($1,$2,$3,$4,$5)',
       [id,input.venueId,input.eventId,input.startsAt,input.endsAt]);
-    await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id) VALUES($1,'discovery.badge.save','badge',$2)",[actor,id]);
+    await auditOperator(db,actor,{action:'discovery.badge.save',type:'badge',id,
+      ...(existing?{before:{version:existing.version}}:{}),after:{version:result.rows[0].version,active:input.active}});
     return result.rows[0];
   });
 }

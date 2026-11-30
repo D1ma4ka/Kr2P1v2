@@ -236,3 +236,7 @@ textarea {
 .lookup-results { display: grid; max-height: 12rem; overflow: auto; }
 .lookup-choice { justify-content: flex-start; text-align: left; }
 .list-toolbar { justify-content: space-between; }
+
+.pet-canvas { width: min(100%, 330px); display: block; margin-inline: auto; background: var(--soft); border-radius: .75rem; }
+.product-preview { width: min(100%, 300px); max-height: 18rem; object-fit: contain; justify-self: center; }
+.pet-transform { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; margin-block: .6rem; }

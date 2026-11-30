@@ -1,8 +1,9 @@
+import {contentRoutes} from './content-routes.js';
 import {importRoutes} from './import-routes.js';
 import {manageRoutes} from './manage-routes.js';
 import {canEdit} from './operator.js';
 import {proofFields as credentials,teamRoutes} from './team-routes.js';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 import type pg from 'pg';
 import type {AdminConfig} from './config.js';
@@ -51,6 +52,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   for (const [route, file, type] of [
     ['/admin', 'index.html', 'text/html; charset=utf-8'],
     ['/admin/', 'index.html', 'text/html; charset=utf-8'],
+    ['/admin/pet-shop.js', 'pet-shop.js', 'text/javascript; charset=utf-8'],
     ['/admin/catalog-import.js', 'catalog-import.js', 'text/javascript; charset=utf-8'],
     ['/admin/workflows.js', 'workflows.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],
@@ -60,6 +62,14 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     const bytes = await readFile(new URL(file, root));
     app.get(route, {schema}, (_request, reply) => reply.type(type).send(bytes));
   }
+
+  const rigRoot = new URL('pet-preview/',root);
+  const rigFiles = new Set((await readdir(rigRoot)).filter(file=>/^starter_[a-z]+-[a-z_]+\.webp$|^rigs\.json$/.test(file)));
+  app.get<{Params:{file:string}}>('/admin/pet-preview/:file',{schema},async (req,reply)=>{
+    requireSection(await current(req),'pets');
+    if (!rigFiles.has(req.params.file)) throw new ApiError(404,'NOT_FOUND','Изображение не найдено');
+    return reply.type(req.params.file.endsWith('.webp')?'image/webp':'application/json').send(await readFile(new URL(req.params.file,rigRoot)));
+  });
 
   let lastProbe: {until: number; running: Promise<Awaited<ReturnType<typeof health>>>} | undefined;
   app.get('/admin/probe', {schema}, async (_request, reply) => {
@@ -120,6 +130,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   teamRoutes(app,path,pool,config.totpKey,current);
   manageRoutes(app,path,pool,config.totpKey,allowTest,current);
   importRoutes(app,path,pool,config.totpKey,current);
+  contentRoutes(app,path,pool,config.totpKey,allowTest,current);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

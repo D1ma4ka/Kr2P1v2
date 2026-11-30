@@ -21,7 +21,9 @@ const sources = {
   proposals: `SELECT id::text,coalesce(proposed_data->>'name','Предложение') AS title,
     coalesce(proposed_data->>'breweryName','') AS detail,status AS state FROM position_proposals`,
   corrections: `SELECT id::text, target_label AS title, '' AS detail, status AS state FROM catalog_corrections`,
-  events: `SELECT e.id::text, e.title, v.name AS detail, CASE WHEN e.published THEN 'published' ELSE 'draft' END AS state
+  events: `SELECT e.id::text, e.title, v.name AS detail, CASE WHEN e.published AND e.ends_at<=now() THEN 'finished'
+      WHEN e.published AND e.starts_at>now() THEN 'scheduled'
+      ELSE coalesce(e.admin_state,CASE WHEN e.published THEN 'published' ELSE 'draft' END) END AS state
     FROM discovery_events e JOIN venues v ON v.id=e.venue_id WHERE NOT v.is_test OR $3::boolean`,
   badges: `SELECT id::text, title, '' AS detail, CASE WHEN active THEN 'active' ELSE 'inactive' END AS state FROM badge_rules`,
   pets: `SELECT id, name AS title, '' AS detail, CASE WHEN enabled THEN 'active' ELSE 'inactive' END AS state FROM kra_pet_definitions`,

@@ -6,7 +6,7 @@ export type AdminPrincipal = {id: string; login: string; role: AdminRole};
 
 export const sectionIds = [
   'overview', 'analytics', 'users', 'catalog', 'breweries', 'venues', 'reports', 'corrections', 'proposals',
-  'events', 'badges', 'pets', 'status', 'maintenance', 'advanced', 'audit', 'team',
+  'events', 'badges', 'pets', 'status', 'maintenance', 'advanced', 'audit', 'team', 'wallet',
 ] as const;
 export type SectionId = typeof sectionIds[number];
 

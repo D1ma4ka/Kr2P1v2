@@ -54,9 +54,9 @@
 | [L77](P10_10_REQUIREMENTS.md#L77) | Управление пользователями. | NOT IMPLEMENTED |
 | [L78](P10_10_REQUIREMENTS.md#L78) | Каталогом. | NOT IMPLEMENTED |
 | [L79](P10_10_REQUIREMENTS.md#L79) | Организациями. | NOT IMPLEMENTED |
-| [L80](P10_10_REQUIREMENTS.md#L80) | Событиями. | NOT IMPLEMENTED |
-| [L81](P10_10_REQUIREMENTS.md#L81) | Медалями. | NOT IMPLEMENTED |
-| [L82](P10_10_REQUIREMENTS.md#L82) | Предметами питомцев. | NOT IMPLEMENTED |
+| [L80](P10_10_REQUIREMENTS.md#L80) | Событиями. | PASS |
+| [L81](P10_10_REQUIREMENTS.md#L81) | Медалями. | PASS |
+| [L82](P10_10_REQUIREMENTS.md#L82) | Предметами питомцев. | PASS |
 | [L86](P10_10_REQUIREMENTS.md#L86) | Работа с жалобами. | PASS |
 | [L87](P10_10_REQUIREMENTS.md#L87) | Пользовательским контентом. | NOT IMPLEMENTED |
 | [L88](P10_10_REQUIREMENTS.md#L88) | Предложениями исправлений. | PASS |
@@ -64,7 +64,7 @@
 | [L93](P10_10_REQUIREMENTS.md#L93) | Каталог. | PASS |
 | [L94](P10_10_REQUIREMENTS.md#L94) | Пивоварни. | PASS |
 | [L95](P10_10_REQUIREMENTS.md#L95) | Заведения. | PASS |
-| [L96](P10_10_REQUIREMENTS.md#L96) | Мероприятия. | NOT IMPLEMENTED |
+| [L96](P10_10_REQUIREMENTS.md#L96) | Мероприятия. | PASS |
 | [L97](P10_10_REQUIREMENTS.md#L97) | Графические материалы. | NOT IMPLEMENTED |
 | [L101](P10_10_REQUIREMENTS.md#L101) | Доступ к разрешенным агрегированным показателям без возможности изменять данные. | PASS |
 | [L103](P10_10_REQUIREMENTS.md#L103) | Предусмотреть расширение набора ролей и разрешений. | PASS |
@@ -325,48 +325,48 @@
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L453](P10_10_REQUIREMENTS.md#L453) | Создай раздел «Мероприятия». | NOT IMPLEMENTED |
-| [L457](P10_10_REQUIREMENTS.md#L457) | Создать мероприятие. | NOT IMPLEMENTED |
-| [L458](P10_10_REQUIREMENTS.md#L458) | Добавить название. | NOT IMPLEMENTED |
-| [L459](P10_10_REQUIREMENTS.md#L459) | Добавить описание. | NOT IMPLEMENTED |
+| [L453](P10_10_REQUIREMENTS.md#L453) | Создай раздел «Мероприятия». | PASS |
+| [L457](P10_10_REQUIREMENTS.md#L457) | Создать мероприятие. | PASS |
+| [L458](P10_10_REQUIREMENTS.md#L458) | Добавить название. | PASS |
+| [L459](P10_10_REQUIREMENTS.md#L459) | Добавить описание. | PASS |
 | [L460](P10_10_REQUIREMENTS.md#L460) | Добавить изображение. | NOT IMPLEMENTED |
-| [L461](P10_10_REQUIREMENTS.md#L461) | Указать организатора. | NOT IMPLEMENTED |
+| [L461](P10_10_REQUIREMENTS.md#L461) | Указать организатора. | PASS |
 | [L462](P10_10_REQUIREMENTS.md#L462) | Привязать заведение или пивоварню. | NOT IMPLEMENTED |
-| [L463](P10_10_REQUIREMENTS.md#L463) | Указать дату и время. | NOT IMPLEMENTED |
+| [L463](P10_10_REQUIREMENTS.md#L463) | Указать дату и время. | PASS |
 | [L464](P10_10_REQUIREMENTS.md#L464) | Указать адрес. | NOT IMPLEMENTED |
 | [L465](P10_10_REQUIREMENTS.md#L465) | Указать возрастные ограничения. | NOT IMPLEMENTED |
 | [L466](P10_10_REQUIREMENTS.md#L466) | Привязать памятную медаль. | NOT IMPLEMENTED |
 | [L467](P10_10_REQUIREMENTS.md#L467) | Привязать коллекционный предмет питомца. | NOT IMPLEMENTED |
 | [L468](P10_10_REQUIREMENTS.md#L468) | Настроить период доступности. | NOT IMPLEMENTED |
-| [L469](P10_10_REQUIREMENTS.md#L469) | Опубликовать мероприятие. | NOT IMPLEMENTED |
-| [L470](P10_10_REQUIREMENTS.md#L470) | Отменить мероприятие. | NOT IMPLEMENTED |
-| [L471](P10_10_REQUIREMENTS.md#L471) | Архивировать мероприятие. | NOT IMPLEMENTED |
-| [L475](P10_10_REQUIREMENTS.md#L475) | Черновик. | NOT IMPLEMENTED |
-| [L476](P10_10_REQUIREMENTS.md#L476) | Запланировано. | NOT IMPLEMENTED |
-| [L477](P10_10_REQUIREMENTS.md#L477) | Опубликовано. | NOT IMPLEMENTED |
-| [L478](P10_10_REQUIREMENTS.md#L478) | Завершено. | NOT IMPLEMENTED |
-| [L479](P10_10_REQUIREMENTS.md#L479) | Отменено. | NOT IMPLEMENTED |
-| [L480](P10_10_REQUIREMENTS.md#L480) | Архив. | NOT IMPLEMENTED |
+| [L469](P10_10_REQUIREMENTS.md#L469) | Опубликовать мероприятие. | PASS |
+| [L470](P10_10_REQUIREMENTS.md#L470) | Отменить мероприятие. | PASS |
+| [L471](P10_10_REQUIREMENTS.md#L471) | Архивировать мероприятие. | PASS |
+| [L475](P10_10_REQUIREMENTS.md#L475) | Черновик. | PASS |
+| [L476](P10_10_REQUIREMENTS.md#L476) | Запланировано. | PASS |
+| [L477](P10_10_REQUIREMENTS.md#L477) | Опубликовано. | PASS |
+| [L478](P10_10_REQUIREMENTS.md#L478) | Завершено. | PASS |
+| [L479](P10_10_REQUIREMENTS.md#L479) | Отменено. | PASS |
+| [L480](P10_10_REQUIREMENTS.md#L480) | Архив. | PASS |
 | [L482](P10_10_REQUIREMENTS.md#L482) | Подготовить поддержку будущих партнерских мероприятий. | NOT IMPLEMENTED |
-| [L484](P10_10_REQUIREMENTS.md#L484) | Награды за мероприятия не должны зависеть от количества или объема употребленного алкоголя. | NOT IMPLEMENTED |
+| [L484](P10_10_REQUIREMENTS.md#L484) | Награды за мероприятия не должны зависеть от количества или объема употребленного алкоголя. | PASS |
 
 ## 11. Конструктор медалей и достижений
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
 | [L488](P10_10_REQUIREMENTS.md#L488) | Создай визуальный редактор достижений, чтобы владелец проекта мог добавлять новые медали без изменения Android-кода. | NOT IMPLEMENTED |
-| [L492](P10_10_REQUIREMENTS.md#L492) | Название. | NOT IMPLEMENTED |
-| [L493](P10_10_REQUIREMENTS.md#L493) | Описание. | NOT IMPLEMENTED |
+| [L492](P10_10_REQUIREMENTS.md#L492) | Название. | PASS |
+| [L493](P10_10_REQUIREMENTS.md#L493) | Описание. | PASS |
 | [L494](P10_10_REQUIREMENTS.md#L494) | Изображение. | NOT IMPLEMENTED |
 | [L495](P10_10_REQUIREMENTS.md#L495) | Категорию. | NOT IMPLEMENTED |
 | [L496](P10_10_REQUIREMENTS.md#L496) | Редкость. | NOT IMPLEMENTED |
 | [L497](P10_10_REQUIREMENTS.md#L497) | Условия получения. | NOT IMPLEMENTED |
-| [L498](P10_10_REQUIREMENTS.md#L498) | Дату начала. | NOT IMPLEMENTED |
-| [L499](P10_10_REQUIREMENTS.md#L499) | Дату завершения. | NOT IMPLEMENTED |
-| [L500](P10_10_REQUIREMENTS.md#L500) | Связь с мероприятием. | NOT IMPLEMENTED |
+| [L498](P10_10_REQUIREMENTS.md#L498) | Дату начала. | PASS |
+| [L499](P10_10_REQUIREMENTS.md#L499) | Дату завершения. | PASS |
+| [L500](P10_10_REQUIREMENTS.md#L500) | Связь с мероприятием. | PASS |
 | [L501](P10_10_REQUIREMENTS.md#L501) | Связь с партнером. | NOT IMPLEMENTED |
 | [L502](P10_10_REQUIREMENTS.md#L502) | Возможность скрытого достижения. | NOT IMPLEMENTED |
-| [L503](P10_10_REQUIREMENTS.md#L503) | Статус доступности. | NOT IMPLEMENTED |
+| [L503](P10_10_REQUIREMENTS.md#L503) | Статус доступности. | PASS |
 | [L504](P10_10_REQUIREMENTS.md#L504) | Предпросмотр. | NOT IMPLEMENTED |
 | [L508](P10_10_REQUIREMENTS.md#L508) | Социальные. | NOT IMPLEMENTED |
 | [L509](P10_10_REQUIREMENTS.md#L509) | Исследовательские. | NOT IMPLEMENTED |
@@ -375,48 +375,48 @@
 | [L512](P10_10_REQUIREMENTS.md#L512) | Событийные. | NOT IMPLEMENTED |
 | [L513](P10_10_REQUIREMENTS.md#L513) | Партнерские. | NOT IMPLEMENTED |
 | [L514](P10_10_REQUIREMENTS.md#L514) | За полезный вклад в каталог. | NOT IMPLEMENTED |
-| [L516](P10_10_REQUIREMENTS.md#L516) | Использовать безопасный декларативный механизм условий. | NOT IMPLEMENTED |
-| [L518](P10_10_REQUIREMENTS.md#L518) | Не позволять выполнять произвольный SQL, JavaScript или другой код из административного интерфейса. | NOT IMPLEMENTED |
+| [L516](P10_10_REQUIREMENTS.md#L516) | Использовать безопасный декларативный механизм условий. | PASS |
+| [L518](P10_10_REQUIREMENTS.md#L518) | Не позволять выполнять произвольный SQL, JavaScript или другой код из административного интерфейса. | PASS |
 | [L520](P10_10_REQUIREMENTS.md#L520) | Поддержать предварительную проверку правил на синтетических данных. | NOT IMPLEMENTED |
-| [L522](P10_10_REQUIREMENTS.md#L522) | Сохранять версии правил. | NOT IMPLEMENTED |
+| [L522](P10_10_REQUIREMENTS.md#L522) | Сохранять версии правил. | PASS |
 | [L524](P10_10_REQUIREMENTS.md#L524) | Ранее полученные достижения должны сохраняться при завершении срока доступности. | NOT IMPLEMENTED |
-| [L526](P10_10_REQUIREMENTS.md#L526) | Не создавать достижения, стимулирующие опасное или чрезмерное употребление алкоголя. | NOT IMPLEMENTED |
+| [L526](P10_10_REQUIREMENTS.md#L526) | Не создавать достижения, стимулирующие опасное или чрезмерное употребление алкоголя. | PASS |
 
 ## 12. Управление питомцами
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L530](P10_10_REQUIREMENTS.md#L530) | Создай отдельный раздел KraPiva Pets. | NOT IMPLEMENTED |
+| [L530](P10_10_REQUIREMENTS.md#L530) | Создай отдельный раздел KraPiva Pets. | PASS |
 | [L532](P10_10_REQUIREMENTS.md#L532) | Предусмотреть управление пятью существующими питомцами. | NOT IMPLEMENTED |
-| [L538](P10_10_REQUIREMENTS.md#L538) | Добавлять предметы. | NOT IMPLEMENTED |
-| [L539](P10_10_REQUIREMENTS.md#L539) | Изменять название. | NOT IMPLEMENTED |
-| [L540](P10_10_REQUIREMENTS.md#L540) | Изменять описание. | NOT IMPLEMENTED |
-| [L541](P10_10_REQUIREMENTS.md#L541) | Загружать изображение. | NOT IMPLEMENTED |
-| [L542](P10_10_REQUIREMENTS.md#L542) | Назначать категорию. | NOT IMPLEMENTED |
-| [L543](P10_10_REQUIREMENTS.md#L543) | Изменять цену в KrapiCoin. | NOT IMPLEMENTED |
-| [L544](P10_10_REQUIREMENTS.md#L544) | Устанавливать редкость. | NOT IMPLEMENTED |
-| [L545](P10_10_REQUIREMENTS.md#L545) | Включать и отключать продажу. | NOT IMPLEMENTED |
-| [L546](P10_10_REQUIREMENTS.md#L546) | Указывать период доступности. | NOT IMPLEMENTED |
+| [L538](P10_10_REQUIREMENTS.md#L538) | Добавлять предметы. | PASS |
+| [L539](P10_10_REQUIREMENTS.md#L539) | Изменять название. | PASS |
+| [L540](P10_10_REQUIREMENTS.md#L540) | Изменять описание. | PASS |
+| [L541](P10_10_REQUIREMENTS.md#L541) | Загружать изображение. | PASS |
+| [L542](P10_10_REQUIREMENTS.md#L542) | Назначать категорию. | PASS |
+| [L543](P10_10_REQUIREMENTS.md#L543) | Изменять цену в KrapiCoin. | PASS |
+| [L544](P10_10_REQUIREMENTS.md#L544) | Устанавливать редкость. | PASS |
+| [L545](P10_10_REQUIREMENTS.md#L545) | Включать и отключать продажу. | PASS |
+| [L546](P10_10_REQUIREMENTS.md#L546) | Указывать период доступности. | PASS |
 | [L547](P10_10_REQUIREMENTS.md#L547) | Назначать партнера. | NOT IMPLEMENTED |
 | [L548](P10_10_REQUIREMENTS.md#L548) | Связывать предмет с мероприятием. | NOT IMPLEMENTED |
-| [L552](P10_10_REQUIREMENTS.md#L552) | Лакомства. | NOT IMPLEMENTED |
-| [L553](P10_10_REQUIREMENTS.md#L553) | Одежда. | NOT IMPLEMENTED |
-| [L554](P10_10_REQUIREMENTS.md#L554) | Аксессуары. | NOT IMPLEMENTED |
-| [L555](P10_10_REQUIREMENTS.md#L555) | Предметы интерьера. | NOT IMPLEMENTED |
-| [L556](P10_10_REQUIREMENTS.md#L556) | Стили комнаты. | NOT IMPLEMENTED |
-| [L557](P10_10_REQUIREMENTS.md#L557) | Трофеи. | NOT IMPLEMENTED |
+| [L552](P10_10_REQUIREMENTS.md#L552) | Лакомства. | PASS |
+| [L553](P10_10_REQUIREMENTS.md#L553) | Одежда. | PASS |
+| [L554](P10_10_REQUIREMENTS.md#L554) | Аксессуары. | PASS |
+| [L555](P10_10_REQUIREMENTS.md#L555) | Предметы интерьера. | PASS |
+| [L556](P10_10_REQUIREMENTS.md#L556) | Стили комнаты. | PASS |
+| [L557](P10_10_REQUIREMENTS.md#L557) | Трофеи. | PASS |
 | [L558](P10_10_REQUIREMENTS.md#L558) | Партнерские предметы. | NOT IMPLEMENTED |
-| [L562](P10_10_REQUIREMENTS.md#L562) | Добавить административный инструмент предпросмотра одежды и аксессуаров на каждом из пяти питомцев. | NOT IMPLEMENTED |
-| [L564](P10_10_REQUIREMENTS.md#L564) | Использовать существующие риги, точки привязки и форматы ассетов P10.5 и P10.6. | NOT IMPLEMENTED |
-| [L568](P10_10_REQUIREMENTS.md#L568) | Совместимости. | NOT IMPLEMENTED |
-| [L569](P10_10_REQUIREMENTS.md#L569) | Масштаба. | NOT IMPLEMENTED |
-| [L570](P10_10_REQUIREMENTS.md#L570) | Поворота. | NOT IMPLEMENTED |
-| [L571](P10_10_REQUIREMENTS.md#L571) | Положения. | NOT IMPLEMENTED |
+| [L562](P10_10_REQUIREMENTS.md#L562) | Добавить административный инструмент предпросмотра одежды и аксессуаров на каждом из пяти питомцев. | PASS |
+| [L564](P10_10_REQUIREMENTS.md#L564) | Использовать существующие риги, точки привязки и форматы ассетов P10.5 и P10.6. | PASS |
+| [L568](P10_10_REQUIREMENTS.md#L568) | Совместимости. | PASS |
+| [L569](P10_10_REQUIREMENTS.md#L569) | Масштаба. | PASS |
+| [L570](P10_10_REQUIREMENTS.md#L570) | Поворота. | PASS |
+| [L571](P10_10_REQUIREMENTS.md#L571) | Положения. | PASS |
 | [L572](P10_10_REQUIREMENTS.md#L572) | Масок. | NOT IMPLEMENTED |
-| [L573](P10_10_REQUIREMENTS.md#L573) | Порядка слоев. | NOT IMPLEMENTED |
-| [L575](P10_10_REQUIREMENTS.md#L575) | По возможности добавить визуальную настройку предусмотренных архитектурой параметров. | NOT IMPLEMENTED |
-| [L577](P10_10_REQUIREMENTS.md#L577) | Не заменять качественные индивидуальные ассеты универсальными PNG. | NOT IMPLEMENTED |
-| [L579](P10_10_REQUIREMENTS.md#L579) | Не позволять публиковать предмет, если обязательные ассеты отсутствуют или не прошли проверку. | NOT IMPLEMENTED |
+| [L573](P10_10_REQUIREMENTS.md#L573) | Порядка слоев. | PASS |
+| [L575](P10_10_REQUIREMENTS.md#L575) | По возможности добавить визуальную настройку предусмотренных архитектурой параметров. | PASS |
+| [L577](P10_10_REQUIREMENTS.md#L577) | Не заменять качественные индивидуальные ассеты универсальными PNG. | PASS |
+| [L579](P10_10_REQUIREMENTS.md#L579) | Не позволять публиковать предмет, если обязательные ассеты отсутствуют или не прошли проверку. | PASS |
 | [L585](P10_10_REQUIREMENTS.md#L585) | Стилизацией стен. | NOT IMPLEMENTED |
 | [L586](P10_10_REQUIREMENTS.md#L586) | Оформлением комнаты. | NOT IMPLEMENTED |
 | [L587](P10_10_REQUIREMENTS.md#L587) | Настенным декором. | NOT IMPLEMENTED |
@@ -427,33 +427,33 @@
 | [L592](P10_10_REQUIREMENTS.md#L592) | Фигурками. | NOT IMPLEMENTED |
 | [L593](P10_10_REQUIREMENTS.md#L593) | Памятными предметами. | NOT IMPLEMENTED |
 | [L594](P10_10_REQUIREMENTS.md#L594) | Полками достижений. | NOT IMPLEMENTED |
-| [L596](P10_10_REQUIREMENTS.md#L596) | Сохранить действующие ограничения размещения предметов, чтобы комнаты не становились перегруженными. | NOT IMPLEMENTED |
+| [L596](P10_10_REQUIREMENTS.md#L596) | Сохранить действующие ограничения размещения предметов, чтобы комнаты не становились перегруженными. | PASS |
 | [L602](P10_10_REQUIREMENTS.md#L602) | Черновик → предпросмотр → проверка → публикация → архивирование. | NOT IMPLEMENTED |
-| [L604](P10_10_REQUIREMENTS.md#L604) | Подготовить доставку совместимых новых предметов через серверный каталог и версионированные ассеты без обязательного обновления Android-приложения. | NOT IMPLEMENTED |
+| [L604](P10_10_REQUIREMENTS.md#L604) | Подготовить доставку совместимых новых предметов через серверный каталог и версионированные ассеты без обязательного обновления Android-приложения. | PASS |
 | [L606](P10_10_REQUIREMENTS.md#L606) | Если новый предмет требует изменения рига или клиентской логики, явно обозначать необходимость выпуска новой версии приложения. | NOT IMPLEMENTED |
-| [L608](P10_10_REQUIREMENTS.md#L608) | Удаление предмета из магазина не должно удалять его из инвентаря пользователей, которые уже его получили. | NOT IMPLEMENTED |
+| [L608](P10_10_REQUIREMENTS.md#L608) | Удаление предмета из магазина не должно удалять его из инвентаря пользователей, которые уже его получили. | PASS |
 
 ## 13. Управление KrapiCoin
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L612](P10_10_REQUIREMENTS.md#L612) | Создай отдельный финансово-технический раздел виртуальной валюты. | NOT IMPLEMENTED |
-| [L616](P10_10_REQUIREMENTS.md#L616) | Просмотр общего количества начисленных монет. | NOT IMPLEMENTED |
-| [L617](P10_10_REQUIREMENTS.md#L617) | Просмотр потраченных монет. | NOT IMPLEMENTED |
-| [L618](P10_10_REQUIREMENTS.md#L618) | Остатки кошельков. | NOT IMPLEMENTED |
-| [L619](P10_10_REQUIREMENTS.md#L619) | Историю транзакций. | NOT IMPLEMENTED |
-| [L620](P10_10_REQUIREMENTS.md#L620) | Причины начислений и списаний. | NOT IMPLEMENTED |
+| [L612](P10_10_REQUIREMENTS.md#L612) | Создай отдельный финансово-технический раздел виртуальной валюты. | PASS |
+| [L616](P10_10_REQUIREMENTS.md#L616) | Просмотр общего количества начисленных монет. | PASS |
+| [L617](P10_10_REQUIREMENTS.md#L617) | Просмотр потраченных монет. | PASS |
+| [L618](P10_10_REQUIREMENTS.md#L618) | Остатки кошельков. | PASS |
+| [L619](P10_10_REQUIREMENTS.md#L619) | Историю транзакций. | PASS |
+| [L620](P10_10_REQUIREMENTS.md#L620) | Причины начислений и списаний. | PASS |
 | [L621](P10_10_REQUIREMENTS.md#L621) | Поиск подозрительных операций. | NOT IMPLEMENTED |
 | [L622](P10_10_REQUIREMENTS.md#L622) | Аналитику популярных покупок. | NOT IMPLEMENTED |
 | [L623](P10_10_REQUIREMENTS.md#L623) | Настройки допустимых источников начисления. | NOT IMPLEMENTED |
-| [L624](P10_10_REQUIREMENTS.md#L624) | Просмотр действующих цен магазина. | NOT IMPLEMENTED |
-| [L626](P10_10_REQUIREMENTS.md#L626) | Для уполномоченного администратора предусмотреть корректирующие операции с обязательным указанием причины. | NOT IMPLEMENTED |
-| [L628](P10_10_REQUIREMENTS.md#L628) | Запрещено напрямую изменять баланс без соответствующей записи в журнале транзакций. | NOT IMPLEMENTED |
-| [L630](P10_10_REQUIREMENTS.md#L630) | Не удалять историю операций. | NOT IMPLEMENTED |
-| [L632](P10_10_REQUIREMENTS.md#L632) | Обеспечить атомарность, идемпотентность и защиту от повторных запросов. | NOT IMPLEMENTED |
-| [L634](P10_10_REQUIREMENTS.md#L634) | Для критических корректировок предусмотреть дополнительное подтверждение. | NOT IMPLEMENTED |
-| [L636](P10_10_REQUIREMENTS.md#L636) | KrapiCoin остается виртуальной валютой без денежной стоимости, вывода средств и обмена на реальные деньги. | NOT IMPLEMENTED |
-| [L638](P10_10_REQUIREMENTS.md#L638) | Не подключать реальные платежи. | NOT IMPLEMENTED |
+| [L624](P10_10_REQUIREMENTS.md#L624) | Просмотр действующих цен магазина. | PASS |
+| [L626](P10_10_REQUIREMENTS.md#L626) | Для уполномоченного администратора предусмотреть корректирующие операции с обязательным указанием причины. | PASS |
+| [L628](P10_10_REQUIREMENTS.md#L628) | Запрещено напрямую изменять баланс без соответствующей записи в журнале транзакций. | PASS |
+| [L630](P10_10_REQUIREMENTS.md#L630) | Не удалять историю операций. | PASS |
+| [L632](P10_10_REQUIREMENTS.md#L632) | Обеспечить атомарность, идемпотентность и защиту от повторных запросов. | PASS |
+| [L634](P10_10_REQUIREMENTS.md#L634) | Для критических корректировок предусмотреть дополнительное подтверждение. | PASS |
+| [L636](P10_10_REQUIREMENTS.md#L636) | KrapiCoin остается виртуальной валютой без денежной стоимости, вывода средств и обмена на реальные деньги. | PASS |
+| [L638](P10_10_REQUIREMENTS.md#L638) | Не подключать реальные платежи. | PASS |
 
 ## 14. Уведомления и объявления
 
@@ -617,12 +617,12 @@
 | [L845](P10_10_REQUIREMENTS.md#L845) | Создание пивоварен и заведений. | PASS |
 | [L846](P10_10_REQUIREMENTS.md#L846) | Массовый импорт каталога. | PASS |
 | [L847](P10_10_REQUIREMENTS.md#L847) | Обнаружение дублей. | PASS |
-| [L848](P10_10_REQUIREMENTS.md#L848) | Создание мероприятий. | NOT IMPLEMENTED |
-| [L849](P10_10_REQUIREMENTS.md#L849) | Добавление медалей. | NOT IMPLEMENTED |
-| [L850](P10_10_REQUIREMENTS.md#L850) | Добавление предметов питомцев. | NOT IMPLEMENTED |
-| [L851](P10_10_REQUIREMENTS.md#L851) | Предпросмотр одежды. | NOT IMPLEMENTED |
-| [L852](P10_10_REQUIREMENTS.md#L852) | Изменение цен. | NOT IMPLEMENTED |
-| [L853](P10_10_REQUIREMENTS.md#L853) | Корректировки KrapiCoin. | NOT IMPLEMENTED |
+| [L848](P10_10_REQUIREMENTS.md#L848) | Создание мероприятий. | PASS |
+| [L849](P10_10_REQUIREMENTS.md#L849) | Добавление медалей. | PASS |
+| [L850](P10_10_REQUIREMENTS.md#L850) | Добавление предметов питомцев. | PASS |
+| [L851](P10_10_REQUIREMENTS.md#L851) | Предпросмотр одежды. | PASS |
+| [L852](P10_10_REQUIREMENTS.md#L852) | Изменение цен. | PASS |
+| [L853](P10_10_REQUIREMENTS.md#L853) | Корректировки KrapiCoin. | PASS |
 | [L854](P10_10_REQUIREMENTS.md#L854) | Журналирование. | PASS |
 | [L855](P10_10_REQUIREMENTS.md#L855) | Системные уведомления. | NOT IMPLEMENTED |
 | [L856](P10_10_REQUIREMENTS.md#L856) | Feature Flags. | NOT IMPLEMENTED |
@@ -632,7 +632,7 @@
 | [L863](P10_10_REQUIREMENTS.md#L863) | Изменение карточки заведения и обновление данных в приложении. | NOT IMPLEMENTED |
 | [L864](P10_10_REQUIREMENTS.md#L864) | Создание мероприятия и его отображение. | NOT IMPLEMENTED |
 | [L865](P10_10_REQUIREMENTS.md#L865) | Публикация совместимого предмета питомца и его появление в магазине. | NOT IMPLEMENTED |
-| [L866](P10_10_REQUIREMENTS.md#L866) | Изменение цены предмета и корректное отображение. | NOT IMPLEMENTED |
+| [L866](P10_10_REQUIREMENTS.md#L866) | Изменение цены предмета и корректное отображение. | PASS |
 | [L867](P10_10_REQUIREMENTS.md#L867) | Модерация пользовательского контента. | NOT IMPLEMENTED |
 | [L868](P10_10_REQUIREMENTS.md#L868) | Изменение доступности функции. | NOT IMPLEMENTED |
 | [L870](P10_10_REQUIREMENTS.md#L870) | Все тесты проводить на изолированном стенде с синтетическими данными. | PASS |
@@ -698,10 +698,10 @@
 | [L956](P10_10_REQUIREMENTS.md#L956) | Как загрузить большой каталог. | PASS |
 | [L957](P10_10_REQUIREMENTS.md#L957) | Как исправить карточку. | PASS |
 | [L958](P10_10_REQUIREMENTS.md#L958) | Как добавить заведение. | PASS |
-| [L959](P10_10_REQUIREMENTS.md#L959) | Как создать мероприятие. | NOT IMPLEMENTED |
-| [L960](P10_10_REQUIREMENTS.md#L960) | Как добавить медаль. | NOT IMPLEMENTED |
-| [L961](P10_10_REQUIREMENTS.md#L961) | Как добавить одежду или декор питомца. | NOT IMPLEMENTED |
-| [L962](P10_10_REQUIREMENTS.md#L962) | Как изменить цену предмета. | NOT IMPLEMENTED |
+| [L959](P10_10_REQUIREMENTS.md#L959) | Как создать мероприятие. | PASS |
+| [L960](P10_10_REQUIREMENTS.md#L960) | Как добавить медаль. | PASS |
+| [L961](P10_10_REQUIREMENTS.md#L961) | Как добавить одежду или декор питомца. | PASS |
+| [L962](P10_10_REQUIREMENTS.md#L962) | Как изменить цену предмета. | PASS |
 | [L963](P10_10_REQUIREMENTS.md#L963) | Как модерировать жалобы. | NOT IMPLEMENTED |
 | [L964](P10_10_REQUIREMENTS.md#L964) | Как посмотреть аналитику. | PASS |
 | [L965](P10_10_REQUIREMENTS.md#L965) | Как восстановить ошибочно измененные данные в пределах реализованных механизмов. | NOT IMPLEMENTED |
