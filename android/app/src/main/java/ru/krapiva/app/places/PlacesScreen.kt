@@ -351,8 +351,14 @@ internal fun NearbyRadiusDialog(current: Int, onClose: () -> Unit, onSelect: (In
     Text(listOfNotNull(row.text("city"),row.text("address")).joinToString(" · "))
     if (row.has("distanceKm")) Text("${DiaryNumbers.average(row.text("distanceKm"))} км", color = KraPivaColors.Muted)
     if(full) {
+        when (row.text("operatingState")) {
+            "temporary_closed" -> Text("Временно закрыто", color = KraPivaColors.Amber)
+            "closed" -> Text("Заведение закрыто", color = KraPivaColors.Muted)
+        }
         row.text("openingHours")?.let { Text("Время работы · $it") }
         row.text("contacts")?.let { Text("Контакты · $it") }
+        row.text("description")?.let { Text(it) }
+        ru.krapiva.app.account.ProfileLinks(row, organization = true)
         row.text("menuNotice")?.let { Text(it, color = KraPivaColors.Muted) }
         if (row.text("duplicateOf") != null) Text("Возможный дубликат отмечен модератором")
         if(row.text("imageAssetId")!=null)ClubPhoto(api,row.text("imageAssetId"),"Фото заведения",Modifier.fillMaxWidth().height(180.dp))

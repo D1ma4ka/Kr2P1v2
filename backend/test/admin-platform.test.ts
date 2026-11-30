@@ -47,9 +47,13 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  cookie=String((await request('POST','/login',204,{login:'owner',...proof()})).headers['set-cookie']).split(';')[0]!;
  const breweryId=randomUUID(), beerId=randomUUID(), venueId=randomUUID(), sectionId=randomUUID();
  const source='Синтетический источник';
- const brewery={version:'',name:'Пивоварня для проверки',country:'Россия',city:'Тестоград',address:null,website:null,description:null,source,verified:true};
+ const brewery={version:'',name:'Пивоварня для проверки',country:'Россия',city:'Тестоград',address:null,website:null,
+  description:null,source,verified:true,socialLinks:{telegram:'https://t.me/krapiva_synthetic'}};
+ await request('PUT','/work/breweries/'+breweryId,422,{...brewery,socialLinks:{telegram:'https://vk.com/synthetic'}});
  const savedBrewery=(await request('PUT','/work/breweries/'+breweryId,200,brewery)).json();
- assert.equal((await mobile('/v1/breweries/'+breweryId)).name,brewery.name);
+ const publicBrewery=await mobile('/v1/breweries/'+breweryId);
+ assert.equal(publicBrewery.name,brewery.name);
+ assert.deepEqual(publicBrewery.socialLinks,brewery.socialLinks);
  const position={version:'',name:'Пиво для проверки',breweryId,styleName:'Тестовый стиль',abv:5,ibu:20,
   description:null,packaging:'Бутылка',volumeMl:500,edition:null,variant:null,source,
   published:true,barcodes:['4006381333931']};
@@ -74,11 +78,24 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  assert.equal(downloaded.statusCode,200,downloaded.body);
  assert.equal(downloaded.headers['content-type'],'image/jpeg');
  assert.equal((await app.inject({method:'DELETE',url:'/v1/media/'+image.id,headers:{authorization:'Bearer '+fixture.a.token}})).statusCode,404);
+ const logo=(await request('POST','/work/breweries/'+breweryId+'/image',200,imageBody)).json();
+ assert.equal((await mobile('/v1/breweries/'+breweryId)).imageAssetId,logo.id);
+ const organization=(await request('GET','/work/breweries/'+breweryId)).json();
+ assert.equal(organization.followers,0);
+ assert.ok(organization.related.some((item:{id:string})=>item.id===beerId));
+ assert.equal(organization.history[0].action,'catalog.image');
  const venue={version:0,name:'Заведение для проверки',type:'bar',city:'Тестоград',country:null,address:'Тестовая улица',
   source,latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,
-  testOnly:false,verified:true,openingHours:'12:00–22:00',contacts:null,menuNotice:null};
+  testOnly:false,verified:true,openingHours:'12:00–22:00',contacts:null,menuNotice:null,description:'Синтетическое описание',
+  operatingState:'temporary_closed',socialLinks:{vk:'https://vk.com/krapiva_synthetic'}};
  await request('PUT','/work/venues/'+venueId,200,venue);
- assert.equal((await mobile('/v1/venues/'+venueId)).openingHours,venue.openingHours);
+ const venuePhoto=(await request('POST','/work/venues/'+venueId+'/image',200,imageBody)).json();
+ const publicVenue=await mobile('/v1/venues/'+venueId);
+ assert.equal(publicVenue.openingHours,venue.openingHours);
+ assert.equal(publicVenue.description,venue.description);
+ assert.equal(publicVenue.operatingState,venue.operatingState);
+ assert.deepEqual(publicVenue.socialLinks,venue.socialLinks);
+ assert.equal(publicVenue.imageAssetId,venuePhoto.id);
  const menuPath='/work/venues/'+venueId+'/menu';
  const draft={expectedRevision:0,source,sections:[{id:sectionId,name:'Основное'}],
   items:[{positionId:beerId,sectionId,ordinal:0,price:115,currency:'RUB',volumeMl:400,servingFormat:'Бокал',available:true}]};
@@ -168,6 +185,9 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  const mediaResponse=await app.inject({method:'POST',url:'/v1/media',headers:{authorization:'Bearer '+session.accessToken,
   'content-type':'image/png'},payload:photo});
  assert.equal(mediaResponse.statusCode,201,mediaResponse.body);
+ await db.pool.query('UPDATE user_profiles SET avatar_asset_id=$2 WHERE user_id=$1',[fixture.b.id,mediaResponse.json().id]);
+ assert.equal((await request('GET',userPath)).json().hasAvatar,true);
+ assert.equal((await request('GET',userPath+'/avatar')).headers['content-type'],'image/jpeg');
  const attach=async(id:string)=>app.inject({method:'PUT',url:'/v1/checkins/'+id+'/media',
   headers:{authorization:'Bearer '+session.accessToken},payload:{version:1,mediaIds:[mediaResponse.json().id]}});
  assert.equal((await attach(existingCheckin.id)).statusCode,403);
@@ -205,6 +225,15 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  assert.equal((await reopenProposal(db.pool,owner,declinedId,2,source)).status,'pending');
  const reopened=(await request('GET','/work/proposals/'+declinedId)).json();
  assert.equal(reopened.history[0].action,'catalog.proposal.reopen');
+ const deletion=await app.inject({method:'POST',url:'/v1/me/deletion-request',headers:{authorization:'Bearer '+session.accessToken},
+  payload:{password:userPassword,confirmed:true}});
+ assert.equal(deletion.statusCode,202,deletion.body);
+ const beforeReview=(await request('GET',userPath)).json();
+ assert.equal((await request('POST',userPath+'/deletion-review',200,{reason:source})).json().reviewed,true);
+ const afterReview=(await request('GET',userPath)).json();
+ assert.equal(afterReview.eraseAfter,beforeReview.eraseAfter);
+ assert.equal(afterReview.history[0].action,'user.deletion.review');
+ assert.ok((await request('GET','/sections/users?sort=active')).json().items[0].lastActivity);
  const entries=(await request('GET','/audit')).json().items.map((entry:{action:string})=>entry.action);
  for(const action of ['brewery.save','position.save','venue.save','menu.publish','moderation.hide','moderation.restore','catalog.accept',
   'moderation.triage','user.warn','user.restrict_publishing','user.restrict_access'])

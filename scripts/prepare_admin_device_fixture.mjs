@@ -44,14 +44,15 @@ try {
  const breweryId=randomUUID(),positionId=randomUUID(),venueId=randomUUID(),sectionId=randomUUID(),eventId=randomUUID(),badgeId=randomUUID();
  const source='Синтетическая проверка KraPiva Admin';
  const registry={positionName:'Пиво из панели',venueName:'Заведение из панели',eventTitle:'Мероприятие из панели',
-  badgeTitle:'Медаль из панели',itemName:'Предмет из панели',notice:'Объявление из панели'};
+  badgeTitle:'Медаль из панели',itemName:'Предмет из панели',notice:'Объявление из панели',
+  venueDescription:'Описание из панели',breweryTelegram:'https://t.me/krapiva_synthetic'};
  await write('/work/breweries/'+breweryId,{version:'',name:'Пивоварня из панели',country:null,city:null,address:null,website:null,
-  description:null,source,verified:true});
+  description:null,source,verified:true,socialLinks:{telegram:registry.breweryTelegram}});
  await write('/work/catalog/'+positionId,{version:'',name:registry.positionName,breweryId,styleName:null,abv:5,ibu:null,
   description:null,packaging:'Банка',volumeMl:500,edition:null,variant:null,source,barcodes:[],published:true});
  await write('/work/venues/'+venueId,{version:0,name:registry.venueName,type:'bar',city:'Тестоград',country:null,address:null,source,
   latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,testOnly:true,
-  verified:true,openingHours:null,contacts:null,menuNotice:null});
+  verified:true,openingHours:null,contacts:null,menuNotice:null,description:registry.venueDescription,operatingState:'temporary_closed'});
  const price=150;
  await write('/work/venues/'+venueId+'/menu',{expectedRevision:0,source,sections:[{id:sectionId,name:'Основное'}],
   items:[{positionId,sectionId,ordinal:0,price,currency:'RUB',volumeMl:500,servingFormat:'Бокал',available:true}]});
@@ -92,7 +93,7 @@ try {
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
+  ...registry,breweryId,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {

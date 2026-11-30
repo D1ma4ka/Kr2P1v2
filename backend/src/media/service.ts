@@ -66,6 +66,13 @@ export class MediaService {
   if(!rows[0]?.thumbnail_key) throw notFound();
   return this.storage.get(rows[0].thumbnail_key);
  }
+ async getAdminAvatar(user:string) {
+  const {rows}=await this.pool.query(`SELECT a.thumbnail_key FROM users u JOIN user_profiles p ON p.user_id=u.id
+   JOIN media_assets a ON a.id=p.avatar_asset_id
+   WHERE u.id=$1 AND u.status<>'deleted' AND a.deleted_at IS NULL AND a.moderation_status<>'hidden'`,[user]);
+  if(!rows[0]) throw notFound();
+  return this.storage.get(rows[0].thumbnail_key);
+ }
  async uploadCatalogImage(actor:AdminPrincipal,section:MediaSection,record:string,allowTest:boolean,source:string,
   input:Buffer,contentType:string) {
   await authorizeOperator(this.pool,actor,section);

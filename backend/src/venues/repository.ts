@@ -6,11 +6,14 @@ import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import {requireModerator} from '../catalog/proposals.js';
 import * as diary from '../checkins/queries.js';
+import {directoryLinks,type DirectoryLinks,type OperatingState} from '../organizations/directory-fields.js';
 export type VenueScope = 'all'|'visited'|'saved';
 export interface VenueQuery {scope?:VenueScope;q?:string;city?:string;type?:string;bbox?:string;limit?:string;cursor?:string;status?:string;}
-export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;openingHours?:string|null;contacts?:string|null;menuNotice?:string|null;}
+export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;openingHours?:string|null;contacts?:string|null;menuNotice?:string|null;
+ description?:string|null;socialLinks?:DirectoryLinks;operatingState?:OperatingState;}
 const cols=`v.id,v.name,v.type,v.city,v.country,v.address,v.source,v.latitude,v.longitude,
  v.opening_hours AS "openingHours",v.contacts,v.menu_notice AS "menuNotice",v.duplicate_of AS "duplicateOf",
+ v.description,v.social_links AS "socialLinks",v.operating_state AS "operatingState",
  v.coordinates_source AS "coordinatesSource",v.coordinates_verified_at AS "coordinatesVerifiedAt",
  CASE WHEN ma.deleted_at IS NULL AND ma.moderation_status='approved' THEN v.image_asset_id ELSE NULL END AS "imageAssetId",
  CASE WHEN ma.deleted_at IS NULL AND ma.moderation_status='approved' THEN v.image_source ELSE NULL END AS "imageSource",v.version,v.status,v.is_test AS "testOnly"`;
@@ -120,7 +123,8 @@ export async function save(pool:pg.Pool,actor:PlatformOperator,id:string,input:V
    const asset=await db.query("SELECT id FROM media_assets WHERE id=$1 AND (owner_id=$2 OR moderation_status='approved' AND EXISTS(SELECT 1 FROM venues WHERE venues.id=$3 AND venues.image_asset_id=media_assets.id)) AND deleted_at IS NULL AND moderation_status<>'hidden' FOR UPDATE",[input.imageAssetId,consumerActor(actor),id]);if(!asset.rowCount)throw notFound();
   } else if(input.imageSource!==null||input.rightsConfirmed)throw new ApiError(422,'INVALID_IMAGE','Фотография не выбрана');
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220028))',[`venue:${id.toLowerCase()}`]);
-  const old=(await db.query('SELECT version,status,is_test FROM venues WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const old=(await db.query(`SELECT version,status,is_test,description,operating_state AS "operatingState",social_links AS "socialLinks"
+   FROM venues WHERE id=$1 FOR UPDATE`,[id])).rows[0];
   if (old?.is_test && typeof actor !== 'string' && !allowTest) throw notFound();
   if(old?.status==='hidden')throw conflict();
   if(old?old.version!==input.version:input.version!==0)throw conflict();
@@ -131,11 +135,16 @@ export async function save(pool:pg.Pool,actor:PlatformOperator,id:string,input:V
     latitude=excluded.latitude,longitude=excluded.longitude,coordinates_source=excluded.coordinates_source,coordinates_verified_at=excluded.coordinates_verified_at,
     image_asset_id=excluded.image_asset_id,image_source=excluded.image_source,is_test=excluded.is_test,status=excluded.status,version=venues.version+1,updated_at=now()`,values);
   if (typeof actor !== 'string') await db.query(
-   'UPDATE venues SET opening_hours=$2,contacts=$3,menu_notice=$4 WHERE id=$1',
-   [id,input.openingHours?.trim()||null,input.contacts?.trim()||null,input.menuNotice?.trim()||null]);
+   `UPDATE venues SET opening_hours=$2,contacts=$3,menu_notice=$4,description=CASE WHEN $5 THEN $6 ELSE description END,
+     social_links=coalesce($7::jsonb,social_links),operating_state=coalesce($8,operating_state) WHERE id=$1`,
+   [id,input.openingHours?.trim()||null,input.contacts?.trim()||null,input.menuNotice?.trim()||null,input.description!==undefined,
+    input.description?.trim()||null,input.socialLinks===undefined?null:directoryLinks(input.socialLinks),input.operatingState??null]);
   if(input.imageAssetId)await db.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1",[input.imageAssetId]);
+  const saved=(await db.query(`SELECT ${cols} FROM venues v LEFT JOIN media_assets ma ON ma.id=v.image_asset_id WHERE v.id=$1`,[id])).rows[0];
+  const {name,city,description,socialLinks,operatingState}=saved;
   await auditOperator(db,actor,{action:'venue.save',type:'venue',id,reason:input.source.trim(),
-   ...(old?{before:{version:old.version,status:old.status}}:{}),after:{name:input.name.trim(),city:input.city.trim()}});
-  return (await db.query(`SELECT ${cols} FROM venues v LEFT JOIN media_assets ma ON ma.id=v.image_asset_id WHERE v.id=$1`,[id])).rows[0];
+   ...(old?{before:{version:old.version,status:old.status,description:old.description,operatingState:old.operatingState,socialLinks:old.socialLinks}}:{}),
+   after:{name,city,description,socialLinks,operatingState}});
+  return saved;
  });
 }

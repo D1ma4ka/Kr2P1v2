@@ -64,6 +64,7 @@ export async function position(db:Db,id:string) {
  return {...result.rows[0],requestedId:id};
 }
 const breweryColumns=`b.id,b.name,b.country,b.city,b.description,b.source,b.verification_status AS status,b.address,b.website,b.duplicate_of AS "duplicateOf",
+ b.social_links AS "socialLinks",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN b.image_source ELSE NULL END AS "imageSource",
  to_char(b.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"`;

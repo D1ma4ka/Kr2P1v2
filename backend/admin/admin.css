@@ -248,6 +248,7 @@ textarea {
 .list-filters select { width: auto; max-width: 100%; }
 
 .record-photo { width: min(100%, 340px); max-height: 18rem; object-fit: contain; justify-self: start; border-radius: .65rem; }
+.profile-avatar { width: 4.5rem; height: 4.5rem; border-radius: 50%; object-fit: cover; }
 .overview-details { padding: .85rem 1rem; }
 .overview-details > summary { cursor: pointer; font-weight: 650; }
 .overview-details[open] > summary { margin-bottom: .85rem; }

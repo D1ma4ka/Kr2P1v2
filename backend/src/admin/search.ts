@@ -1,13 +1,17 @@
 import type pg from 'pg';
 import {navigation, type AdminRole, type SectionId} from './access.js';
 
-type Item = {id: string; title: string; detail: string; state: string; priority?:string; assignedLogin?:string};
+type Item = {id:string;title:string;detail:string;state:string;priority?:string;assignedLogin?:string;
+  createdAt?:Date;lastActivity?:Date;emailVerified?:boolean};
 type Result = Item & {section: SectionId};
 
 // Each projection names only fields appropriate for display in the panel.
 const sources = {
-  users: `SELECT id::text, display_name AS title, coalesce(handle,'') AS detail, status AS state,email,created_at
-    FROM users WHERE status <> 'deleted'`,
+  users: `SELECT u.id::text, u.display_name AS title, coalesce(u.handle,'') AS detail,
+    CASE WHEN u.status='active' AND u.access_restricted_until>now() THEN 'restricted' ELSE u.status END AS state,
+    u.email,u.created_at,u.email_verified_at IS NOT NULL AS "emailVerified",
+    greatest(b.window_start,(SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id)) AS "lastActivity"
+    FROM users u LEFT JOIN request_budgets b ON b.user_id=u.id WHERE u.status<>'deleted'`,
   catalog: `SELECT p.id::text, r.name AS title, concat_ws(' · ',b.name,p.variant,p.edition,p.packaging) AS detail,
     p.status AS state FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id
     JOIN breweries b ON b.id=r.brewery_id`,
@@ -41,15 +45,18 @@ export async function searchSection(
   options:{contact?:boolean;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string;actorId?:string} = {},
 ) {
   const source = sources[section];
-  const email=section==='users'&&options.contact?"OR lower(item.email)=lower($1)":'';
+  const isUser=section==='users';
+  const email=isUser&&options.contact?"OR lower(item.email)=lower($1)":'';
   const isReport=section==='reports';
-  const timeOrder=section==='users'&&options.sort==='recent'?'item.created_at DESC,':'';
+  const timeOrder=isUser?(options.sort==='recent'?'item.created_at DESC,'
+    :options.sort==='active'?'item."lastActivity" DESC NULLS LAST,':''):'';
   const reportOrder=isReport?"CASE item.priority WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,item.created_at,":'';
   const reportFields=isReport?',item.priority,item."assignedLogin"':'';
+  const userFields=isUser?',item.created_at AS "createdAt",item."lastActivity",item."emailVerified"':'';
   const reportFilter=isReport?`AND ($7::text='' OR item.subject_type=$7) AND ($8::text='' OR item.priority=$8)
     AND ($9::text='' OR ($9='mine' AND item.reviewer=$10::uuid) OR ($9='unassigned' AND item.reviewer IS NULL))`:'';
   const args=[text,limit,allowTest,offset,id,options.state??''];
-  const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state${reportFields} FROM (${source}) AS item WHERE
+  const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state${reportFields}${userFields} FROM (${source}) AS item WHERE
     ($5::text = '' OR item.id=$5) AND ($1::text = '' OR item.id=lower($1) OR
       strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0 ${email})
     AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${reportFilter}

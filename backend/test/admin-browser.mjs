@@ -230,8 +230,13 @@ try {
   await page.getByRole('button',{name:'Добавить пивоварню',exact:true}).click();
   await dialog.getByLabel('Название',{exact:true}).fill('Пивоварня для браузерной проверки');
   await dialog.getByLabel('Источник сведений',{exact:true}).fill('Синтетический источник');
+  await dialog.getByText('Социальные сети',{exact:true}).click();
+  await dialog.getByLabel('Telegram',{exact:true}).fill('https://t.me/krapiva_synthetic');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Пивоварня для браузерной проверки').waitFor();
+  await heading('Позиции каталога').waitFor();
+  await page.getByText('https://t.me/krapiva_synthetic',{exact:true}).waitFor();
+  await screenshot('organization-details');
   await page.getByRole('button',{name:'Проверка организации',exact:true}).click();
   await dialog.getByRole('button',{name:'Рассмотреть организацию',exact:true}).click();
   await dialog.getByLabel('Источник полномочий организации',{exact:true}).fill('Тестовый источник');

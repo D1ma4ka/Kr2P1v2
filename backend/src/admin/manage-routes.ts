@@ -21,6 +21,9 @@ import {venueInput} from '../venues/routes.js';
 import * as menus from '../menus/repository.js';
 import {draftInput} from '../menus/routes.js';
 import {ApiError} from '../http/errors.js';
+import {directoryLinkFields,operatingStates} from '../organizations/directory-fields.js';
+import {catalogCardHistory,organizationCard} from './organization-card.js';
+import {reviewErasure} from './user-review.js';
 
 const text = (maxLength:number) => ({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const reason = text(1500);
@@ -29,7 +32,15 @@ const details = {
   users:`SELECT u.id,u.display_name AS name,u.handle,u.status,u.created_at AS "createdAt",
       CASE WHEN $2 THEN u.email ELSE NULL END AS email, u.email_verified_at IS NOT NULL AS "emailVerified",
       (SELECT max(created_at) FROM sessions WHERE user_id=u.id) AS "lastSession",
+      greatest((SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id),
+        (SELECT window_start FROM request_budgets WHERE user_id=u.id)) AS "lastActivity",
+      ($2 AND EXISTS(SELECT 1 FROM user_profiles p JOIN media_assets a ON a.id=p.avatar_asset_id
+        WHERE p.user_id=u.id AND a.deleted_at IS NULL AND a.moderation_status<>'hidden')) AS "hasAvatar",
       (SELECT count(*)::int FROM checkins WHERE user_id=u.id AND deleted_at IS NULL) AS checkins,
+      (SELECT count(*)::int FROM comments c JOIN checkins p ON p.id=c.checkin_id
+        WHERE c.author_user_id=u.id AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND p.visibility='public'
+        AND p.deleted_at IS NULL AND p.hidden_at IS NULL) AS comments,
+      (SELECT count(*)::int FROM friendships f WHERE f.user_low=u.id OR f.user_high=u.id) AS friends,
       (SELECT count(*)::int FROM reports WHERE subject_id=u.id AND subject_type='user') AS reports,
       (SELECT name FROM kra_pets WHERE user_id=u.id ORDER BY acquired_at LIMIT 1) AS pet,
       (SELECT balance FROM kra_wallets WHERE user_id=u.id) AS balance,
@@ -48,7 +59,8 @@ const details = {
     proposed_value AS proposed,decision FROM catalog_corrections WHERE id=$1`,
   venues:`SELECT id,version,name,type,city,country,address,source,latitude,longitude,coordinates_source AS "coordinatesSource",
     image_asset_id AS "imageAssetId",image_source AS "imageSource",is_test AS "testOnly",
-    status='verified' AS verified,opening_hours AS "openingHours",contacts,menu_notice AS "menuNotice",status
+    status='verified' AS verified,opening_hours AS "openingHours",contacts,menu_notice AS "menuNotice",status,
+    description,social_links AS "socialLinks",operating_state AS "operatingState"
     FROM venues WHERE id=$1 AND (NOT is_test OR $2)`,
 } as const;
 
@@ -63,11 +75,12 @@ const subjectPreview = {
     WHERE id=$1 AND owner_id IS NOT NULL AND deleted_at IS NULL`,
 } satisfies Record<moderation.Subject,string>;
 
-const breweryBody = s.object({
+const breweryFields = {
   version:{type:'string',pattern:'^([0-9]{1,10})?$'}, name:text(200), country:s.nullableText(100),
   city:s.nullableText(120),address:s.nullableText(500),website:s.nullableText(1000),description:s.nullableText(5000),
   source:text(2000),verified:{type:'boolean'},
-});
+};
+const breweryBody=s.object({...breweryFields,socialLinks:directoryLinkFields},Object.keys(breweryFields));
 const positionFields = {
   version:{type:'string',pattern:'^([0-9]{1,10}:[0-9]{1,10})?$'}, name:inputFields.name, breweryId:s.uuid,
   styleName:inputFields.styleName,abv:inputFields.abv,ibu:inputFields.ibu,description:inputFields.description,
@@ -76,7 +89,9 @@ const positionFields = {
   published:{type:'boolean'},newVariantOf:s.uuid,
 };
 const positionBody = s.object({...positionFields,...proofFields},Object.keys(positionFields).filter(key=>key!=='newVariantOf'));
-const venueBody = s.object({...venueInput.properties,openingHours:s.nullableText(2000),contacts:s.nullableText(2000),menuNotice:s.nullableText(2000)});
+const venueFields={...venueInput.properties,openingHours:s.nullableText(2000),contacts:s.nullableText(2000),menuNotice:s.nullableText(2000)};
+const venueBody=s.object({...venueFields,description:s.nullableText(5000),socialLinks:directoryLinkFields,
+  operatingState:{type:'string',enum:operatingStates}},Object.keys(venueFields));
 const permitted = (actor:AdminPrincipal,section:Parameters<typeof canEdit>[1]) => {
   requireSection(actor,section);
   if (!canEdit(actor,section)) throw new ApiError(403,'FORBIDDEN','У вашей роли нет права на это действие');
@@ -111,18 +126,32 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
       requireSection(await current(req),'reports');
       return reply.type('image/jpeg').send(await media.getReportedPhoto(req.params.id));
     });
+    app.get<{Params:{id:string}}>(base+'/users/:id/avatar',{schema},async(req,reply)=>{
+      const actor=await current(req);
+      requireSection(actor,'users');
+      if(!['super_admin','administrator'].includes(actor.role))
+        throw new ApiError(403,'FORBIDDEN','Фото профиля доступно администраторам');
+      return reply.type('image/jpeg').send(await media.getAdminAvatar(req.params.id));
+    });
   }
   for (const section of [...Object.keys(details),'breweries','catalog'] as (keyof typeof details|'breweries'|'catalog')[]) {
     app.get<{Params:{id:string}}>(base+'/'+section+'/:id',{schema},async req=>{
       const actor=await current(req);
       requireSection(actor,section);
       const {id}=req.params;
-      if (section==='breweries') return breweryEditor(pool,id);
-      if (section==='catalog') return positionEditor(pool,id);
+      if (section==='breweries') {
+        const brewery=await breweryEditor(pool,id);
+        return {...brewery,...await organizationCard(pool,section,id)};
+      }
+      if (section==='catalog') {
+        const position=await positionEditor(pool,id);
+        return {...position,history:await catalogCardHistory(pool,id)};
+      }
       const values= section==='venues' ? [id,allowTest]
         : section==='users' ? [id,['super_admin','administrator'].includes(actor.role)] : [id];
       const row=(await pool.query(details[section],values)).rows[0];
       if (!row) throw notFound();
+      if (section==='venues') return {...row,...await organizationCard(pool,section,id)};
       if (section==='users') {
         const {rows}=await pool.query(`SELECT action,reason,created_at AS "createdAt",admin_role AS role
           FROM audit_events WHERE entity_type='user' AND entity_id=$1 ORDER BY created_at DESC LIMIT 20`,[id]);
@@ -144,6 +173,8 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
           SELECT action,reason,created_at AS "createdAt" FROM audit_events WHERE entity_type='position_proposal' AND entity_id=$1
           UNION ALL
           SELECT 'catalog.proposal.edit',NULL,changed_at FROM proposal_revisions WHERE proposal_id=$1
+          UNION ALL
+          SELECT 'catalog.proposal.submitted',NULL,created_at FROM position_proposals WHERE id=$1
           ORDER BY "createdAt" DESC LIMIT 50`,[id]);
         return {...row,history:rows};
       }
@@ -218,6 +249,8 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
     await confirm(req,actor,req.body);
     return saveRestriction(pool,actor,req.params.id,req.body);
   });
+  app.post<{Params:{id:string};Body:{reason:string}}>(base+'/users/:id/deletion-review',{schema:{...schema,body:s.object({reason})}},
+    async req=>reviewErasure(pool,permitted(await current(req),'users'),req.params.id,req.body.reason));
   app.get(base+'/report-reviewers',{schema:{hide:true}},async req=>{
     permitted(await current(req),'reports');
     return reportReviewers(pool);

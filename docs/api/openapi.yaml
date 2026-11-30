@@ -10773,6 +10773,26 @@ paths:
                           type: string
                           maxLength: 1000
                           nullable: true
+                        socialLinks:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            telegram:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            youtube:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            vk:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            untappd:
+                              type: string
+                              maxLength: 500
+                              nullable: true
                         duplicateOf:
                           type: string
                           format: uuid
@@ -10802,6 +10822,7 @@ paths:
                         - description
                         - address
                         - website
+                        - socialLinks
                         - duplicateOf
                         - source
                         - status
@@ -11089,6 +11110,26 @@ paths:
                     type: string
                     maxLength: 1000
                     nullable: true
+                  socialLinks:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      telegram:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      youtube:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      vk:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      untappd:
+                        type: string
+                        maxLength: 500
+                        nullable: true
                   duplicateOf:
                     type: string
                     format: uuid
@@ -11118,6 +11159,7 @@ paths:
                   - description
                   - address
                   - website
+                  - socialLinks
                   - duplicateOf
                   - source
                   - status
@@ -16180,6 +16222,26 @@ paths:
                     type: string
                     maxLength: 1000
                     nullable: true
+                  socialLinks:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      telegram:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      youtube:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      vk:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      untappd:
+                        type: string
+                        maxLength: 500
+                        nullable: true
                   duplicateOf:
                     type: string
                     format: uuid
@@ -16209,6 +16271,7 @@ paths:
                   - description
                   - address
                   - website
+                  - socialLinks
                   - duplicateOf
                   - source
                   - status
@@ -38275,6 +38338,37 @@ paths:
                           type: string
                           format: uuid
                           nullable: true
+                        description:
+                          type: string
+                          maxLength: 5000
+                          nullable: true
+                        socialLinks:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            telegram:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            youtube:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            vk:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            untappd:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                        operatingState:
+                          type: string
+                          enum:
+                            - unknown
+                            - open
+                            - temporary_closed
+                            - closed
                         latitude:
                           type: number
                           nullable: true
@@ -38317,6 +38411,9 @@ paths:
                         - contacts
                         - menuNotice
                         - duplicateOf
+                        - description
+                        - socialLinks
+                        - operatingState
                         - latitude
                         - longitude
                         - coordinatesSource
@@ -38669,6 +38766,37 @@ paths:
                           type: string
                           format: uuid
                           nullable: true
+                        description:
+                          type: string
+                          maxLength: 5000
+                          nullable: true
+                        socialLinks:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            telegram:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            youtube:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            vk:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            untappd:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                        operatingState:
+                          type: string
+                          enum:
+                            - unknown
+                            - open
+                            - temporary_closed
+                            - closed
                         latitude:
                           type: number
                           nullable: true
@@ -38714,6 +38842,9 @@ paths:
                         - contacts
                         - menuNotice
                         - duplicateOf
+                        - description
+                        - socialLinks
+                        - operatingState
                         - latitude
                         - longitude
                         - coordinatesSource
@@ -39637,6 +39768,37 @@ paths:
                     type: string
                     format: uuid
                     nullable: true
+                  description:
+                    type: string
+                    maxLength: 5000
+                    nullable: true
+                  socialLinks:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      telegram:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      youtube:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      vk:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      untappd:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                  operatingState:
+                    type: string
+                    enum:
+                      - unknown
+                      - open
+                      - temporary_closed
+                      - closed
                   latitude:
                     type: number
                     nullable: true
@@ -39701,6 +39863,9 @@ paths:
                   - contacts
                   - menuNotice
                   - duplicateOf
+                  - description
+                  - socialLinks
+                  - operatingState
                   - latitude
                   - longitude
                   - coordinatesSource
@@ -40557,6 +40722,37 @@ paths:
                           type: string
                           format: uuid
                           nullable: true
+                        description:
+                          type: string
+                          maxLength: 5000
+                          nullable: true
+                        socialLinks:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            telegram:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            youtube:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            vk:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            untappd:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                        operatingState:
+                          type: string
+                          enum:
+                            - unknown
+                            - open
+                            - temporary_closed
+                            - closed
                         latitude:
                           type: number
                           nullable: true
@@ -40599,6 +40795,9 @@ paths:
                         - contacts
                         - menuNotice
                         - duplicateOf
+                        - description
+                        - socialLinks
+                        - operatingState
                         - latitude
                         - longitude
                         - coordinatesSource
@@ -40903,6 +41102,37 @@ paths:
                     type: string
                     format: uuid
                     nullable: true
+                  description:
+                    type: string
+                    maxLength: 5000
+                    nullable: true
+                  socialLinks:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      telegram:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      youtube:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      vk:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      untappd:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                  operatingState:
+                    type: string
+                    enum:
+                      - unknown
+                      - open
+                      - temporary_closed
+                      - closed
                   latitude:
                     type: number
                     nullable: true
@@ -40945,6 +41175,9 @@ paths:
                   - contacts
                   - menuNotice
                   - duplicateOf
+                  - description
+                  - socialLinks
+                  - operatingState
                   - latitude
                   - longitude
                   - coordinatesSource
@@ -41324,6 +41557,37 @@ paths:
                     type: string
                     format: uuid
                     nullable: true
+                  description:
+                    type: string
+                    maxLength: 5000
+                    nullable: true
+                  socialLinks:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      telegram:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      youtube:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      vk:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                      untappd:
+                        type: string
+                        maxLength: 500
+                        nullable: true
+                  operatingState:
+                    type: string
+                    enum:
+                      - unknown
+                      - open
+                      - temporary_closed
+                      - closed
                   latitude:
                     type: number
                     nullable: true
@@ -41366,6 +41630,9 @@ paths:
                   - contacts
                   - menuNotice
                   - duplicateOf
+                  - description
+                  - socialLinks
+                  - operatingState
                   - latitude
                   - longitude
                   - coordinatesSource
@@ -46174,6 +46441,37 @@ paths:
                           type: string
                           format: uuid
                           nullable: true
+                        description:
+                          type: string
+                          maxLength: 5000
+                          nullable: true
+                        socialLinks:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            telegram:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            youtube:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            vk:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                            untappd:
+                              type: string
+                              maxLength: 500
+                              nullable: true
+                        operatingState:
+                          type: string
+                          enum:
+                            - unknown
+                            - open
+                            - temporary_closed
+                            - closed
                         latitude:
                           type: number
                           nullable: true
@@ -46219,6 +46517,9 @@ paths:
                         - contacts
                         - menuNotice
                         - duplicateOf
+                        - description
+                        - socialLinks
+                        - operatingState
                         - latitude
                         - longitude
                         - coordinatesSource

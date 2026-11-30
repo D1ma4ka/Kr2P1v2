@@ -227,14 +227,15 @@ private fun SocialIcon(network: SocialNetwork) {
 }
 
 @Composable
-internal fun ProfileLinks(profile: JSONObject) {
+internal fun ProfileLinks(profile: JSONObject, organization: Boolean = false) {
     val uriHandler = LocalUriHandler.current
     var failed by remember { mutableStateOf(false) }
     fun open(url: String) { failed = runCatching { uriHandler.openUri(url) }.isFailure }
     val used = mutableSetOf<String>()
     val social = profile.optJSONObject("socialLinks")
     for (network in SocialNetwork.entries) {
-        val url = social?.optJSONObject(network.key)?.optionalText("url") ?: continue
+        val url = (if (organization) social?.optionalText(network.key)
+            else social?.optJSONObject(network.key)?.optionalText("url")) ?: continue
         used.add(url)
         TextButton({ open(url) }) {
             SocialIcon(network)

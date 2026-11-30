@@ -1,4 +1,5 @@
 import * as s from '../http/schemas.js';
+import {directoryLinkFields} from '../organizations/directory-fields.js';
 const text=(max:number)=>({type:'string',minLength:1,maxLength:max,pattern:'\\S'});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
 export const inputFields={
@@ -18,7 +19,7 @@ export const position=s.object({id:s.uuid,requestedId:s.uuid,canonicalId:s.uuid,
  duplicateOf:nullable(s.uuid),communityNote:s.nullableText(500),status:{type:'string',enum:['verified']},verifiedAt:s.timestamp,createdAt:s.timestamp,
  imageAssetId:nullable(s.uuid),imageSource:s.nullableText(2000)});
 export const brewery=s.object({id:s.uuid,name:{type:'string'},country:s.nullableText(100),city:s.nullableText(120),description:s.nullableText(5000),
- address:s.nullableText(500),website:s.nullableText(1000),duplicateOf:nullable(s.uuid),source:{type:'string'},status:{type:'string',enum:['verified']},imageAssetId:nullable(s.uuid),imageSource:s.nullableText(2000),createdAt:s.timestamp});
+ address:s.nullableText(500),website:s.nullableText(1000),socialLinks:directoryLinkFields,duplicateOf:nullable(s.uuid),source:{type:'string'},status:{type:'string',enum:['verified']},imageAssetId:nullable(s.uuid),imageSource:s.nullableText(2000),createdAt:s.timestamp});
 export const proposal=s.object({id:s.uuid,status:{type:'string',enum:['pending','accepted','rejected']},version:s.version,
  proposedData:input,positionId:nullable(s.uuid),decisionReason:s.nullableText(2000),createdAt:s.timestamp,decidedAt:nullable(s.timestamp)});
 export const similarCandidate=s.object({id:s.uuid,requestedId:s.uuid,canonicalId:s.uuid,name:{type:'string'},breweryName:{type:'string'},styleName:s.nullableText(120),abv:{type:['number','null']},packaging:s.nullableText(80),volumeMl:{type:['integer','null']},imageAssetId:nullable(s.uuid),match:{type:'string',enum:['barcode','name','brewery','similar']},score:{type:'number',minimum:0,maximum:1}});

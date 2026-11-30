@@ -9,10 +9,15 @@ const catalogFields = [
   ['barcodes','Штрихкоды, по одному в строке','codes'],['source','Источник сведений','required'],
   ['published','Опубликовать в каталоге','checkbox'],
 ];
+const operatingLabels={unknown:'Не указан',open:'Работает',temporary_closed:'Временно закрыто',closed:'Закрыто'};
+const directoryLabels={telegram:'Telegram',vk:'ВКонтакте',youtube:'YouTube',untappd:'Untappd'};
+const businessStates={pending:'Ожидает подтверждения',verified:'Подтверждена',rejected:'Отклонена',archived:'В архиве'};
+const organizationSections=new Set(['venues','breweries']);
 const venueFields = [
   ['name','Название','required'],['type','Тип заведения','select',{bar:'Бар',beer_shop:'Пивной магазин',brewery:'Площадка пивоварни'}],
   ['city','Город','required'],['country','Страна'],['address','Адрес'],['openingHours','Время работы'],
-  ['contacts','Контактные данные'],['latitude','Широта','decimal'],['longitude','Долгота','decimal'],
+  ['contacts','Контактные данные'],['description','Описание','memo'],['operatingState','Работа заведения','select',operatingLabels],
+  ['latitude','Широта','decimal'],['longitude','Долгота','decimal'],
   ['coordinatesSource','Источник координат'],['menuNotice','Примечание к меню'],['source','Источник сведений','required'],
   ['verified','Опубликовать карточку','checkbox'],
 ];
@@ -41,11 +46,13 @@ const moderationLabels = {
   'user.hide':'Аккаунт заблокирован','user.restore':'Блокировка снята','user.warn':'Предупреждение',
   'user.restrict_access':'Изменено ограничение входа','user.restrict_publishing':'Изменено ограничение публикаций',
   'user.revoke':'Сеансы завершены','moderation.hide':'Ограничение по жалобе',
+  'user.deletion.review':'Рассмотрен запрос удаления',
   'moderation.restore':'Пересмотр жалобы','moderation.dismiss':'Жалоба отклонена','moderation.triage':'Обновлена очередь жалоб',
   'moderation.question':'Отправлен вопрос автору',submitted:'Исправление отправлено',accepted:'Исправление применено',
   rejected:'Исправление отклонено',needs_info:'Отправлен запрос уточнения',clarified:'Автор ответил',restored:'Значение восстановлено',
   'catalog.accept':'Предложение принято','catalog.reject':'Предложение отклонено','catalog.link':'Предложение связано с карточкой',
-  'catalog.proposal.edit':'Автор изменил предложение','catalog.proposal.reopen':'Предложение возвращено на проверку',
+  'catalog.proposal.submitted':'Предложение отправлено','catalog.proposal.edit':'Автор изменил предложение',
+  'catalog.proposal.reopen':'Предложение возвращено на проверку',
 };
 export const reportPriorityLabels = {low:'Низкий',normal:'Обычный',urgent:'Срочный'};
 const correctionLabels = {
@@ -165,8 +172,13 @@ export function platformWorkflows(ui) {
         if (input) input.value = '';
       }
     }
-    const body = form(fields.map(([,control])=>control.node),async()=>{
+    const links=organizationSections.has(section)?Object.entries(directoryLabels).map(([name,label])=>
+      [name,field([name,label],data.socialLinks?.[name])]):[];
+    const social=links.length?element('details',{className:'stack-sm'},
+      element('summary',{text:'Социальные сети'}),layout('stack-sm',links.map(([,control])=>control.node))):null;
+    const body = form([...fields.map(([,control])=>control.node),...(social?[social]:[])],async()=>{
       const values = Object.fromEntries(fields.map(([name,control])=>[name,control.get()]));
+      if(links.length) values.socialLinks=Object.fromEntries(links.map(([name,control])=>[name,control.get()]));
       if (section==='venues') Object.assign(values,{
         version:data.version ?? 0, imageAssetId:data.imageAssetId ?? null,imageSource:data.imageSource??null,
         testOnly:data.testOnly??false,rightsConfirmed:Boolean(data.imageAssetId),
@@ -228,6 +240,10 @@ export function platformWorkflows(ui) {
       if (!suspended) actions.push(button('Завершить сеансы',()=>decide('revoke','Завершить сеансы')));
       actions.push(button('Предупредить',()=>decide('warn','Отправить предупреждение')));
     }
+    if(data.eraseAfter&&['super_admin','administrator'].includes(session().role))
+      actions.push(button('Рассмотреть запрос удаления',()=>commitAction('Отметить как рассмотренный',
+        'Проверка записывается в журнал. Удаление выполняется по сроку, указанному в карточке.',
+        reason=>api(route('users',data.id)+'/deletion-review',{method:'POST',body:{reason}}),false)));
     function decide(action,title) {
       const description = action==='warn' ? 'Пользователь получит этот текст в центре уведомлений.'
         : 'Действие применяется к профилю «'+data.name+'» в текущем окружении.';
@@ -247,13 +263,17 @@ export function platformWorkflows(ui) {
     }
     if(session().sections.includes('wallet')&&data.balance!==null)
       actions.push(button('Кошелёк KrapiCoin',()=>shop.userWallet(data)));
+    const avatar=data.hasAvatar&&session().catalogImages&&element('img',{className:'profile-avatar',attrs:{
+      src:'/admin/api'+route('users',data.id)+'/avatar',alt:'Аватар пользователя',
+    }});
     return [
-      card(data.name,layout('toolbar',actions),listValues([
+      card(data.name,layout('toolbar',actions),avatar,listValues([
         ['Никнейм',data.handle],['Почта',data.email],['Почта подтверждена',data.emailVerified ? 'Да':'Нет'],
         ['Статус',data.status==='active'?'Аккаунт активен':'Аккаунт заблокирован'],
         ['Вход ограничен до',localTime(data.accessRestrictedUntil)],['Публикации ограничены до',localTime(data.publishingRestrictedUntil)],
         ['Регистрация',localTime(data.createdAt)],
-        ['Последний вход',localTime(data.lastSession)],['Чекины',data.checkins],['Жалобы',data.reports],
+        ['Последняя активность',localTime(data.lastActivity)],['Последний вход',localTime(data.lastSession)],['Чекины',data.checkins],
+        ['Публичные комментарии',data.comments],['Друзья',data.friends],['Жалобы',data.reports],
         ['Питомец',data.pet],['Монеты',data.balance],['Удаление ожидается',localTime(data.eraseAfter)],
       ])),
       card('История модерации',undefined,data.history.length
@@ -425,11 +445,32 @@ export function platformWorkflows(ui) {
       actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
     const img=imageAllowed&&data.imageAssetId&&element('img',{className:'record-photo',
       attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name}});
-    return card(data.name??data.title,layout('toolbar',actions),img,listValues(
-      editors[section].fields.map(([key,label,kind,values])=>[label,
+    const properties=editors[section].fields.map(([key,label,kind,values])=>[label,
         kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
           : ['lookup','lookupOptional'].includes(kind)?data[key.replace(/Id$/,'Name')]
-            : kind?.startsWith('datetime')?localTime(data[key]):data[key]])));
+            : kind?.startsWith('datetime')?localTime(data[key]):data[key]]);
+    if(organizationSections.has(section)) properties.push(
+      ['Подписчики',data.followers],['Средняя публичная оценка',data.rating===null?'Нет оценок':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(data.rating)],
+      ['Проверка организации',businessStates[data.businessStatus]??'Карточка каталога'],
+      ...Object.entries(directoryLabels).map(([key,label])=>[label,data.socialLinks?.[key]]));
+    return card(data.name??data.title,layout('toolbar',actions),img,listValues(properties));
+  }
+
+  function linkedRecords(section,data) {
+    const venue=section==='venues';
+    const target=venue?'events':'catalog';
+    return card(venue?'События':'Позиции каталога',undefined,...(data.related.length?
+      data.related.map(item=>link(target,[item.name,item.packaging].filter(Boolean).join(' · '),undefined,item.id)):
+      [message('Связанных записей пока нет.')]));
+  }
+
+  function cardHistory(items) {
+    const labels={'position.save':'Позиция сохранена','catalog.image':'Изображение обновлено','catalog.merge':'Позиции объединены',
+      'catalog.merge_restore':'Позиции разделены','venue.save':'Карточка заведения сохранена','brewery.save':'Карточка пивоварни сохранена',
+      'business.review':'Статус проверки организации изменён','business.representative_review':'Полномочия представителя проверены'};
+    return card('История изменений',undefined,...items.map(item=>layout('check-row',
+      element('span',{text:(labels[item.action]??'Карточка обновлена')+' · '+localTime(item.createdAt)}),
+      element('span',{text:item.reason??'',className:'muted small'}))));
   }
 
   async function openDetail(target,id,container,latest,signal) {
@@ -439,6 +480,8 @@ export function platformWorkflows(ui) {
       Object.assign(data,await api(route(target,id)+'/merge',{signal}));
     if (!latest()) return;
     const content = target==='users' ? userDetail(data) : restricted.has(target) ? moderationDetail(target,data) : [recordSummary(target,data)];
+    if(organizationSections.has(target)) content.push(linkedRecords(target,data));
+    if((organizationSections.has(target)||target==='catalog')&&data.history?.length) content.push(cardHistory(data.history));
     container.replaceChildren(link(target,'Все записи'),...content);
   }
 

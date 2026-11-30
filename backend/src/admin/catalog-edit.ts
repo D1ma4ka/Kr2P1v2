@@ -5,13 +5,14 @@ import {normalizeGtin} from '../catalog/gtin.js';
 import {evidenceLink} from '../catalog/correction-fields.js';
 import {type AdminPrincipal} from './access.js';
 import {authorizeOperator,auditOperator} from './operator.js';
+import {directoryLinks,type DirectoryLinks} from '../organizations/directory-fields.js';
 
 const catalogLock = (db:pg.PoolClient) => db.query('SELECT pg_advisory_xact_lock(220024)');
 type Connection = pg.Pool|pg.PoolClient;
 
 export type BreweryInput = {
  version:string; name:string; country:string|null; city:string|null; address:string|null;
- website:string|null; description:string|null; source:string; verified:boolean;
+ website:string|null; description:string|null; source:string; verified:boolean; socialLinks?:DirectoryLinks;
 };
 
 export type PositionInput = {
@@ -23,7 +24,8 @@ export type PositionInput = {
 const cleaned = (value:string|null) => value?.trim() || null;
 
 export async function breweryEditor(db:Connection,id:string,lock=false) {
- const {rows} = await db.query(`SELECT id,xmin::text AS version,name,country,city,address,website,description,source,image_asset_id AS "imageAssetId",
+ const {rows} = await db.query(`SELECT id,xmin::text AS version,name,country,city,address,website,description,source,
+   social_links AS "socialLinks",image_asset_id AS "imageAssetId",image_source AS "imageSource",
    verification_status='verified' AS verified FROM breweries WHERE id=$1${lock?' FOR UPDATE':''}`,[id]);
  if (!rows[0]) throw notFound();
  return rows[0];
@@ -42,12 +44,14 @@ export async function saveBrewery(pool:pg.Pool,actor:AdminPrincipal,id:string,in
     AND duplicate_of IS NULL LIMIT 1`,[id,name,country,city]);
   if (duplicate.rowCount) throw new ApiError(409,'BREWERY_EXISTS','Пивоварня с таким названием и городом уже есть');
   const values = [id,name,country,city,cleaned(input.address),input.website?evidenceLink(input.website):null,
-   cleaned(input.description),input.source.trim(),input.verified];
+   cleaned(input.description),input.source.trim(),input.verified,input.socialLinks===undefined?null:directoryLinks(input.socialLinks)];
   const changed = before
     ? await db.query(`UPDATE breweries SET name=$2,country=$3,city=$4,address=$5,website=$6,description=$7,source=$8,
-       verification_status=CASE WHEN $9 THEN 'verified' ELSE 'pending' END,updated_at=now() WHERE id=$1`,values)
-    : await db.query(`INSERT INTO breweries(id,name,country,city,address,website,description,source,verification_status)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9 THEN 'verified' ELSE 'pending' END) ON CONFLICT(id) DO NOTHING`,values);
+       verification_status=CASE WHEN $9 THEN 'verified' ELSE 'pending' END,social_links=coalesce($10::jsonb,social_links),
+       updated_at=now() WHERE id=$1`,values)
+    : await db.query(`INSERT INTO breweries(id,name,country,city,address,website,description,source,verification_status,social_links)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9 THEN 'verified' ELSE 'pending' END,coalesce($10::jsonb,'{}'))
+       ON CONFLICT(id) DO NOTHING`,values);
   if (!changed.rowCount) throw conflict();
   const after = await breweryEditor(db,id);
   await auditOperator(db,actor,{action:'brewery.save',type:'brewery',id,
@@ -59,7 +63,8 @@ export async function saveBrewery(pool:pg.Pool,actor:AdminPrincipal,id:string,in
 export async function positionEditor(db:Connection,id:string,lock=false) {
  const {rows} = await db.query(`SELECT p.id,p.xmin::text||':'||r.xmin::text AS version,r.id AS "releaseId",r.name,
     r.brewery_id AS "breweryId", b.name AS "breweryName", st.name AS "styleName",r.abv::float8,r.ibu::float8,r.description,
-    p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,p.image_asset_id AS "imageAssetId",p.duplicate_of AS "duplicateOf",
+    p.packaging,p.volume_ml AS "volumeMl",p.edition,p.variant,p.source,p.status,p.image_asset_id AS "imageAssetId",
+    p.image_source AS "imageSource",p.duplicate_of AS "duplicateOf",
     p.status='verified' AS published,
     (SELECT count(*)::int FROM beer_positions v WHERE v.release_id=r.id AND v.status<>'merged') AS variants,
     ARRAY(SELECT gtin FROM barcode_mappings WHERE position_id=p.id AND status='verified' ORDER BY gtin) AS barcodes

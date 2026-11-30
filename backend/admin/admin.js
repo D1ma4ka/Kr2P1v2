@@ -27,7 +27,7 @@ const metricLabels = {
 const checks = {server:'Сервер', database:'База данных', media:'Хранилище файлов', mail:'Почта'};
 const healthLabels = {ready:'Работает', unavailable:'Недоступно', unknown:'Нет проверки'};
 const stateLabels = {
-  active:'Активно', suspended:'Ограничен', inactive:'Выключено', verified:'Подтверждено', hidden:'Скрыто',
+  active:'Активно', suspended:'Заблокирован',restricted:'Доступ ограничен',inactive:'Выключено', verified:'Подтверждено', hidden:'Скрыто',
   pending:'На рассмотрении', rejected:'Отклонено', merged:'Объединено', resolved:'Рассмотрено',
   needs_info:'Нужно уточнение', accepted:'Принято', published:'Опубликовано', draft:'Черновик', scheduled:'Запланировано', finished:'Завершено', cancelled:'Отменено', archived:'Архив',
 };
@@ -400,7 +400,7 @@ function pagination(page, more, load) {
     more && button('Дальше',()=>load(page+1)));
 }
 
-const listStates = {users:['active','suspended'],reports:['pending','needs_info','resolved','rejected'],
+const listStates = {users:['active','restricted','suspended'],reports:['pending','needs_info','resolved','rejected'],
   corrections:['pending','needs_info','accepted','rejected'],proposals:['pending','accepted','rejected']};
 
 function listing(container, target, id, latest, signal) {
@@ -419,7 +419,7 @@ function listing(container, target, id, latest, signal) {
     comment:'Комментарии',photo:'Фотографии',venue:'Заведения',position:'Позиции'});
   const priority=target==='reports'&&options('Приоритет',{'':'Все приоритеты',...reportPriorityLabels});
   const assignment=target==='reports'&&options('Ответственный',{'':'Все ответственные',mine:'Назначены мне',unassigned:'Без ответственного'});
-  const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые'});
+  const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые',active:'По последней активности'});
   if (id) table.replaceChildren(link(target,'Все записи'),content);
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
@@ -450,6 +450,7 @@ function listing(container, target, id, latest, signal) {
           : item.detail;
         const info = layout('stack-sm',element('h3',{text:item.title}),
           detail && element('p',{text:detail,className:'muted small'}),
+          target==='users'&&element('p',{text:userMeta(item),className:'muted small'}),
           id && element('p',{text:'Номер записи: '+item.id,className:'muted small'}));
         const title = info.querySelector('h3');
         if (!id) title.replaceChildren(link(target,item.title,undefined,item.id));
@@ -461,6 +462,12 @@ function listing(container, target, id, latest, signal) {
       if (latest() && count === request && error.name !== 'AbortError')
         content.replaceChildren(message(error.message,'notice error','alert'),button('Повторить',()=>load(page)));
     }
+  }
+  function userMeta(item) {
+    const format=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone});
+    return ['Регистрация '+format.format(new Date(item.createdAt)),
+      item.lastActivity?'Активность '+format.format(new Date(item.lastActivity)):null,
+      item.emailVerified?'Почта подтверждена':'Почта не подтверждена'].filter(Boolean).join(' · ');
   }
   return load(1);
 }
