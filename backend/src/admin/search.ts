@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import {navigation, type AdminRole, type SectionId} from './access.js';
 
-type Item = {id: string; title: string; detail: string; state: string};
+type Item = {id: string; title: string; detail: string; state: string; priority?:string; assignedLogin?:string};
 type Result = Item & {section: SectionId};
 
 // Each projection names only fields appropriate for display in the panel.
@@ -14,10 +14,12 @@ const sources = {
   breweries: `SELECT id::text, name AS title, concat_ws(' · ',city,country) AS detail, verification_status AS state FROM breweries`,
   venues: `SELECT id::text, name AS title, concat_ws(' · ',city,address) AS detail, status AS state FROM venues
     WHERE NOT is_test OR $3::boolean`,
-  reports: `SELECT id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
+  reports: `SELECT r.id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
-    subject_id::text AS detail, status AS state,subject_type FROM reports`,
+    subject_id::text AS detail, status AS state,subject_type,r.created_at,priority,
+    a.id AS reviewer,a.login AS "assignedLogin" FROM reports r LEFT JOIN admin_accounts a
+    ON a.id=r.assigned_admin_id AND a.active AND a.role IN ('super_admin','administrator','moderator')`,
   proposals: `SELECT id::text,coalesce(proposed_data->>'name','Предложение') AS title,
     coalesce(proposed_data->>'breweryName','') AS detail,status AS state FROM position_proposals`,
   corrections: `SELECT id::text, target_label AS title, '' AS detail, status AS state FROM catalog_corrections`,
@@ -33,18 +35,23 @@ export const listingSections = Object.keys(sources) as (keyof typeof sources)[];
 
 export async function searchSection(
   pool: pg.Pool, section: keyof typeof sources, allowTest: boolean, text: string, limit: number, offset = 0, id = '',
-  options:{contact?:boolean;state?:string;subject?:string;sort?:string} = {},
+  options:{contact?:boolean;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string;actorId?:string} = {},
 ) {
   const source = sources[section];
   const email=section==='users'&&options.contact?"OR lower(item.email)=lower($1)":'';
-  const order=section==='users'&&options.sort==='recent'?'item.created_at DESC,':'';
-  const subject=section==='reports'?"AND ($7::text='' OR item.subject_type=$7)":"AND $7::text IS NOT NULL";
-  const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state FROM (${source}) AS item WHERE
+  const isReport=section==='reports';
+  const timeOrder=section==='users'&&options.sort==='recent'?'item.created_at DESC,':'';
+  const reportOrder=isReport?"CASE item.priority WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,item.created_at,":'';
+  const reportFields=isReport?',item.priority,item."assignedLogin"':'';
+  const reportFilter=isReport?`AND ($7::text='' OR item.subject_type=$7) AND ($8::text='' OR item.priority=$8)
+    AND ($9::text='' OR ($9='mine' AND item.reviewer=$10::uuid) OR ($9='unassigned' AND item.reviewer IS NULL))`:'';
+  const args=[text,limit,allowTest,offset,id,options.state??''];
+  const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state${reportFields} FROM (${source}) AS item WHERE
     ($5::text = '' OR item.id=$5) AND ($1::text = '' OR item.id=lower($1) OR
       strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0 ${email})
-    AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${subject}
-    ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,${order}lower(item.title),item.id LIMIT $2 OFFSET $4`,
-    [text,limit,allowTest,offset,id,options.state??'',options.subject??'']);
+    AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${reportFilter}
+    ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,${reportOrder}${timeOrder}lower(item.title),item.id LIMIT $2 OFFSET $4`,
+    isReport?[...args,options.subject??'',options.priority??'',options.assignment??'',options.actorId??null]:args);
   return rows;
 }
 

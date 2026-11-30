@@ -38,10 +38,12 @@ const editors = {
 };
 const restricted = new Set(['users','reports','corrections','proposals']);
 const moderationLabels = {
-  'user.hide':'Аккаунт ограничен','user.restore':'Ограничение снято','user.warn':'Предупреждение',
+  'user.hide':'Аккаунт заблокирован','user.restore':'Блокировка снята','user.warn':'Предупреждение',
+  'user.restrict_access':'Изменено ограничение входа','user.restrict_publishing':'Изменено ограничение публикаций',
   'user.revoke':'Сеансы завершены','moderation.hide':'Ограничение по жалобе',
-  'moderation.restore':'Пересмотр жалобы','moderation.dismiss':'Жалоба отклонена',
+  'moderation.restore':'Пересмотр жалобы','moderation.dismiss':'Жалоба отклонена','moderation.triage':'Обновлена очередь жалоб',
 };
+export const reportPriorityLabels = {low:'Низкий',normal:'Обычный',urgent:'Срочный'};
 const correctionLabels = {
   name:'Название', abv:'Крепость', ibu:'Горечь', style:'Стиль', description:'Описание', image:'Фотография',
   logo:'Логотип', gtin:'Штрихкод', packaging:'Упаковка', volume:'Объём',
@@ -185,17 +187,17 @@ export function platformWorkflows(ui) {
     showAction(variantOf ? 'Новая упаковка' : data.id ? 'Редактировать · '+details.title : details.add,()=>body);
   }
 
-  function commitAction(title,description,action,needsProof) {
-    const note = element('textarea',{attrs:{name:'reason',rows:3,required:'',maxlength:1500,'aria-label':'Причина'}});
-    const noteField = element('label',{text:'Причина решения'},note);
+  function commitAction(title,description,action,needsProof,{fields=[],noteLabel='Причина решения',submitLabel=title}={}) {
+    const note = element('textarea',{attrs:{name:'reason',rows:3,required:'',maxlength:1500,'aria-label':noteLabel}});
+    const noteField = element('label',{text:noteLabel},note);
     const save = async proof=>{
       if (!note.value.trim()) throw new Error('Укажите причину решения');
       await action(note.value.trim(),proof);
       actionDialog.close();
       await render('Решение сохранено.');
     };
-    const content = needsProof ? proofForm(description,title,save) : form([message(description)],()=>save({}),title);
-    content.prepend(noteField);
+    const content = needsProof ? proofForm(description,submitLabel,save) : form([message(description)],()=>save({}),submitLabel);
+    content.prepend(...fields,noteField);
     showAction(title,()=>content);
   }
 
@@ -216,22 +218,37 @@ export function platformWorkflows(ui) {
     const actions = [];
     if (mayEdit('users') && !data.eraseAfter) {
       const suspended = data.status==='suspended';
-      actions.push(button(suspended?'Снять ограничение':'Ограничить аккаунт',()=>decide(suspended?'restore':'hide',suspended?'Снять ограничение':'Ограничить аккаунт'),'primary'));
+      const blocking = suspended?'Снять блокировку':'Заблокировать аккаунт';
+      if (!suspended) actions.push(button('Временные ограничения',restrict,'primary'));
+      actions.push(button(blocking,()=>decide(suspended?'restore':'hide',blocking),suspended?'primary':'secondary'));
       if (!suspended) actions.push(button('Завершить сеансы',()=>decide('revoke','Завершить сеансы')));
-      actions.push(button('Записать предупреждение',()=>decide('warn','Записать предупреждение')));
+      actions.push(button('Предупредить',()=>decide('warn','Отправить предупреждение')));
     }
     function decide(action,title) {
-      const description = action==='warn' ? 'Предупреждение появится в истории модерации.'
+      const description = action==='warn' ? 'Пользователь получит этот текст в центре уведомлений.'
         : 'Действие применяется к профилю «'+data.name+'» в текущем окружении.';
       commitAction(title,description,(reason,proof)=>
-        api(route('users',data.id),{method:'POST',body:{action,expectedStatus:data.status,reason,...proof}}),true);
+        api(route('users',data.id),{method:'POST',body:{action,expectedStatus:data.status,reason,...proof}}),true,
+        action==='warn'?{noteLabel:'Сообщение для пользователя'}:undefined);
+    }
+    function restrict() {
+      const scope=field(['scope','Что ограничить','select',{access:'Вход в аккаунт',publishing:'Чекины и комментарии'}],'access');
+      const period=field(['hours','Срок','select',{
+        24:'1 день',72:'3 дня',168:'7 дней',720:'30 дней',clear:'Снять ограничение',
+      }],'24');
+      commitAction('Временные ограничения','Ограничение входа завершает действующие сеансы. При ограничении публикаций личный дневник остаётся доступен.',
+        (reason,proof)=>api(route('users',data.id)+'/restrictions',{method:'POST',body:{
+          scope:scope.get(),hours:period.get()==='clear'?null:Number(period.get()),version:data.restrictionVersion,reason,...proof,
+        }}),true,{fields:[scope.node,period.node],submitLabel:'Подтвердить'});
     }
     if(session().sections.includes('wallet')&&data.balance!==null)
       actions.push(button('Кошелёк KrapiCoin',()=>shop.userWallet(data)));
     return [
       card(data.name,layout('toolbar',actions),listValues([
         ['Никнейм',data.handle],['Почта',data.email],['Почта подтверждена',data.emailVerified ? 'Да':'Нет'],
-        ['Статус',data.status==='active'?'Аккаунт активен':'Доступ ограничен'],['Регистрация',localTime(data.createdAt)],
+        ['Статус',data.status==='active'?'Аккаунт активен':'Аккаунт заблокирован'],
+        ['Вход ограничен до',localTime(data.accessRestrictedUntil)],['Публикации ограничены до',localTime(data.publishingRestrictedUntil)],
+        ['Регистрация',localTime(data.createdAt)],
         ['Последний вход',localTime(data.lastSession)],['Чекины',data.checkins],['Жалобы',data.reports],
         ['Питомец',data.pet],['Монеты',data.balance],['Удаление ожидается',localTime(data.eraseAfter)],
       ])),
@@ -243,12 +260,33 @@ export function platformWorkflows(ui) {
     ];
   }
 
+  async function editTriage(data) {
+    const content=layout('stack-sm',message('Загружаем сотрудников…'));
+    showAction('Приоритет и ответственный',()=>content);
+    try {
+      const {items}=await api('/work/report-reviewers');
+      const priority=field(['priority','Приоритет','select',reportPriorityLabels],data.priority);
+      const reviewer=field(['reviewer','Ответственный','select',
+        {'':'Без ответственного',...Object.fromEntries(items.map(item=>[item.id,item.login]))}],data.assignedAdminId);
+      content.replaceChildren(form([priority.node,reviewer.node],async()=>{
+        await api(route('reports',data.id)+'/triage',{method:'PUT',body:{
+          version:data.version,priority:priority.get(),assignedAdminId:reviewer.get(),
+        }});
+        actionDialog.close();
+        await render('Очередь обновлена.');
+      },'Сохранить'));
+    } catch (error) {
+      content.replaceChildren(message(error.message,'notice error','alert'));
+    }
+  }
+
   function moderationDetail(section,data) {
     const proposal = data.proposal??{};
     const previous = data.previous && Object.values(data.previous).filter(value=>typeof value==='string'||typeof value==='number').join(' · ');
     const title = data.preview?.title??data.name??proposal.name??'Обращение';
     const values = section==='reports'
-      ? [['Жалоба',data.reason],['Что опубликовано',data.preview?.detail],['Получена',localTime(data.createdAt)]]
+      ? [['Жалоба',data.reason],['Что опубликовано',data.preview?.detail],['Получена',localTime(data.createdAt)],
+        ['Приоритет',reportPriorityLabels[data.priority]],['Ответственный',data.assignedLogin??'Без ответственного']]
       : section==='corrections' ? [['Что исправить',correctionLabels[data.field]??'Сведения карточки'],
         ['Сейчас',previous],['Предложено',data.proposed],['Комментарий',data.comment]]
         : [['Пивоварня',proposal.breweryName],['Стиль',proposal.styleName],['Упаковка',proposal.packaging],
@@ -271,6 +309,7 @@ export function platformWorkflows(ui) {
     }
     if (mayEdit(section)) {
       if (section==='reports') {
+        actions.push(button('Приоритет и ответственный',()=>editTriage(data)));
         actions.push(button('Отклонить жалобу',()=>act('dismiss','Отклонить жалобу')));
         if (data.status==='resolved') actions.push(button('Восстановить материал',()=>act('restore','Восстановить материал',true)));
         else actions.push(button(data.subjectType==='user'?'Ограничить аккаунт':'Скрыть материал',
@@ -286,7 +325,12 @@ export function platformWorkflows(ui) {
         button('Связать с позицией',()=>act('link','Связать с позицией')),
         button('Отклонить',()=>act('reject','Отклонить предложение')));
     }
-    return [card(title,layout('toolbar',actions),listValues([...values,['Решение',data.decision]]))];
+    const cards=[card(title,layout('toolbar',actions),listValues([...values,['Решение',data.decision]]))];
+    if(section==='reports'&&data.history.length) cards.push(card('История рассмотрения',undefined,
+      layout('stack-sm',data.history.map(item=>layout('check-row',
+        element('span',{text:[moderationLabels[item.action],item.actor,localTime(item.createdAt)].filter(Boolean).join(' · ')}),
+        element('span',{text:item.reason??'',className:'muted small'}))))));
+    return cards;
   }
 
   async function similar(data) {

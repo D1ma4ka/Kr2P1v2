@@ -1,4 +1,4 @@
-import {platformWorkflows} from './workflows.js';
+import {platformWorkflows,reportPriorityLabels} from './workflows.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
@@ -42,6 +42,8 @@ const auditLabels = {
   'business.representative_review':'Проверка представителя','wallet.adjust':'Корректировка KrapiCoin',
   'platform.settings.save':'Настройки платформы','platform.settings.rollback':'Восстановление настроек',
   'announcement.draft':'Черновик объявления','announcement.published':'Публикация объявления','announcement.cancelled':'Отмена объявления',
+  'moderation.triage':'Обновление очереди жалоб','user.warn':'Предупреждение пользователю',
+  'user.restrict_access':'Ограничение входа','user.restrict_publishing':'Ограничение публикаций',
   'pet_item.save':'Изменение предмета','discovery.event.save':'Сохранение мероприятия','discovery.badge.save':'Сохранение медали', login:'Вход', logout:'Выход',
   'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
   'maintenance.enable':'Включение техработ','maintenance.disable':'Завершение техработ',
@@ -402,11 +404,13 @@ function listing(container, target, id, latest, signal) {
     ...Object.fromEntries(listStates[target].map(key=>[key,stateLabels[key]]))});
   const subject=target==='reports'&&options('Тип жалобы',{'':'Все типы',user:'Профили',checkin:'Чекины',
     comment:'Комментарии',venue:'Заведения',position:'Позиции'});
+  const priority=target==='reports'&&options('Приоритет',{'':'Все приоритеты',...reportPriorityLabels});
+  const assignment=target==='reports'&&options('Ответственный',{'':'Все ответственные',mine:'Назначены мне',unassigned:'Без ответственного'});
   const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые'});
   if (id) table.replaceChildren(link(target,'Все записи'),content);
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
-    const filters = [states,subject,order].filter(Boolean);
+    const filters = [states,subject,priority,assignment,order].filter(Boolean);
     for (const filter of filters) filter.addEventListener('change',()=>{void load(1);});
     form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
     const actions = [form, work.add(target)].filter(Boolean);
@@ -420,14 +424,19 @@ function listing(container, target, id, latest, signal) {
       const query = new URLSearchParams({page:String(page),q:search,record:id});
       if(states?.value) query.set('state',states.value);
       if(subject?.value) query.set('subject',subject.value);
+      if(priority?.value) query.set('priority',priority.value);
+      if(assignment?.value) query.set('assignment',assignment.value);
       if(order?.value) query.set('sort',order.value);
       const data = await api('/sections/'+target+'?'+query,{signal});
       if (!latest() || count !== request) return;
       content.replaceChildren();
       if (!data.items.length) content.append(message('Записи не найдены.'));
       const rows = data.items.map(item=>{
+        const detail=target==='reports'
+          ? [item.priority==='urgent'?'Срочная':null,item.assignedLogin??'Без ответственного'].filter(Boolean).join(' · ')
+          : item.detail;
         const info = layout('stack-sm',element('h3',{text:item.title}),
-          item.detail && element('p',{text:item.detail,className:'muted small'}),
+          detail && element('p',{text:detail,className:'muted small'}),
           id && element('p',{text:'Номер записи: '+item.id,className:'muted small'}));
         const title = info.querySelector('h3');
         if (!id) title.replaceChildren(link(target,item.title,undefined,item.id));

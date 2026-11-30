@@ -81,7 +81,8 @@ export class Accounts {
   const table=purpose==='verify_email'?'email_verification_codes':'password_reset_codes';
   const success=await transaction(this.pool,async client=>{
    // Same user-first ordering as resend/legacy verification; serializes concurrent guesses.
-   const user=(await client.query(`SELECT id FROM users WHERE email=$1 AND status='active' ${purpose==='verify_email'?'AND email_verified_at IS NULL':''} FOR UPDATE`,[email.toLowerCase()])).rows[0];
+   const user=(await client.query(`SELECT id,access_restricted_until>statement_timestamp() AS access_limited
+     FROM users WHERE email=$1 AND status='active' ${purpose==='verify_email'?'AND email_verified_at IS NULL':''} FOR UPDATE`,[email.toLowerCase()])).rows[0];
    if(!user) {await checkPassword(code,null);return false;}
    const row=(await client.query(`SELECT code_hash,attempts,consumed_at,expires_at>now() AS valid FROM ${table} WHERE user_id=$1 FOR UPDATE`,[user.id])).rows[0];
    if(!row||row.consumed_at||!row.valid||row.attempts>=5) {await checkPassword(code,null);return false;}
@@ -91,7 +92,7 @@ export class Accounts {
    await client.query('UPDATE account_tokens SET consumed_at=coalesce(consumed_at,now()) WHERE user_id=$1 AND purpose=$2',[user.id,purpose]);
    if(action.purpose==='verify_email') {
     await client.query('UPDATE users SET email_verified_at=now(),updated_at=now() WHERE id=$1',[user.id]);
-    return action.createSession ? await this.pair(client,user.id) : true;
+    return action.createSession&&!user.access_limited ? await this.pair(client,user.id) : true;
    } else {
     await client.query('UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1',[user.id,await hashPassword(action.password)]);
     await client.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',[user.id]);
@@ -113,15 +114,18 @@ export class Accounts {
   const candidate=(await this.pool.query(`SELECT id,password_hash FROM users WHERE ${byEmail?'email':'handle'}=$1`,[byEmail?normalized:normalized.replace(/^@/,'')])).rows[0];
   if(!await checkPassword(password,candidate?.password_hash??null)) throw invalid();
   return transaction(this.pool,async client=>{
-   const user=(await client.query("SELECT * FROM users WHERE id=$1 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",[candidate.id])).rows[0];
+   const user=(await client.query(`SELECT id,password_hash,access_restricted_until>statement_timestamp() AS access_limited
+     FROM users WHERE id=$1 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE`,[candidate.id])).rows[0];
    if(!user||user.password_hash!==candidate.password_hash) throw invalid();
+   if(user.access_limited) throw new ApiError(403,'ACCESS_RESTRICTED','Доступ к аккаунту временно ограничен');
    return this.pair(client,user.id);
   });
  }
  async refresh(token:string) {
   const result=await transaction(this.pool,async client=>{
-   const user=(await client.query("SELECT u.id FROM users u JOIN refresh_tokens r ON r.user_id=u.id WHERE r.token_hash=$1 AND u.status='active' FOR UPDATE OF u",[tokenHash(token)])).rows[0];
-   if(!user) return null;
+   const user=(await client.query(`SELECT u.id,u.access_restricted_until>statement_timestamp() AS access_limited
+     FROM users u JOIN refresh_tokens r ON r.user_id=u.id WHERE r.token_hash=$1 AND u.status='active' FOR UPDATE OF u`,[tokenHash(token)])).rows[0];
+   if(!user||user.access_limited) return null;
    const row=(await client.query('SELECT r.*,s.revoked_at FROM refresh_tokens r JOIN sessions s ON s.id=r.session_id WHERE r.token_hash=$1',[tokenHash(token)])).rows[0];
    if(new Date(row.expires_at).getTime()<=Date.now()) return null;
    if(row.consumed_at) {

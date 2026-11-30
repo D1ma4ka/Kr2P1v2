@@ -20,6 +20,7 @@ import {adminHealth, checkOtherEnvironment, ensureReady} from './health.js';
 import {changeMaintenance, maintenance} from './maintenance.js';
 import {globalSearch, listingSections, searchSection} from './search.js';
 import {recordAdminAudit} from './audit.js';
+import {reportPriorities} from '../moderation/queue.js';
 
 const root = new URL(import.meta.url.includes('/dist/') ? '../../../admin/' : '../../admin/', import.meta.url);
 const path = '/admin/api';
@@ -30,7 +31,7 @@ const queryDates = s.object({
   period:{type:'string',enum:periods}, from:{type:'string',maxLength:10}, to:{type:'string',maxLength:10},
 }, []);
 const maintenanceActions = ['enable','disable','rollback'] as const;
-type ListQuery = {q?:string;record?:string;page?:string;state?:string;subject?:string;sort?:string};
+type ListQuery = {q?:string;record?:string;page?:string;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string};
 
 export async function adminRoutes(app: FastifyInstance, config: AdminConfig, pool: pg.Pool, mail: AccountMailer,
   media: MediaService | undefined, allowTest: boolean) {
@@ -123,6 +124,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     params:s.object({section:{type:'string',enum:listingSections}}),
     querystring:s.object({q:shortSearch,record:{type:'string',maxLength:64},page:integerText,
       state:{type:'string',maxLength:24},subject:{type:'string',enum:['user','checkin','comment','venue','position']},
+      priority:{type:'string',enum:reportPriorities},assignment:{type:'string',enum:['mine','unassigned']},
       sort:{type:'string',enum:['name','recent']}},[])}}, async request => {
     const actor = await current(request);
     const {section} = request.params;
@@ -132,6 +134,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
       26,(page-1)*25,request.query.record??'',{
         contact:['super_admin','administrator'].includes(actor.role),
         state:request.query.state??'',subject:request.query.subject??'',sort:request.query.sort??'',
+        priority:request.query.priority??'',assignment:request.query.assignment??'',actorId:actor.id,
       });
     return {items:rows.slice(0,25), more:rows.length > 25, page};
   });

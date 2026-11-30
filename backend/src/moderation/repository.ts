@@ -89,9 +89,16 @@ export async function decide(pool:pg.Pool,actor:PlatformOperator,id:string,input
   await authorizeOperator(db,actor,'reports');
   const row=(await db.query('SELECT * FROM reports WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!row)throw notFound();if(row.version!==input.version)throw conflict();
   if(input.action!=='dismiss')await change(db,actor,row.subject_type,row.subject_id,input.action);
-  await db.query('UPDATE reports SET status=$2,version=version+1,resolved_at=now() WHERE id=$1',[id,input.action==='dismiss'?'rejected':'resolved']);
+  const status=input.action==='dismiss'?'rejected':'resolved';
+  await db.query('UPDATE reports SET status=$2,version=version+1,resolved_at=now() WHERE id=$1',[id,status]);
+  if(row.status!==status||input.action==='restore') {
+   const body=input.action==='dismiss'?'Мы рассмотрели обращение и завершили проверку.'
+    :input.action==='restore'?'Мы пересмотрели решение по вашему обращению.'
+    :'Мы рассмотрели ваше обращение и приняли меры.';
+   await db.query("INSERT INTO moderation_notices(user_id,title,body) VALUES($1,'Решение по жалобе',$2)",[row.reporter_id,body]);
+  }
   await auditOperator(db,actor,{action:'moderation.'+input.action,type:row.subject_type,id:row.subject_id,reason:input.reason.trim(),
-   before:{status:row.status},after:{status:input.action==='dismiss'?'rejected':'resolved',reportId:id}});
+   before:{status:row.status},after:{status,reportId:id}});
   return (await db.query(`SELECT ${reportCols},reporter_id AS "reporterId" FROM reports WHERE id=$1`,[id])).rows[0];
  });
 }
@@ -126,6 +133,7 @@ export async function manageUser(pool:pg.Pool,actor:Exclude<PlatformOperator,str
    if (user.status!==expectedStatus) throw conflict();
    if (user.role!=='user' && actor.role!=='super_admin') throw new ApiError(403,'FORBIDDEN','Требуется владелец панели');
    if (action==='revoke') await db.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',[id]);
+   if (action==='warn') await db.query("INSERT INTO moderation_notices(user_id,title,body) VALUES($1,'Предупреждение модерации',$2)",[id,reason.trim()]);
   }
   const status=action==='hide'?'suspended':action==='restore'?'active':expectedStatus;
   await auditOperator(db,actor,{action:'user.'+action,type:'user',id,reason:reason.trim(),

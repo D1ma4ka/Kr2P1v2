@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import type pg from 'pg';
 import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
+import {requirePublishing} from '../moderation/restrictions.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
 const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues'} as const;
@@ -104,8 +105,17 @@ export class MediaService {
  }
  async attach(owner:string,checkinId:string,version:number,ids:string[]) {
   return transaction(this.pool,async client=>{
-   const c=await client.query('SELECT version FROM checkins WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE',[checkinId,owner]);
-   if(!c.rows[0]) throw notFound(); if(c.rows[0].version!==version) throw conflict();
+   // Follow the same user-before-checkin lock order as the diary and social routes.
+   await client.query('SELECT id FROM users WHERE id=$1 FOR SHARE',[owner]);
+   const checkin=(await client.query('SELECT version,visibility FROM checkins WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE',
+    [checkinId,owner])).rows[0];
+   if(!checkin) throw notFound();
+   if(checkin.version!==version) throw conflict();
+   if(checkin.visibility!=='private'&&ids.length) {
+    const {rows}=await client.query('SELECT media_id FROM checkin_media WHERE checkin_id=$1',[checkinId]);
+    const previous=new Set(rows.map(row=>row.media_id));
+    if(ids.some(id=>!previous.has(id.toLowerCase()))) await requirePublishing(client,owner);
+   }
    // Stable lock order prevents deadlocks when several requests attach overlapping assets.
    const assets=await client.query("SELECT id FROM media_assets WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND deleted_at IS NULL AND moderation_status<>'hidden' ORDER BY id FOR SHARE",[ids,owner]);
    if(assets.rowCount!==ids.length) throw notFound();

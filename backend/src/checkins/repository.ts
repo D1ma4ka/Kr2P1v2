@@ -5,6 +5,7 @@ import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import * as d from './queries.js';
 import {checkCompanionInvites} from './companions.js';
+import {requirePublishing} from '../moderation/restrictions.js';
 export interface CheckinInput {positionId:string;ratingQuarters:number|null;body:string;occurredAt:string;visibility:string;servingFormat?:string|null;venueId?:string|null;venueText?:string|null;tagIds?:string[];mediaIds?:string[];companionIds?:string[];}
 export interface Checkin extends CheckinInput {id:string;userId:string;version:number;createdAt:string;updatedAt:string;}
 export async function getCheckin(client:pg.Pool|pg.PoolClient,userId:string,id:string) {
@@ -79,6 +80,7 @@ export async function createCheckin(pool:pg.Pool,user:string,key:string,input:Ch
  const old=(await client.query("SELECT request_hash,resource_id FROM idempotency_keys WHERE user_id=$1 AND key=$2 AND operation='create-checkin'",[user,key])).rows[0];
  if(old){if(old.request_hash!==hash)throw conflict();return{row:await getCheckin(client,user,old.resource_id).catch(e=>{if(e instanceof ApiError&&e.statusCode===404)throw conflict();throw e;}),replay:true};}
  await checkCompanionInvites(client,user,companionIds,n.visibility);
+ if(n.visibility!=='private') await requirePublishing(client,user);
  await client.query('SELECT pg_advisory_xact_lock_shared(220024)');
  // Shared catalog lock serializes transitive alias resolution with P4 merge.
  const source=(await client.query("SELECT id,status,merged_into_id FROM beer_positions WHERE id=$1 FOR SHARE",[n.positionId])).rows[0];
@@ -96,6 +98,7 @@ export async function createCheckin(pool:pg.Pool,user:string,key:string,input:Ch
 }
 export async function updateCheckin(pool:pg.Pool,user:string,id:string,input:Omit<CheckinInput,'positionId'>&{version:number},allowTest=false) {
  return transaction(pool,async client=>{
+ if(input.visibility!=='private') await requirePublishing(client,user);
  const old=(await client.query('SELECT position_id,version FROM checkins c WHERE c.user_id=$1 AND c.id=$2 AND '+d.active+' FOR UPDATE',[user,id])).rows[0];
  if(!old)throw notFound();if(old.version!==input.version)throw conflict();
  const current=await getCheckin(client,user,id);

@@ -10,7 +10,8 @@ export async function issueSession(client: pg.Pool | pg.PoolClient, userId: stri
 export async function authenticate(pool: pg.Pool, header?: string) {
   if (!header || !/^Bearer [A-Za-z0-9_-]{43}$/.test(header)) throw new ApiError(401,"UNAUTHORIZED","Требуется вход");
   const result = await pool.query<{ user_id: string }>(`SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id
-    WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active'`,[tokenHash(header.slice(7))]);
+    WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active'
+      AND (u.access_restricted_until IS NULL OR u.access_restricted_until<=now())`,[tokenHash(header.slice(7))]);
   const userId = result.rows[0]?.user_id;
   if (!userId) throw new ApiError(401,"UNAUTHORIZED","Требуется вход");
   const budget = await pool.query<{ count: number }>(`INSERT INTO request_budgets(user_id,window_start,count) VALUES($1,date_trunc('minute',now()),1)

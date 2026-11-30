@@ -13,6 +13,8 @@ import {inputFields,similarQuery} from '../catalog/schemas.js';
 import * as proposals from '../catalog/proposals.js';
 import * as corrections from '../catalog/corrections.js';
 import * as moderation from '../moderation/repository.js';
+import {reportHistory,reportPriorities,reportReviewers,triageReport,type ReportTriage} from '../moderation/queue.js';
+import {restrictionHours,saveRestriction,type Restriction} from '../moderation/restrictions.js';
 import * as venues from '../venues/repository.js';
 import {venueInput} from '../venues/routes.js';
 import * as menus from '../menus/repository.js';
@@ -30,10 +32,14 @@ const details = {
       (SELECT count(*)::int FROM reports WHERE subject_id=u.id AND subject_type='user') AS reports,
       (SELECT name FROM kra_pets WHERE user_id=u.id ORDER BY acquired_at LIMIT 1) AS pet,
       (SELECT balance FROM kra_wallets WHERE user_id=u.id) AS balance,
+      (CASE WHEN u.access_restricted_until>now() THEN u.access_restricted_until END) AS "accessRestrictedUntil",
+      (CASE WHEN u.publishing_restricted_until>now() THEN u.publishing_restricted_until END) AS "publishingRestrictedUntil",
+      u.restriction_version AS "restrictionVersion",
       (SELECT erase_after FROM account_deletion_requests WHERE user_id=u.id AND completed_at IS NULL) AS "eraseAfter"
     FROM users u WHERE id=$1 AND status<>'deleted'`,
-  reports:`SELECT id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,created_at AS "createdAt"
-    FROM reports WHERE id=$1`,
+  reports:`SELECT r.id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,r.created_at AS "createdAt",
+      priority,assigned_admin_id AS "assignedAdminId",a.login AS "assignedLogin"
+    FROM reports r LEFT JOIN admin_accounts a ON a.id=r.assigned_admin_id WHERE r.id=$1`,
   proposals:`SELECT id,status,version,proposed_data AS proposal,decision_reason AS decision,position_id AS "positionId"
     FROM position_proposals WHERE id=$1`,
   corrections:`SELECT id,status,version,target_label AS name,field,comment,before_value AS previous,
@@ -117,7 +123,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
       if (section==='reports') {
         const type=row.subjectType as moderation.Subject;
         const preview=(await pool.query(subjectPreview[type],type==='venue'?[row.subjectId,allowTest]:[row.subjectId])).rows[0]??null;
-        return {...row,preview};
+        return {...row,preview,history:await reportHistory(pool,id,row.subjectId)};
       }
       return row;
     });
@@ -183,6 +189,21 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
     await confirm(req,actor,req.body);
     return moderation.manageUser(pool,actor,req.params.id,req.body);
   });
+  app.post<{Params:{id:string};Body:Credentials&Restriction}>(base+'/users/:id/restrictions',{schema:{...schema,
+    body:s.object({...proofFields,reason,version:s.version,scope:{type:'string',enum:['access','publishing']},
+     hours:{anyOf:[{type:'integer',enum:restrictionHours},{type:'null'}]}})}},async req=>{
+    const actor=permitted(await current(req),'users');
+    await confirm(req,actor,req.body);
+    return saveRestriction(pool,actor,req.params.id,req.body);
+  });
+  app.get(base+'/report-reviewers',{schema:{hide:true}},async req=>{
+    permitted(await current(req),'reports');
+    return reportReviewers(pool);
+  });
+  app.put<{Params:{id:string};Body:ReportTriage}>(base+'/reports/:id/triage',{schema:{...schema,
+    body:s.object({version:s.version,priority:{type:'string',enum:reportPriorities},
+      assignedAdminId:{anyOf:[s.uuid,{type:'null'}]}})}},async req=>
+    triageReport(pool,permitted(await current(req),'reports'),req.params.id,req.body));
   app.post<{Params:{id:string};Body:Partial<Credentials>&Parameters<typeof moderation.decide>[3]}>(base+'/reports/:id',{
     schema:{...schema,body:s.object({...decision(['hide','restore','dismiss']),...proofFields},['version','reason','action'])}},async req=>{
     const actor=permitted(await current(req),'reports');

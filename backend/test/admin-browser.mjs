@@ -105,10 +105,27 @@ try {
   await result.click();
   await heading('Пользователи').waitFor();
   await heading(displayName).waitFor();
+  await page.getByRole('button',{name:'Временные ограничения',exact:true}).click();
+  const restrictionDialog = page.getByRole('dialog');
+  await restrictionDialog.getByLabel('Что ограничить',{exact:true}).selectOption('publishing');
+  await restrictionDialog.getByLabel('Срок',{exact:true}).selectOption('168');
+  await screenshot('account-restrictions');
+  await restrictionDialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Главная',exact:true}).click();
   await page.getByRole('link',{name:'Открыть жалобы',exact:false}).click();
   await heading('Жалобы').waitFor();
-  await page.getByRole('link',{name:'Жалоба на профиль',exact:true}).waitFor();
+  const profileReport=page.getByRole('link',{name:'Жалоба на профиль',exact:true});
+  await profileReport.click();
+  await page.getByRole('button',{name:'Приоритет и ответственный',exact:true}).click();
+  const triageDialog = page.getByRole('dialog');
+  await triageDialog.getByLabel('Приоритет',{exact:true}).selectOption('urgent');
+  await triageDialog.getByLabel('Ответственный',{exact:true}).selectOption({label:'review-owner'});
+  await triageDialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await heading('История рассмотрения').waitFor();
+  await page.getByRole('link',{name:'Все записи',exact:true}).click();
+  await page.getByLabel('Ответственный',{exact:true}).selectOption('mine');
+  await page.getByText('Срочная · review-owner',{exact:true}).waitFor();
+  await screenshot('moderation-queue');
 
   await page.getByRole('button',{name:/Активное окружение/}).click();
   await page.getByRole('button',{name:'Недоступный стенд',exact:true}).click();

@@ -12,6 +12,7 @@ import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
 import {bootstrapAdmin} from '../src/admin/auth.js';
 import {factorCode} from '../src/admin/totp.js';
+import {hashPassword} from '../src/identity/passwords.js';
 import {testDatabase} from './database.js';
 import {fixtures} from './fixtures.js';
 
@@ -90,19 +91,96 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  await db.pool.query("INSERT INTO reports(id,reporter_id,subject_type,subject_id,reason) VALUES($1,$2,'user',$3,'Проверка жалобы')",
   [reportId,fixture.a.id,fixture.b.id]);
  const reportPath='/work/reports/'+reportId;
- assert.equal((await request('GET',reportPath)).json().subjectId,fixture.b.id);
- await request('POST',reportPath,403,{version:1,reason:source,action:'hide'});
- await request('POST',reportPath,200,{version:1,reason:source,action:'hide',...advance()});
+ const beforeReport=(await request('GET',reportPath)).json();
+ assert.equal(beforeReport.subjectId,fixture.b.id);
+ assert.equal(beforeReport.priority,'normal');
+ assert.equal(beforeReport.reporterId,undefined);
+ const reviewers=(await request('GET','/work/report-reviewers')).json().items;
+ assert.equal(reviewers.length,1);
+ const assignment={version:1,priority:'urgent',assignedAdminId:reviewers[0].id};
+ await request('PUT',reportPath+'/triage',422,{...assignment,assignedAdminId:randomUUID()});
+ assert.equal((await request('PUT',reportPath+'/triage',200,assignment)).json().version,2);
+ await request('PUT',reportPath+'/triage',409,assignment);
+ const queue=(await request('GET','/sections/reports?priority=urgent&assignment=mine')).json().items;
+ assert.deepEqual(queue.map((item:{id:string})=>item.id),[reportId]);
+ assert.equal(queue[0].assignedLogin,'owner');
+ await request('POST',reportPath,403,{version:2,reason:source,action:'hide'});
+ await request('POST',reportPath,200,{version:2,reason:source,action:'hide',...advance()});
  await mobile('/v1/me',401,fixture.b.token);
  assert.equal((await request('GET',userPath)).json().status,'suspended');
- await request('POST',reportPath,200,{version:2,reason:source,action:'restore',...advance()});
+ await request('POST',reportPath,200,{version:3,reason:source,action:'restore',...advance()});
  assert.equal((await request('GET',userPath)).json().status,'active');
+ const reviewed=(await request('GET',reportPath)).json();
+ assert.deepEqual(reviewed.history.map((item:{action:string})=>item.action),['moderation.restore','moderation.hide','moderation.triage']);
+ const inbox='/v1/me/platform-announcements';
+ assert.deepEqual((await mobile(inbox)).items.map((item:{title:string})=>item.title),['Решение по жалобе','Решение по жалобе']);
+
+ const userPassword='Synthetic-test-only-password';
+ await db.pool.query("UPDATE users SET password_hash=$2,email_verified_at=now() WHERE id=$1",[fixture.b.id,await hashPassword(userPassword)]);
+ const login=async(status:number)=>{
+  const response=await app.inject({method:'POST',url:'/v1/auth/login',payload:{email:'beta@example.invalid',password:userPassword}});
+  assert.equal(response.statusCode,status,response.body);
+  return response.json();
+ };
+ let session=await login(200);
+ const notice='Текст синтетического предупреждения';
+ await request('POST',userPath,200,{action:'warn',expectedStatus:'active',reason:notice,...advance()});
+ assert.equal((await mobile(inbox,200,session.accessToken)).items[0].body,notice);
+ assert.ok(!(await mobile(inbox)).items.some((item:{body:string})=>item.body===notice));
+ const restriction={scope:'publishing',hours:24,version:1,reason:source};
+ await request('POST',userPath+'/restrictions',400,restriction);
+ assert.equal((await request('POST',userPath+'/restrictions',200,{...restriction,...advance()})).json().version,2);
+ assert.ok((await request('GET',userPath)).json().publishingRestrictedUntil);
+ const checkin={positionId:beerId,ratingQuarters:null,body:source,occurredAt:new Date().toISOString(),visibility:'public'};
+ const publish=async(visibility:string,expected:number)=>{
+  const res=await app.inject({method:'POST',url:'/v1/checkins',headers:{authorization:'Bearer '+session.accessToken,
+   'idempotency-key':randomUUID()},payload:{...checkin,visibility}});
+  assert.equal(res.statusCode,expected,res.body);
+  return res.json();
+ };
+ assert.equal((await publish('public',403)).error.code,'PUBLISHING_RESTRICTED');
+ await publish('friends',403);
+ const privateCheckin=await publish('private',201);
+ const {positionId:_position,...editable}=checkin;
+ const edit=await app.inject({method:'PATCH',url:'/v1/checkins/'+privateCheckin.id,
+  headers:{authorization:'Bearer '+session.accessToken},payload:{...editable,version:privateCheckin.version}});
+ assert.equal(edit.statusCode,403,edit.body);
+ await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[fixture.a.id]);
+ const publicCheckin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
+  [fixture.a.id,beerId])).rows[0];
+ const existingCheckin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
+  [fixture.b.id,beerId])).rows[0];
+ const mediaResponse=await app.inject({method:'POST',url:'/v1/media',headers:{authorization:'Bearer '+session.accessToken,
+  'content-type':'image/png'},payload:photo});
+ assert.equal(mediaResponse.statusCode,201,mediaResponse.body);
+ const attach=async(id:string)=>app.inject({method:'PUT',url:'/v1/checkins/'+id+'/media',
+  headers:{authorization:'Bearer '+session.accessToken},payload:{version:1,mediaIds:[mediaResponse.json().id]}});
+ assert.equal((await attach(existingCheckin.id)).statusCode,403);
+ assert.equal((await attach(privateCheckin.id)).statusCode,200);
+ const comment=async()=>app.inject({method:'PUT',url:'/v1/social/checkins/'+publicCheckin.id+'/comments/'+randomUUID(),
+  headers:{authorization:'Bearer '+session.accessToken},payload:{body:source}});
+ assert.equal((await comment()).statusCode,403);
+ await request('POST',userPath+'/restrictions',409,{...restriction,...advance()});
+ await request('POST',userPath+'/restrictions',200,{...restriction,version:2,hours:null,...advance()});
+ assert.equal((await comment()).statusCode,200);
+ await publish('public',201);
+ await request('POST',userPath+'/restrictions',200,{...restriction,scope:'access',version:3,...advance()});
+ await mobile('/v1/me',401,session.accessToken);
+ assert.equal((await login(403)).error.code,'ACCESS_RESTRICTED');
+ const refresh=async()=>app.inject({method:'POST',url:'/v1/auth/refresh',payload:{refreshToken:session.refreshToken}});
+ assert.equal((await refresh()).statusCode,401);
+ await db.pool.query("UPDATE users SET access_restricted_until=now()-interval '1 second' WHERE id=$1",[fixture.b.id]);
+ assert.equal((await request('GET',userPath)).json().accessRestrictedUntil,null);
+ assert.equal((await refresh()).statusCode,401);
+ session=await login(200);
+ await mobile('/v1/me',200,session.accessToken);
  const proposalId=randomUUID();
  await db.pool.query(`INSERT INTO position_proposals(id,submitter_id,client_request_id,proposed_data)
  VALUES($1,$2,$1,$3)`,[proposalId,fixture.a.id,{name:'Предложение для проверки',breweryName:brewery.name,breweryId,source}]);
  const decision=(await request('POST','/work/proposals/'+proposalId,200,{version:1,reason:source,action:'accept'})).json();
  assert.equal((await mobile('/v1/positions/'+decision.positionId)).name,'Предложение для проверки');
  const entries=(await request('GET','/audit')).json().items.map((entry:{action:string})=>entry.action);
- for(const action of ['brewery.save','position.save','venue.save','menu.publish','moderation.hide','moderation.restore','catalog.accept'])
+ for(const action of ['brewery.save','position.save','venue.save','menu.publish','moderation.hide','moderation.restore','catalog.accept',
+  'moderation.triage','user.warn','user.restrict_publishing','user.restrict_access'])
   assert.ok(entries.includes(action),action);
 });

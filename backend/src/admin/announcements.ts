@@ -36,13 +36,17 @@ export function saveAnnouncement(pool:pg.Pool,actor:AdminPrincipal,id:string,inp
 }
 
 export async function userAnnouncements(pool:pg.Pool,user:string) {
- const {rows}=await pool.query(`SELECT a.id,a.title,a.body,a.required,a.starts_at AS "startsAt" FROM platform_announcements a
+ const {rows}=await pool.query(`SELECT id,title,body,required,"startsAt" FROM (
+  SELECT a.id,a.title,a.body,a.required,a.starts_at AS "startsAt",CASE WHEN a.required THEN 0 ELSE 2 END AS priority FROM platform_announcements a
   JOIN users u ON u.id=$1 LEFT JOIN platform_announcement_preferences p ON p.user_id=u.id
   WHERE u.status='active' AND a.state='published' AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
     AND (a.required OR p.enabled)
     AND (a.audience='all' OR a.audience='verified' AND u.email_verified_at IS NOT NULL
                           OR a.audience='recent' AND u.created_at>now()-interval '7 days')
-  ORDER BY a.required DESC,a.starts_at DESC,a.id LIMIT 30`,[user]);
+  UNION ALL
+  SELECT id,title,body,true,created_at,1 FROM moderation_notices
+  WHERE user_id=$1 AND created_at>=now()-interval '90 days'
+ ) notices ORDER BY priority,"startsAt" DESC,id LIMIT 30`,[user]);
  return {items:rows};
 }
 
