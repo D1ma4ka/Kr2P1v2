@@ -102,6 +102,10 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   await db.pool.query("INSERT INTO reactions(actor_user_id,checkin_id) VALUES($1,$2),($3,$4)",[user,retainedCheckin,second.userId,removedCheckin]);
   await db.pool.query("INSERT INTO kra_item_definitions(id,name,kind,category,rarity,render) VALUES('test_hat','Test','wear','hat','common','{}')");
   await db.pool.query("INSERT INTO kra_items(user_id,definition_id,source) VALUES($1,'test_hat','purchase')",[user]);
+  await db.pool.query('INSERT INTO checkin_reaction_notices(actor_user_id,checkin_id) VALUES($1,$2),($3,$4)',[user,retainedCheckin,second.userId,removedCheckin]);
+  await db.pool.query(`INSERT INTO organization_subscriptions(user_id,brewery_id)
+   SELECT owners.user_id,r.brewery_id FROM (VALUES ($1::uuid),($2::uuid)) owners(user_id)
+   CROSS JOIN beer_positions bp JOIN beer_releases r ON r.id=bp.release_id WHERE bp.id=$3`,[user,second.userId,position]);
   const deletion=await call('/v1/me/deletion-request',{password:'New 123!',confirmed:true},final.accessToken);assert.equal(deletion.status,202);assert.ok(deletion.body.eraseAfter);
   assert.equal((await call('/v1/me',undefined,final.accessToken)).status,401);
   assert.equal((await call('/v1/users/'+user,undefined,second.accessToken)).status,404);
@@ -123,9 +127,10 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   for(const table of ['sessions','refresh_tokens','kra_wallets','kra_pets','kra_items','user_profiles','account_deletion_requests'])
     assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE user_id=$1`,[user])).rowCount,0);
   assert.equal((await db.pool.query('SELECT 1 FROM users WHERE id=$1',[user])).rowCount,0);
+  assert.deepEqual((await db.pool.query('SELECT user_id FROM organization_subscriptions WHERE user_id IN ($1,$2)',[user,second.userId])).rows,[{user_id:second.userId}]);
   assert.equal((await call('/v1/me',undefined,second.accessToken)).status,200);
   assert.deepEqual((await db.pool.query('SELECT id FROM checkins WHERE id=ANY($1::uuid[])',[[removedCheckin,retainedCheckin]])).rows,[{id:retainedCheckin}]);
-  for(const table of ['comments','reactions']) assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE checkin_id=ANY($1::uuid[])`,[[removedCheckin,retainedCheckin]])).rowCount,0);
+  for(const table of ['comments','reactions','checkin_reaction_notices']) assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE checkin_id=ANY($1::uuid[])`,[[removedCheckin,retainedCheckin]])).rowCount,0);
   assert.equal((await db.pool.query('SELECT 1 FROM friendships WHERE user_low=$1 OR user_high=$1',[user])).rowCount,0);
   assert.equal((await fetch(address+'/account/delete')).status,200);
   assert.equal((await call('/v1/auth/deletion-request',{email:other,password,confirmed:false})).status,400);

@@ -103,6 +103,23 @@ jobs:
             cat "$lint_report"
           fi
           exit "$build_status"
+      - name: Verify and package P10.9 debug APK
+        if: github.ref_name == 'p10/social-expansion'
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
+          mkdir -p work/p109-apk
+          cp "$apk" work/p109-apk/KraPiva-P10.9-debug.apk
+          (cd work/p109-apk && sha256sum KraPiva-P10.9-debug.apk > SHA256SUMS.txt)
+          git rev-parse HEAD > work/p109-apk/source-commit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref_name == 'p10/social-expansion'
+        with:
+          name: KraPiva-P10.9-debug
+          path: work/p109-apk/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: steps.gradle-cache.outputs.cache-hit != 'true'
         with:

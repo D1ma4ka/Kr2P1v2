@@ -43,7 +43,10 @@ import java.util.UUID
     LaunchedEffect(api){action{}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
-        openCheckin?.let { CheckinTagNotifications(api, it) }
+        openCheckin?.let {
+            CheckinTagNotifications(api, it)
+            ru.krapiva.app.social.ReactionNotifications(api, it)
+        }
         ru.krapiva.app.moderation.CorrectionNotifications(api)
         ru.krapiva.app.organizations.OrganizationNotifications(api, openVenue, openPosition)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());message?.let{Text(it,color=KraPivaColors.Amber)}

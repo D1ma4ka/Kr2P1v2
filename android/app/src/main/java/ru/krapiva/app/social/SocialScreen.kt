@@ -108,11 +108,10 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     } }
                 } }
                 if(state.page == SocialPage.DETAIL) state.data?.let { row -> item {
-                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null, openCompanion = { model.open(SocialPage.PROFILE, it) })
+                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null, { model.react(row.getString("id"), it) }, openCompanion = { model.open(SocialPage.PROFILE, it) })
                     if(row.text("venueId")!=null)TextButton({onVenue(row.getString("venueId"))}){Text("Открыть место")}
                     if(row.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"checkin",row.getString("id"),expired)
                     TextButton({ onPosition(row.getString("positionId")) },enabled = !state.busy) { Text("Открыть позицию") }
-                    DiaryButton(if(row.getBoolean("liked"))"Убрать лайк · ${row.getInt("likeCount")}" else "Нравится · ${row.getInt("likeCount")}",!state.busy,model::like)
                     Text("Комментарии: ${row.getInt("commentCount")}",style = MaterialTheme.typography.titleLarge)
                 } }
                 // Keep an uncertain comment's UUID and exact text for a safe retry.
@@ -125,7 +124,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> if (item.has("organizationId")) {
                             ru.krapiva.app.organizations.OrganizationPublication(item, onVenue, onPosition)
-                        } else SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{model.likePost(item.getString("id"),item.getBoolean("liked"))}, { model.open(SocialPage.PROFILE, it) })
+                        } else SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{ model.react(item.getString("id"), it) }, { model.open(SocialPage.PROFILE, it) })
                         SocialPage.DETAIL -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium)
                             if(state.data?.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"comment",item.getString("id"),expired)
@@ -169,16 +168,11 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     }
     remove?.let { (id,friend) -> AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { remove = null },title = { Text(if(friend)"Удалить из друзей?" else "Удалить комментарий?") },text = { Text(if(friend)"Доступ к записям для друзей прекратится. Для новой дружбы потребуется заявка." else "Комментарий исчезнет из обсуждения.") },confirmButton = { TextButton({ remove = null;if(friend)model.removeFriend(id)else model.removeComment(id) }) { Text("Удалить") } },dismissButton = { TextButton({ remove = null }) { Text("Отмена") } }) }
 }
-@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onLike: (() -> Unit)? = null, openCompanion: (String) -> Unit) {
-    val author by produceState<JSONObject?>(null,row.getString("userId"),revision) {
-        try { value = api.json("v1/users/${row.getString("userId")}") } catch(e: Exception) {if(e is CancellationException)throw e}
-    }
-    val preview by produceState<JSONObject?>(null,row.getString("id"),revision) {
-        if(onDetail != null && row.optInt("commentCount") > 0) try { value=api.json("v1/social/checkins/${row.getString("id")}/comments?limit=1").getJSONArray("items").optJSONObject(0) } catch(e: Exception) {if(e is CancellationException)throw e}
-    }
+@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onReact: (String?) -> Unit, openCompanion: (String) -> Unit) {
+    val preview = row.optJSONObject("commentPreview")
     ClubCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val avatar = author?.text("avatarAssetId")
+            val avatar = row.text("avatarAssetId")
             if(avatar != null) ClubPhoto(api,avatar,"Аватар автора",Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled,onClick = onUser))
             else IconButton(onUser,enabled = enabled) {ClubGlyph(ClubIcon.PERSON)}
             Column(Modifier.weight(1f)) {
@@ -202,15 +196,15 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         }
         row.text("body")?.let {Text(it,fontStyle = FontStyle.Italic)}
         CheckinCompanions(api, row, enabled, openCompanion)
+        CheckinReactions(row, api, enabled, onReact, openCompanion)
         if(onDetail != null) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onLike ?: onDetail,enabled = enabled) {ClubGlyph(ClubIcon.HEART,color = if(row.getBoolean("liked")) KraPivaColors.Amber else KraPivaColors.Cream,description = if(row.getBoolean("liked")) "Убрать лайк" else "Нравится");Spacer(Modifier.width(6.dp));Text(row.getInt("likeCount").toString())}
                 TextButton(onDetail,enabled = enabled) {ClubGlyph(ClubIcon.COMMENT,description = "Комментарии");Spacer(Modifier.width(6.dp));Text(row.getInt("commentCount").toString())}
                 Spacer(Modifier.weight(1f))
                 ru.krapiva.app.catalog.WishlistMark(api,row.getString("positionId"),false)
             }
             preview?.let {comment -> HorizontalDivider(color = KraPivaColors.Border);Text(comment.getString("displayName") + (comment.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium);Text(comment.getString("body"),maxLines = 2)}
-            TextButton(onDetail,enabled = enabled) {Text("Лайки: ${row.getInt("likeCount")} · комментарии: ${row.getInt("commentCount")}")}
+            TextButton(onDetail,enabled = enabled) {Text("Обсуждение · ${row.getInt("commentCount")}")}
         }
     }
 }

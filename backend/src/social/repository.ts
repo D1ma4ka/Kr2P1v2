@@ -13,11 +13,28 @@ const person=`u.id AS "userId",u.display_name AS "displayName",u.handle`;
 const time=(column:string)=>`to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const requestCols=`id,from_user_id AS "fromUserId",to_user_id AS "toUserId",status,${time('created_at')} AS "createdAt"`;
 const commentCols=`co.id,co.author_user_id AS "userId",u.display_name AS "displayName",u.handle,co.checkin_id AS "checkinId",co.body,${time('co.created_at')} AS "createdAt"`;
-const socialCols=`${d.cols},u.display_name AS "displayName",u.handle,
- (SELECT count(*)::int FROM reactions rx JOIN users ru ON ru.id=rx.actor_user_id WHERE rx.checkin_id=c.id AND ru.status='active' AND NOT users_blocked(ru.id,$1)) AS "likeCount",
- EXISTS(SELECT 1 FROM reactions rx WHERE rx.checkin_id=c.id AND rx.actor_user_id=$1) AS liked,
- (SELECT count(*)::int FROM comments co JOIN users cu ON cu.id=co.author_user_id WHERE co.checkin_id=c.id AND co.deleted_at IS NULL AND co.hidden_at IS NULL AND cu.status='active' AND NOT users_blocked(cu.id,$1)) AS "commentCount"`;
-const socialFrom=`FROM checkins c ${d.joins} JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id`;
+export const reactionTypes = ['toast','fire','like','curious','laugh'] as const;
+export type ReactionType = typeof reactionTypes[number];
+const reactionStats = `
+ SELECT rx.checkin_id,count(*)::int AS total,
+   max(rx.type) FILTER (WHERE rx.actor_user_id=$1) AS own,
+   jsonb_build_object(${reactionTypes.map(type=>`'${type}',count(*) FILTER (WHERE rx.type='${type}')::int`).join(',')}) AS counts
+ FROM reaction_targets rt JOIN reactions rx ON rx.checkin_id=rt.id
+ JOIN users ru ON ru.id=rx.actor_user_id AND ru.status='active'
+ WHERE NOT users_blocked(ru.id,$1) AND NOT users_blocked(ru.id,rt.user_id)
+ GROUP BY rx.checkin_id
+`;
+const emptyReactionCounts=`'${JSON.stringify(Object.fromEntries(reactionTypes.map(type=>[type,0])))}'::jsonb`;
+const socialCols=`${d.cols},u.display_name AS "displayName",u.handle,p.avatar_asset_id AS "avatarAssetId",
+ coalesce(rs.total,0) AS "likeCount",rs.own IS NOT NULL AS liked,
+ coalesce(rs.total,0) AS "reactionCount",rs.own AS "ownReaction",coalesce(rs.counts,${emptyReactionCounts}) AS "reactionCounts",
+ (SELECT count(*)::int FROM comments co JOIN users cu ON cu.id=co.author_user_id WHERE co.checkin_id=c.id AND co.deleted_at IS NULL AND co.hidden_at IS NULL AND cu.status='active' AND NOT users_blocked(cu.id,$1)) AS "commentCount",
+ (SELECT jsonb_build_object('displayName',cu.display_name,'handle',cu.handle,'body',co.body) FROM comments co
+  JOIN users cu ON cu.id=co.author_user_id AND cu.status='active'
+  WHERE co.checkin_id=c.id AND co.deleted_at IS NULL AND co.hidden_at IS NULL
+  AND NOT users_blocked(cu.id,$1) ORDER BY co.created_at DESC,co.id DESC LIMIT 1) AS "commentPreview"`;
+const accessFrom=`FROM checkins c JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id`;
+const socialFrom=`${accessFrom} ${d.joins}`;
 const socialVisible=`${d.active} AND ${d.visible}`;
 function paging(q:PageQuery,scope:string) {
  const limit=Number(q.limit??20),hash=d.fingerprint(q,scope),after=d.cursor(q.cursor,hash,'date');
@@ -123,8 +140,14 @@ export async function connections(pool:pg.Pool,user:string,q:PageQuery,requests=
 }
 export async function feed(pool:pg.Pool,user:string,q:PageQuery,owner?:string) {
  const {limit,hash,after}=paging(q,`feed:${user}:${owner??'friends'}`);
- const rows=(await pool.query(`SELECT ${socialCols} ${socialFrom} WHERE ${socialVisible}
- AND (${owner?'c.user_id=$5':friends}) AND ($2::timestamptz IS NULL OR (c.created_at,c.id)<($2,$3::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1,...(owner?[owner]:[])])).rows;
+ const rows=(await pool.query(`WITH reaction_targets AS MATERIALIZED (
+  SELECT c.id,c.user_id ${accessFrom} WHERE ${socialVisible}
+  AND (${owner?'c.user_id=$5':friends}) AND ($2::timestamptz IS NULL OR (c.created_at,c.id)<($2,$3::uuid))
+  ORDER BY c.created_at DESC,c.id DESC LIMIT $4
+ ), summaries AS (${reactionStats})
+ SELECT ${socialCols} ${socialFrom} JOIN reaction_targets rt ON rt.id=c.id
+ LEFT JOIN summaries rs ON rs.checkin_id=c.id ORDER BY c.created_at DESC,c.id DESC`,
+ [user,after?.[0]??null,after?.[1]??null,limit+1,...(owner?[owner]:[])])).rows;
  return page(rows,limit,hash);
 }
 export interface ActivityQuery extends PageQuery {scope?: 'all'|'friends'|'subscriptions'}
@@ -137,24 +160,35 @@ export async function activity(pool:pg.Pool,user:string,q:ActivityQuery,allowTes
  const {rows}=await pool.query(`WITH sources AS (
    SELECT 0 AS rank,c.id,c.created_at AS at,NULL::text AS kind,NULL::uuid AS org_id,
     NULL::text AS org_name,NULL::text AS title,NULL::text AS description,NULL::timestamptz AS starts_at
-   ${socialFrom} WHERE $6<>'subscriptions' AND ${socialVisible} AND ${friends}
+   ${accessFrom} WHERE $6<>'subscriptions' AND ${socialVisible} AND ${friends}
    UNION ALL
    SELECT * FROM (${publications(false,'$7')}) org WHERE $6<>'friends'
  ), selected AS MATERIALIZED (
    SELECT * FROM sources WHERE ($2::timestamptz IS NULL OR (at,id,rank)<($2,$3::uuid,$4::int))
    ORDER BY at DESC,id DESC,rank DESC LIMIT $5
+ ), reaction_targets AS (
+   SELECT c.id,c.user_id FROM selected a JOIN checkins c ON a.id=c.id WHERE a.rank=0
+ ), summaries AS (${reactionStats}), social_rows AS (
+   SELECT ${socialCols} ${socialFrom} JOIN reaction_targets rt ON rt.id=c.id
+   LEFT JOIN summaries rs ON rs.checkin_id=c.id
  )
  SELECT a.id,a.rank,${time('a.at')} AS at,
-  CASE WHEN a.rank=0 THEN (SELECT to_jsonb(x) FROM (SELECT ${socialCols} ${socialFrom} WHERE c.id=a.id) x) END AS checkin,
+  to_jsonb(x) AS checkin,
   CASE WHEN a.rank<>0 THEN ${publicationJson('a')} END AS publication
- FROM selected a ORDER BY a.at DESC,a.id DESC,a.rank DESC`,
+ FROM selected a LEFT JOIN social_rows x ON a.rank=0 AND x.id=a.id ORDER BY a.at DESC,a.id DESC,a.rank DESC`,
  [user,after?.[0]??null,after?.[1]??null,rank,limit+1,scope,allowTest]);
  const items=rows.slice(0,limit),last=items.at(-1);
  return {items:items.map(({checkin,publication})=>({checkin,publication})),
   nextCursor:rows.length>limit?`${last.rank}_${d.encode(hash,last.at,last.id)}`:null};
 }
 export async function checkin(db:DB,user:string,id:string) {
- const row=(await db.query(`SELECT ${socialCols} ${socialFrom} WHERE c.id=$2 AND ${socialVisible}`,[user,id])).rows[0];if(!row)throw notFound();return row;
+ const {rows}=await db.query(`WITH reaction_targets AS (
+  SELECT c.id,c.user_id ${accessFrom} WHERE c.id=$2 AND ${socialVisible}
+ ), summaries AS (${reactionStats})
+ SELECT ${socialCols} ${socialFrom} JOIN reaction_targets rt ON rt.id=c.id
+ LEFT JOIN summaries rs ON rs.checkin_id=c.id`,[user,id]);
+ if(!rows[0])throw notFound();
+ return rows[0];
 }
 export async function publicStats(pool:pg.Pool,user:string,owner:string) {
  const row=(await pool.query(`SELECT count(c.id)::int AS "totalCheckins",count(DISTINCT bp.release_id)::int AS "uniquePositions",count(c.rating_quarters)::int AS "ratedCheckins",(avg(c.rating_quarters)/4)::float8 AS "averageRating"
@@ -173,14 +207,70 @@ async function lockCheckin(client:pg.PoolClient,user:string,id:string) {
  const participants=await client.query("SELECT id FROM users WHERE id=ANY($1::uuid[]) AND status='active' ORDER BY id FOR SHARE",[[user,c.user_id]]);
  if(participants.rowCount!==new Set([user,c.user_id]).size)throw notFound();
  await client.query('SELECT id FROM checkins WHERE id=$1 FOR SHARE',[id]);
- await checkin(client,user,id);
+ if(!(await client.query(`SELECT 1 ${accessFrom} WHERE c.id=$2 AND ${socialVisible}`,[user,id])).rowCount)throw notFound();
+ return c.user_id as string;
 }
-export async function like(pool:pg.Pool,user:string,id:string,value:boolean) {
- return transaction(pool,async client=>{await lockCheckin(client,user,id);
- if(value)await client.query('INSERT INTO reactions(actor_user_id,checkin_id)VALUES($1,$2) ON CONFLICT DO NOTHING',[user,id]);
- else await client.query('DELETE FROM reactions WHERE actor_user_id=$1 AND checkin_id=$2',[user,id]);
- return checkin(client,user,id);});
+
+export async function react(pool:pg.Pool,user:string,id:string,type:ReactionType|null,replace=true) {
+ return transaction(pool,async client=>{
+  const owner=await lockCheckin(client,user,id);
+  if(type===null) {
+   await client.query('DELETE FROM reactions WHERE actor_user_id=$1 AND checkin_id=$2',[user,id]);
+  } else {
+   const args=[user,id,type];
+   const inserted=await client.query(`INSERT INTO reactions(actor_user_id,checkin_id,type)
+    VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,args);
+   if(inserted.rowCount && user!==owner) {
+    await client.query(`INSERT INTO checkin_reaction_notices(checkin_id,actor_user_id)
+     SELECT $2,$1 WHERE EXISTS (SELECT 1 FROM user_profiles WHERE user_id=$3 AND reaction_notifications)
+     ON CONFLICT DO NOTHING`,[user,id,owner]);
+   } else if(!inserted.rowCount && replace) {
+    await client.query('UPDATE reactions SET type=$3 WHERE actor_user_id=$1 AND checkin_id=$2 AND type<>$3',args);
+   }
+  }
+  return checkin(client,user,id);
+ });
 }
+
+export async function reactors(pool:pg.Pool,user:string,id:string,q:PageQuery) {
+ const {limit,hash,after}=paging(q,`reactors:${user}:${id}`);
+ const {rows}=await pool.query(`SELECT (${socialVisible}) AS allowed,
+  coalesce((SELECT jsonb_agg(x ORDER BY x."createdAt" DESC,x."userId" DESC) FROM (
+    SELECT ${person},rx.type,${time('rx.created_at')} AS "createdAt"
+    FROM reactions rx JOIN users u ON u.id=rx.actor_user_id JOIN user_profiles p ON p.user_id=u.id
+    WHERE rx.checkin_id=c.id AND ${profileVisible} AND NOT users_blocked(u.id,c.user_id)
+    AND ($3::timestamptz IS NULL OR (rx.created_at,rx.actor_user_id)<($3,$4::uuid))
+    ORDER BY rx.created_at DESC,rx.actor_user_id DESC LIMIT $5
+   ) x),'[]'::jsonb) AS items
+  ${accessFrom} WHERE c.id=$2`,[user,id,after?.[0]??null,after?.[1]??null,limit+1]);
+ if(!rows[0]?.allowed)throw notFound();
+ return page(rows[0].items,limit,hash,'createdAt','userId');
+}
+
+export async function reactionNotifications(pool:pg.Pool,user:string) {
+ const {rows}=await pool.query(`SELECT c.id AS "checkinId",r.name AS "positionName",count(*)::int AS count,
+  ${time('max(n.created_at)')} AS "createdAt"
+  FROM checkins c JOIN user_profiles p ON p.user_id=c.user_id
+  JOIN beer_positions bp ON bp.id=c.position_id JOIN beer_releases r ON r.id=bp.release_id
+  JOIN checkin_reaction_notices n ON n.checkin_id=c.id
+  JOIN reactions rx ON rx.checkin_id=n.checkin_id AND rx.actor_user_id=n.actor_user_id
+  JOIN users u ON u.id=n.actor_user_id AND u.status='active'
+  WHERE c.user_id=$1 AND ${d.active} AND p.reaction_notifications
+   AND n.created_at>=now()-interval '30 days' AND NOT users_blocked(u.id,$1)
+   AND (c.visibility='public' OR c.visibility='friends' AND ${friends})
+   AND (p.profile_visibility='public' OR p.profile_visibility='friends' AND ${friends})
+  GROUP BY c.id,r.name ORDER BY max(n.created_at) DESC,c.id DESC LIMIT 30`,[user]);
+ return {items:rows};
+}
+
+export async function reactionNotificationSetting(pool:pg.Pool,user:string,enabled?:boolean) {
+ const {rows}=enabled===undefined
+  ? await pool.query('SELECT reaction_notifications AS enabled FROM user_profiles WHERE user_id=$1',[user])
+  : await pool.query('UPDATE user_profiles SET reaction_notifications=$2 WHERE user_id=$1 RETURNING reaction_notifications AS enabled',[user,enabled]);
+ if(!rows[0])throw notFound();
+ return rows[0];
+}
+
 export async function comments(pool:pg.Pool,user:string,id:string,q:PageQuery) {
  const {limit,hash,after}=paging(q,`comments:${user}:${id}`);
  // One statement gates both existence and comments, preventing a split-read ACL race.

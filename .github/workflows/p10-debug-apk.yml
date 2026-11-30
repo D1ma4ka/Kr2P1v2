@@ -1,7 +1,7 @@
 name: KraPet Android debug APK
 on:
   push:
-    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign, p10/pet-shop-wardrobe-collectibles, p10/pre-release-quality-audit, p10/social-expansion]
+    branches: [p10/krapet, p10/kra-room-refinement, p10/pet-onboarding-economy, p10/pet-room-visual-redesign, p10/pet-shop-wardrobe-collectibles, p10/pre-release-quality-audit]
     paths:
       - 'android/**'
       - 'scripts/p107_upgrade_check.sh'

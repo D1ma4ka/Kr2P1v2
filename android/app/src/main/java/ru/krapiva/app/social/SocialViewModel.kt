@@ -118,12 +118,17 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         load()
     }
     fun removeFriend(id: String) = task { api.json("v1/friends/$id","DELETE");load() }
-    fun like() = task {
-        val row = mutable.value.data ?: return@task
-        api.json("v1/social/checkins/${row.getString("id")}/like",if(row.getBoolean("liked"))"DELETE" else "PUT");load()
-    }
-    fun likePost(id: String,liked: Boolean) = task {
-        api.json("v1/social/checkins/$id/like",if(liked) "DELETE" else "PUT");load()
+    fun react(id: String, type: String?) = task {
+        val updated = if (type == null) api.json("v1/social/checkins/$id/reaction", "DELETE")
+            else api.json("v1/social/checkins/$id/reaction", "PUT", JSONObject().put("type", type))
+        val current = mutable.value
+        if (current.page == SocialPage.DETAIL && current.target == id) {
+            mutable.value = current.copy(data = updated)
+        } else {
+            mutable.value = current.copy(items = current.items.map {
+                if (!it.has("organizationId") && it.optString("id") == id) updated else it
+            })
+        }
     }
     fun sendComment() = task {
         val old = mutable.value
