@@ -152,7 +152,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val array = page.getJSONArray("items")
         mutable.value = mutable.value.copy(items = (0 until array.length()).map { array.getJSONObject(it) }, next = page.text("nextCursor"), offline = offline)
     }
-    fun lookup(code: String, kind: String = "gtin") {
+    fun lookup(code: String, kind: String = "gtin", camera: Boolean = false) {
         if (mutable.value.busy) return
         if (kind == "qr") {
             // QR may contain private URLs, contacts or Wi-Fi credentials. It has no product route.
@@ -162,7 +162,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val valid = Gtin.normalize(code)
         if (valid == null) { mutable.value = mutable.value.copy(error = "Некорректный штрихкод или контрольная цифра", lookupState = "invalid"); return }
         task {
-            val result = repository.lookup(valid, kind)
+            val result = repository.lookup(valid, kind, camera)
             if (result.getString("state") == "found") enter(CatalogState(page = CatalogPage.POSITION, detail = result.getJSONObject("position"), filters = mutable.value.filters, code = valid))
             else mutable.value = mutable.value.copy(code = if (kind == "gtin") valid else "", lookupState = result.getString("state"), lookupSource = result.text("source"))
         }

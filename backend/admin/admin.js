@@ -1,4 +1,5 @@
 import {platformWorkflows,reportPriorityLabels} from './workflows.js';
+import {apiMetricLabels} from './platform.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
@@ -307,7 +308,10 @@ async function dashboard(container, latest, signal, target) {
   const analyticsCard = card(metricTitle,undefined,metricsContent);
   const extra = layout('overview-pair');
   const detail = layout('stack');
+  const disclosure = isHome&&session.sections.includes('analytics')&&element('details',{className:'panel overview-details'},
+    element('summary',{text:'Показатели по разделам'}),detail);
   container.append(analyticsCard,isHome?extra:detail);
+  if(disclosure) container.append(disclosure);
   if (isHome) {
     const quick = card('Быстрые действия',work.quick());
     const status = card('Состояние сервисов',link('status','Подробнее'),message('Проверяем доступность…'));
@@ -340,6 +344,13 @@ async function dashboard(container, latest, signal, target) {
   let requestNumber = 0;
   let metricsRequest;
   let applied = period;
+  if(disclosure) disclosure.addEventListener('toggle',()=>{
+    if(disclosure.open&&data) readSummary(applied);
+  });
+  function readSummary(selection) {
+    const request = requestNumber;
+    return work.platform.summary(detail,selection,signal,()=>latest()&&disclosure.open&&request===requestNumber);
+  }
   async function refresh(next) {
     const currentRequest = ++requestNumber;
     metricsRequest?.abort();
@@ -368,6 +379,7 @@ async function dashboard(container, latest, signal, target) {
       if (!to.value) to.value = result.range.to;
       analyticsCard.dispatchEvent(new CustomEvent('metrics:ready',{detail:result.metrics}));
       if (!isHome) void work.platform.analytics(detail,next,currentSignal,()=>latest()&&currentRequest===requestNumber);
+      if(disclosure?.open) void readSummary(next);
     } catch (error) {
       if (!latest() || currentRequest !== requestNumber || error.name === 'AbortError') return;
       period = applied;
@@ -529,6 +541,21 @@ function status(container, latest, signal) {
       body.replaceChildren(serviceRows(data));
       if (data.maintenance !== null) body.append(message(data.maintenance ?
         'Технические работы включены.' : 'Приложение работает в обычном режиме.',data.maintenance ? 'notice warning' : 'muted'));
+      const {diagnostics}=data;
+      const date=value=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone}).format(new Date(value));
+      const checks=values=>layout('checks',values.map(([label,value])=>layout('check-row',
+        element('span',{text:label}),element('strong',{text:value}))));
+      body.append(card('Версии',undefined,checks([
+        ['Сервер',data.serverVersion],['Минимальный номер сборки приложения',data.minimum||'Не задан'],
+        ['Рекомендуемый номер сборки приложения',data.recommended||'Не задан'],
+      ])),card('Фоновые задачи',undefined,checks([
+        ['Удаление аккаунтов по запросу',diagnostics?.job?(
+          (diagnostics.job.result==='success'?'Последний запуск успешен':'Ошибка последнего запуска')+' · '+date(diagnostics.job.finishedAt)
+        ):'Нет сведений о запуске'],
+      ])),card('Ошибки сервера за 48 часов',undefined,...(diagnostics?.errors.length?
+        diagnostics.errors.map(error=>layout('check-row',element('span',{text:apiMetricLabels[error.metric]??'Сервис'}),
+          element('strong',{text:formatNumber.format(error.failures)+' · '+date(error.hour)}))):
+        [message(diagnostics?'В измеряемых запросах ошибок нет.':'Измерения недоступны.')])));
     } catch (error) {
       if (latest() && current === run && error.name !== 'AbortError')
         body.replaceChildren(message(error.message,'notice error','alert'));

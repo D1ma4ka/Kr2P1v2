@@ -57,11 +57,30 @@ async function eraseDueAccount(pool:pg.Pool) {
       // Wallet, pet, inventory, menu permissions and saved venues have owner FK cascades.
       'DELETE FROM users WHERE id=$1'
     ]) await db.query(sql,args);
+    await db.query(`INSERT INTO platform_hourly_metrics(hour,metric,events)
+      VALUES(date_trunc('hour',now(),'UTC'),'accounts_erased',1)
+      ON CONFLICT(hour,metric) DO UPDATE SET events=platform_hourly_metrics.events+1`);
     return true;
   });
 }
 
 export async function eraseDueAccounts(pool:pg.Pool,storage:Storage,limit=25) {
+  try {
+    const result=await eraseBatch(pool,storage,limit);
+    await recordRun(pool,'success');
+    return result;
+  } catch(error) {
+    await recordRun(pool,'failed').catch(()=>undefined);
+    throw error;
+  }
+}
+
+function recordRun(pool:pg.Pool,result:'success'|'failed') {
+  return pool.query(`INSERT INTO platform_job_status(name,result) VALUES('account_erasure',$1)
+    ON CONFLICT(name) DO UPDATE SET result=excluded.result,finished_at=excluded.finished_at`,[result]);
+}
+
+async function eraseBatch(pool:pg.Pool,storage:Storage,limit:number) {
   let accounts=0,files=0;
   while(accounts<limit && await eraseDueAccount(pool)) accounts++;
   for (let i=0;i<limit*10;i++) {

@@ -1,10 +1,11 @@
 import type pg from 'pg';
 import {platformMetrics,type PeriodQuery} from './analytics.js';
 import type {AdminRole} from './access.js';
+import {operationalAnalytics} from './operational-analytics.js';
 
 export async function activityAnalytics(pool:pg.Pool,role:AdminRole,timezone:string,allowTest:boolean,query:PeriodQuery) {
  const {range}=await platformMetrics(pool,role,timezone,allowTest,query);
- const {rows}=await pool.query(`
+ const [activity,operations]=await Promise.all([pool.query(`
   WITH params AS (
    SELECT coalesce($2::date,'-infinity') AS start_day,$3::date AS end_day,
     timezone($1,now())::date AS today
@@ -50,12 +51,13 @@ export async function activityAnalytics(pool:pg.Pool,role:AdminRole,timezone:str
     'dau',(SELECT count(DISTINCT d.user_id) FROM days d WHERE d.day=least(b.end_day,b.today)),
     'wau',(SELECT count(DISTINCT d.user_id) FROM days d WHERE d.day BETWEEN least(b.end_day,b.today)-6 AND least(b.end_day,b.today)),
     'mau',(SELECT count(DISTINCT d.user_id) FROM days d WHERE d.day BETWEEN least(b.end_day,b.today)-29 AND least(b.end_day,b.today)),
+    'returning',(SELECT count(*) FROM (SELECT user_id FROM days WHERE day>=b.start_day GROUP BY user_id HAVING count(*)>=2) x),
     'comments',coalesce((SELECT value FROM counters WHERE kind='comment'),0),
     'reactions',coalesce((SELECT value FROM counters WHERE kind='reaction'),0),
     'subscriptions',coalesce((SELECT value FROM counters WHERE kind='subscription'),0),
     'retention',(SELECT jsonb_agg(jsonb_build_object('day',delay,'eligible',eligible,'returned',returned) ORDER BY delay) FROM retained),
     'chart',coalesce((SELECT jsonb_agg(jsonb_build_object('day',day,'active',active) ORDER BY day) FROM chart),'[]'::jsonb),
     'funnel',(SELECT to_jsonb(f) FROM funnels f)
-  ) AS result FROM bounds b`,[timezone,range.from,range.to]);
- return {range,timezone,...rows[0].result};
+  ) AS result FROM bounds b`,[timezone,range.from,range.to]),operationalAnalytics(pool,timezone,range)]);
+ return {range,timezone,...activity.rows[0].result,...operations};
 }

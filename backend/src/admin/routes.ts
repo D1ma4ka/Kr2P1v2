@@ -22,10 +22,13 @@ import {globalSearch, listingSections, searchSection} from './search.js';
 import {recordAdminAudit} from './audit.js';
 import {reportPriorities} from '../moderation/queue.js';
 import {reportSubjects} from '../moderation/repository.js';
+import {platformDiagnostics} from './measurements.js';
+import {platformState} from './platform-settings.js';
 
 const root = new URL(import.meta.url.includes('/dist/') ? '../../../admin/' : '../../admin/', import.meta.url);
 const path = '/admin/api';
 const schema = {hide:true};
+const serverVersion:unknown = JSON.parse(await readFile(new URL('../package.json',root),'utf8')).version;
 const shortSearch = {type:'string',maxLength:100};
 const integerText = {type:'string',pattern:'^[1-9][0-9]{0,3}$'};
 const queryDates = s.object({
@@ -35,7 +38,7 @@ const maintenanceActions = ['enable','disable','rollback'] as const;
 type ListQuery = {q?:string;record?:string;page?:string;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string};
 
 export async function adminRoutes(app: FastifyInstance, config: AdminConfig, pool: pg.Pool, mail: AccountMailer,
-  media: MediaService | undefined, allowTest: boolean) {
+  media: MediaService | undefined, allowTest: boolean, flushMeasurements:()=>Promise<void>) {
   const secure = config.current.origin.startsWith('https:');
   const cookieName = (secure ? '__Host-' : '') + 'KraPivaAdmin-' + config.current.id;
   const cookiePath = secure ? '/' : '/admin';
@@ -144,13 +147,19 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   manageRoutes(app,path,pool,config.totpKey,allowTest,current,media);
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
-  platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates);
+  platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates,flushMeasurements);
   businessRoutes(app,path,pool,config.totpKey,allowTest,current);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);
     const checks = await health();
-    return {checks, maintenance:checks.database === 'ready' ? (await maintenance(pool)).enabled : null};
+    let diagnostics=null, state=null;
+    if(checks.database==='ready') {
+      await flushMeasurements();
+      [diagnostics,state]=await Promise.all([platformDiagnostics(pool),platformState(pool)]);
+    }
+    return {checks,maintenance:state?.maintenance??null,serverVersion,
+      minimum:state?.minimum??null,recommended:state?.recommended??null,diagnostics};
   });
 
   app.get(path+'/maintenance', {schema}, async request => {

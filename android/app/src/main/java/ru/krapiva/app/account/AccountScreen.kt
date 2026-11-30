@@ -146,6 +146,26 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         AccountScreen.SOCIAL -> ClubDestination.FEED
         else -> ClubDestination.PROFILE
     }
+    val activitySection = when (state.screen) {
+        AccountScreen.HOME -> "home"
+        AccountScreen.PETS, AccountScreen.PET_GUIDE -> "pets"
+        AccountScreen.CATALOG -> "catalog"
+        AccountScreen.DIARY -> "diary"
+        AccountScreen.SOCIAL -> "social"
+        AccountScreen.PROFILE -> "profile"
+        AccountScreen.VENUES -> "venues"
+        AccountScreen.BADGES -> "badges"
+        else -> null
+    }
+    LaunchedEffect(owner, activitySection) {
+        if (owner != null && activitySection != null) {
+            try {
+                model.api.json("v1/me/activity", "POST", JSONObject().put("section", activitySection))
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+            }
+        }
+    }
     val navigation: @Composable ((() -> Unit) -> Unit) -> Unit = { guard ->
         ClubNavigation(selected,!state.busy) { destination -> guard {
             when(destination) {

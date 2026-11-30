@@ -55,7 +55,7 @@ internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel, api: ru
         Text("Наведите камеру на EAN или UPC. QR не является товарным штрихкодом.")
         if (permission && !state.busy && state.lookupState == null && state.error == null) key(scanVersion) {
             Box(Modifier.fillMaxWidth().height(220.dp).clipToBounds()) {
-                CameraPreview(context, { code,kind -> input = if (kind == "gtin") code else ""; model.lookup(code,kind) }, { cameraError = it }, { cameraReady = true })
+                CameraPreview(context, { code,kind -> input = if (kind == "gtin") code else ""; model.lookup(code,kind,camera = true) }, { cameraError = it }, { cameraReady = true })
                 ScannerCorners()
             }
         }

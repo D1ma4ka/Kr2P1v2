@@ -14,7 +14,12 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  const simpleQuery=s.object({limit:s.pageQuery.properties.limit,cursor:c.query.properties.cursor,q:c.query.properties.q},[]);
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});
- app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.position)),querystring:c.query}},request=>repo.positions(pool,request.query));
+ app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.position)),querystring:c.query}},async request=>{
+  const result=await repo.positions(pool,request.query);
+  if(request.query.q?.trim()&&!request.query.cursor)
+   request.usageEvent=result.items.length?'search_found':'search_empty';
+  return result;
+ });
  app.get<{Querystring:{name:string;breweryName:string;gtin?:string;abv?:string;packaging?:string|null;volumeMl?:string}}>('/v1/positions/similar',{schema:{...schema(s.object({items:{type:'array',maxItems:20,items:c.similarCandidate}})),querystring:c.similarQuery}},async request=>({items:await p.similarPositions(pool,request.query)}));
  app.get<{Params:{id:string}}>('/v1/positions/:id',{schema:{...schema(c.position),params:s.idParams}},request=>repo.position(pool,request.params.id));
  app.get<{Querystring:repo.CatalogQuery}>('/v1/breweries',{schema:{...schema(s.page(c.brewery)),querystring:simpleQuery}},request=>repo.breweries(pool,request.query));
@@ -22,7 +27,13 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  app.get<{Params:{id:string};Querystring:repo.CatalogQuery}>('/v1/breweries/:id/positions',{schema:{...schema(s.page(c.position)),params:s.idParams,querystring:c.query}},async request=>{
   await repo.brewery(pool,request.params.id);return repo.positions(pool,{...request.query,breweryId:request.params.id});
  });
- app.get<{Querystring:{code:string;kind:'gtin'|'qr'}}>('/v1/barcodes/lookup',{schema:{...schema(s.object({state:{type:'string',enum:['found','not_found','non_beer','unsupported_qr']},gtin:{type:['string','null']},position:{anyOf:[c.position,{type:'null'}]},source:{type:['string','null']}})),querystring:s.object({code:{type:'string',minLength:1,maxLength:2048},kind:{type:'string',enum:['gtin','qr']}})}},request=>repo.lookup(pool,request.query.code,request.query.kind));
+ app.get<{Querystring:{code:string;kind:'gtin'|'qr';source?:'camera'}}>('/v1/barcodes/lookup',{schema:{...schema(s.object({state:{type:'string',enum:['found','not_found','non_beer','unsupported_qr']},gtin:{type:['string','null']},position:{anyOf:[c.position,{type:'null'}]},source:{type:['string','null']}})),querystring:s.object({
+   code:{type:'string',minLength:1,maxLength:2048},kind:{type:'string',enum:['gtin','qr']},source:{type:'string',const:'camera'}
+  },['code','kind'])}},async request=>{
+   const result=await repo.lookup(pool,request.query.code,request.query.kind);
+   if(request.query.kind==='gtin'&&request.query.source==='camera') request.usageEvent='scanner_camera';
+   return result;
+ });
  app.get<{Querystring:{q?:string;limit?:string;cursor?:string}}>('/v1/styles',{schema:{...schema(s.page(s.object({id:s.uuid,name:{type:'string'}}))),querystring:s.object({q:c.query.properties.q,...s.pageQuery.properties},[])}},async request=>{
   const {decodeCursor,encodeCursor}=await import('../http/pagination.js');const after=decodeCursor(request.query.cursor),limit=Number(request.query.limit??20);
   const rows=(await pool.query(`SELECT s.id,s.name FROM styles s WHERE EXISTS(SELECT 1 FROM catalog_search c WHERE c.style_id=s.id) AND catalog_normalize(s.name) LIKE $1 AND ($2::uuid IS NULL OR s.id>$2::uuid) ORDER BY s.id LIMIT $3`,['%'+repo.normalize(request.query.q??'')+'%',after?.[1]??null,limit+1])).rows;

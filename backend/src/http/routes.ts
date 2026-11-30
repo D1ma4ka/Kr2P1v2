@@ -1,4 +1,5 @@
 import {clientAnnouncementRoutes} from '../admin/platform-routes.js';
+import {activitySections} from '../admin/measurements.js';
 import {accountDocuments} from '../legal/documents.js';
 import {requestDeletion} from '../identity/deletion.js';
 import {petRoutes} from '../pets/routes.js';
@@ -27,6 +28,13 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   accountDocuments(app,pool,environment==='production',approval);
   if(media) app.register(async mediaApi=>mediaRoutes(mediaApi,media));
   const secure = { security: [{ bearerAuth: [] }], response: s.errors };
+  app.post<{Body:{section:typeof activitySections[number]}}>('/v1/me/activity',{
+    schema:{...secure,body:s.object({section:{type:'string',enum:activitySections}}),
+      response:{...s.errors,204:{type:'null'}}},
+  },async (req,reply)=>{
+    req.usageEvent=`section_${req.body.section}`;
+    return reply.code(204).send();
+  });
   app.get("/v1/me", { schema: { ...secure, response: { ...s.errors,200:s.profileSchema } } },async request => {
     return profile(pool,request.userId);
   });

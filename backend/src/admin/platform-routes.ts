@@ -17,11 +17,12 @@ const configuration={social:bool,pets:bool,nearby:bool,minimum:limit,recommended
 export const clientConfiguration=s.object({version:s.version,...configuration,maintenance:bool});
 
 export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,timezone:string,allowTest:boolean,
- current:(request:FastifyRequest)=>Promise<AdminPrincipal>,periodSchema:ReturnType<typeof s.object>) {
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>,periodSchema:ReturnType<typeof s.object>,flushMeasurements:()=>Promise<void>) {
  const hidden={hide:true};
  app.get<{Querystring:PeriodQuery}>(path+'/analytics/detail',{schema:{...hidden,querystring:periodSchema}},async req=>{
   const actor=await current(req);
   requireSection(actor,'analytics');
+  await flushMeasurements();
   return activityAnalytics(pool,actor.role,timezone,allowTest,req.query);
  });
  app.get(path+'/settings',{schema:hidden},async req=>{

@@ -121,9 +121,12 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   const missingMount = {...storage,put:storage.put.bind(storage),get:storage.get.bind(storage),check:storage.check.bind(storage),
     delete:async()=>{throw Error('synthetic storage outage');}};
   await assert.rejects(eraseDueAccounts(db.pool,missingMount),/synthetic storage outage/);
+  assert.equal((await db.pool.query("SELECT result FROM platform_job_status WHERE name='account_erasure'")).rows[0].result,'failed');
   assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:2});
   for(const suffix of ['original','thumbnail']) await assert.rejects(storage.get(asset.id+'-'+suffix+'.jpg'),{code:'ENOENT'});
   assert.deepEqual(await eraseDueAccounts(db.pool,storage),{accounts:0,files:0});
+  assert.equal((await db.pool.query("SELECT result FROM platform_job_status WHERE name='account_erasure'")).rows[0].result,'success');
+  assert.equal((await db.pool.query("SELECT sum(events)::int n FROM platform_hourly_metrics WHERE metric='accounts_erased'")).rows[0].n,1);
   for(const table of ['sessions','refresh_tokens','kra_wallets','kra_pets','kra_items','user_profiles','account_deletion_requests'])
     assert.equal((await db.pool.query(`SELECT 1 FROM ${table} WHERE user_id=$1`,[user])).rowCount,0);
   assert.equal((await db.pool.query('SELECT 1 FROM users WHERE id=$1',[user])).rowCount,0);

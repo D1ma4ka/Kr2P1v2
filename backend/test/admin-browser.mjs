@@ -93,6 +93,11 @@ try {
   await page.getByText('Работает',{exact:true}).first().waitFor();
   assert.doesNotMatch(await page.locator('main').innerText(),/undefined|\[object /);
   await screenshot('overview');
+  await page.getByText('Показатели по разделам',{exact:true}).click();
+  await heading('Качество каталога').waitFor();
+  await page.getByText('Среднее время рассмотрения, ч',{exact:true}).waitFor();
+  await screenshot('dashboard-details');
+  await page.getByText('Показатели по разделам',{exact:true}).click();
 
   await page.getByRole('button',{name:'Вчера',exact:true}).click();
   await page.getByText('Новые регистрации',{exact:true}).waitFor();
@@ -105,6 +110,7 @@ try {
   await page.getByRole('button',{name:'Показать',exact:true}).click();
   await page.getByText('01.11.2026 — 30.11.2026 · Москва',{exact:true}).waitFor();
   await heading('Активность и социальные функции').waitFor();
+  await heading('Открытия разделов в приложении').waitFor();
   await page.getByRole('button',{name:'Сравнить с предыдущим периодом',exact:true}).click();
   await page.getByText('0 → 0',{exact:true}).first().waitFor();
   await screenshot('analytics');

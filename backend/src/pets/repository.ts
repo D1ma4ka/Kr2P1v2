@@ -58,6 +58,8 @@ export async function visit(pool:pg.Pool,user:string,view:'room'|'wardrobe') {
       r.last_visited_at IS NULL OR r.last_visited_at < now()-interval '30 minutes' AS due
       FROM kra_rooms r JOIN kra_pets p ON p.id=r.active_pet_id WHERE r.user_id=$1 FOR UPDATE OF r`,[user])).rows[0];
     if(!room) return;
+    await db.query(`INSERT INTO kra_active_days(user_id,day) VALUES($1,(now() AT TIME ZONE 'UTC')::date)
+      ON CONFLICT DO NOTHING`,[user]);
     if(view==='wardrobe') {
       await metric(db,'wardrobe',room.definition_id);
     } else if(room.due) {

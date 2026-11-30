@@ -39,6 +39,7 @@ class AdminPlatformIntegrationTest {
             runBlocking {
                 api.accept(JSONObject().put("userId", fixture.getString("userId"))
                     .put("accessToken", fixture.getString("accessToken")))
+                api.json("v1/me/activity", "POST", JSONObject().put("section","catalog"))
                 val position = api.json("v1/positions/${fixture.getString("positionId")}")
                 assertEquals(fixture.getString("positionName"), position.getString("name"))
                 val venue = api.json("v1/venues/${fixture.getString("venueId")}")

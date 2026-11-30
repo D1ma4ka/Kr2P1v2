@@ -2,8 +2,11 @@ const controlLabels={social:'Социальные функции',pets:'Пито
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const noticeStates={draft:'Черновик',published:'Опубликовано',cancelled:'Отменено'};
 const analyticsLabels={dau:'Активные за день',wau:'Активные за 7 дней',mau:'Активные за 30 дней',
- comments:'Комментарии',reactions:'Реакции',subscriptions:'Действующие новые подписки'};
+ returning:'Возвращались в разные дни',comments:'Комментарии',reactions:'Реакции',subscriptions:'Действующие новые подписки'};
 const funnelLabels={registered:'Зарегистрировались',verified:'Подтвердили почту',engaged:'Совершили первое полезное действие'};
+const sectionLabels={home:'Главная',catalog:'Каталог',diary:'Дневник',social:'Лента',pets:'Питомцы',profile:'Профиль',venues:'Заведения',badges:'Достижения'};
+export const apiMetricLabels={api_home:'Главная',api_catalog:'Каталог',api_barcode:'Штрихкоды',api_diary:'Дневник',
+ api_social:'Лента',api_places:'Места рядом',api_pets:'Питомцы',api_shop:'Магазин'};
 const number=new Intl.NumberFormat('ru-RU');
 
 export function platformTools(ui,{field,form}) {
@@ -99,6 +102,64 @@ export function platformTools(ui,{field,form}) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+  const display=value=>value===null||value===undefined?'Нет данных':typeof value==='number'?number.format(value):value;
+  const rows=values=>layout('checks',values.map(([label,value])=>layout('check-row',
+    element('span',{text:label}),element('strong',{text:display(value)}))));
+  const entries=list=>list.length?rows(list.map(item=>[item.name,item.value])):message('За выбранный период записей нет.','muted small');
+
+  function summaryCards(data,home=false) {
+    const {accounts,catalog,social,pets,moderation,measurements}=data;
+    const cohort=data.retention.map(row=>['Удержание на '+row.day+'-й день',row.eligible?number.format(row.returned/row.eligible*100)+' %':null]);
+    return layout('overview-pair',
+      card('Пользователи',undefined,rows([
+        ...(home?[...Object.keys(analyticsLabels).slice(0,4).map(key=>[analyticsLabels[key],data[key]]),...cohort]:[]),
+        ['Заблокированы сейчас',accounts.blocked],['Завершено удалений',accounts.erased],
+      ])),
+      card('Качество каталога',undefined,rows([
+        ['Подтверждённые штрихкоды',catalog.barcodes],['Позиции без изображения',catalog.missingImages],
+        ['Возможные дубли',catalog.duplicateCandidates],
+      ])),
+      card('Социальные функции',undefined,rows([
+        ...(home?Object.entries(analyticsLabels).slice(4).map(([key,label])=>[label,data[key]]):[]),
+        ['Публичные чекины',social.publishedCheckins],['Сохранившиеся новые дружбы',social.friendships],
+        ['Регистрации по приглашению',social.invited],
+      ])),
+      card('Модерация',undefined,rows([
+        ['Новые жалобы',moderation.reports],['Новые исправления',moderation.corrections],
+        ['Необработанные обращения сейчас',moderation.pending],['Рассмотрено за период',moderation.reviewed],
+        ['Среднее время рассмотрения, ч',moderation.meanHours],
+      ])),
+      card('Питомцы и KrapiCoin',undefined,rows([
+        ['Пользователи модуля с учётом по UTC',pets.active],['Начислено KrapiCoin',pets.received],['Списано KrapiCoin',pets.spent],
+      ]),element('h3',{text:'Выбор персонажей'}),entries(pets.characters??[])),
+      card('Популярные предметы',undefined,element('h3',{text:'Одежда и аксессуары сейчас'}),entries(pets.wear),
+        element('h3',{text:'Интерьер сейчас'}),entries(pets.decor),element('h3',{text:'Покупки за период'}),entries(pets.purchases)),
+      ...(!home?[
+        card('Каталог и сканер',undefined,rows([
+          ['Поиски с результатами',measurements.search_found?.events??(measurements.search_empty?0:null)],
+          ['Поиски без результатов',measurements.search_empty?.events??(measurements.search_found?0:null)],
+          ['Поиски штрихкода с камеры',measurements.scanner_camera?.events],
+        ])),
+        card('Открытия разделов в приложении',undefined,rows(Object.entries(sectionLabels).map(([key,label])=>
+          [label,measurements['section_'+key]?.events]))),
+        card('Скорость основных запросов',undefined,...Object.entries(apiMetricLabels).filter(([key])=>measurements[key]).map(([key,label])=>{
+          const item=measurements[key];
+          return layout('check-row',element('span',{text:label}),element('strong',{text:display(item.average)+' мс в среднем'}),
+            message(display(item.events)+' запросов · '+display(item.failures)+' ошибок сервера','muted small'));
+        }),...(!Object.keys(apiMetricLabels).some(key=>measurements[key])?[message('Измерения ещё не поступили.')]:[])),
+      ]:[]));
+  }
+
+  async function summary(target,period,signal,latest) {
+    target.replaceChildren(message('Загружаем показатели…'));
+    try {
+      const data=await api('/analytics/detail?'+new URLSearchParams(period),{signal});
+      if(latest()) target.replaceChildren(summaryCards(data,true));
+    } catch(error) {
+      if(latest()&&error.name!=='AbortError') target.replaceChildren(message(error.message,'notice error','alert'));
+    }
+  }
+
   async function analytics(target,period,signal,latest) {
     target.replaceChildren(message('Загружаем динамику…'));
     try {
@@ -136,6 +197,19 @@ export function platformTools(ui,{field,form}) {
         ...labels.map(([key,label])=>[label,data[key]]),
         ...Object.entries(funnelLabels).map(([key,label])=>[label,data.funnel[key]]),
         ...data.retention.map(row=>['Удержание '+row.day+' день',row.eligible?row.returned/row.eligible:'Нет данных']),
+        ['Заблокированы сейчас',data.accounts.blocked],['Завершено удалений',data.accounts.erased],
+        ['Публичные чекины',data.social.publishedCheckins],['Подтверждённые штрихкоды',data.catalog.barcodes],
+        ['Возможные дубли',data.catalog.duplicateCandidates],['Пользователи модуля питомцев',data.pets.active],
+        ['Начислено KrapiCoin',data.pets.received],['Списано KrapiCoin',data.pets.spent],
+        ['Новые жалобы',data.moderation.reports],['Новые исправления',data.moderation.corrections],
+        ['Рассмотрено за период',data.moderation.reviewed],['Среднее время рассмотрения, ч',data.moderation.meanHours],
+        ['Поиски с результатами',data.measurements.search_found?.events],
+        ['Поиски без результатов',data.measurements.search_empty?.events],
+        ['Поиски штрихкода с камеры',data.measurements.scanner_camera?.events],
+        ...Object.entries(sectionLabels).map(([key,label])=>['Открытия раздела «'+label+'»',data.measurements['section_'+key]?.events]),
+        ...Object.entries(apiMetricLabels).filter(([key])=>data.measurements[key]).flatMap(([key,label])=>[
+          [label+' · запросы',data.measurements[key].events],[label+' · среднее время, мс',data.measurements[key].average],
+          [label+' · ошибки сервера',data.measurements[key].failures]]),
         ...chart.map(row=>['Активные '+row.day,row.active])]));
       target.replaceChildren(card('Активность и социальные функции',layout('toolbar',exportButton,data.range.from&&compare),measures,comparison),
         card('Активность по дням',undefined,...(chart.length?chart.map(row=>layout('analysis-row',
@@ -143,10 +217,10 @@ export function platformTools(ui,{field,form}) {
           element('meter',{attrs:{min:0,max:maximum,value:row.active,'aria-label':'Активные '+row.day}}),
           element('span',{text:number.format(row.active)}))):[message('За период нет записей об активности.')])),
         layout('overview-pair',card('От регистрации к первому действию',undefined,funnel),card('Возвращаемость новых пользователей',undefined,cohorts)),
-        message('Статистика приглашений появится после подключения их учёта.'));
+        summaryCards(data));
     } catch(error) {
       if(latest()&&error.name!=='AbortError') target.replaceChildren(message(error.message,'notice error','alert'));
     }
   }
-  return {settings,announcements,analytics};
+  return {settings,announcements,analytics,summary};
 }

@@ -35,12 +35,39 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  const checkin=(await db.pool.query(`INSERT INTO checkins(user_id,position_id,occurred_at,created_at)
   VALUES($1,$2,now()-interval '9 days',now()-interval '9 days') RETURNING id`,[f.a.id,f.position])).rows[0].id;
  await db.pool.query("INSERT INTO reactions(actor_user_id,checkin_id,type) VALUES($1,$2,'toast')",[f.b.id,checkin]);
+ await db.pool.query(`INSERT INTO reports(reporter_id,subject_type,subject_id,reason,status,created_at,resolved_at)
+  VALUES($1,'checkin',$2,'Synthetic aggregate','resolved',now()-interval '2 hours',now()-interval '1 hour')`,[f.b.id,checkin]);
+ await request('POST','/v1/me/activity',204,{section:'catalog'});
+ await request('POST','/v1/me/activity',400,{section:'catalog',query:'Must not be recorded'});
+ await request('GET','/v1/positions?q=Synthetic');
+ await request('GET','/v1/positions?q=nowhere');
+ await request('GET','/v1/barcodes/lookup?code=4006381333931&kind=gtin');
+ await request('GET','/v1/barcodes/lookup?code=4006381333931&kind=gtin&source=camera');
+ await request('POST','/v1/pets/adopt',200,{definitionId:'starter_hop',name:'Тестовый питомец'});
+ await request('POST','/v1/pets/visit',204,{view:'room'});
+ await request('POST','/v1/pets/visit',204,{view:'wardrobe'});
  const analytics=(await request('GET','/admin/api/analytics/detail?period=30')).json();
  assert.ok(analytics.wau>0&&analytics.mau>=analytics.wau);
  assert.equal(analytics.reactions,1);
  assert.equal(analytics.retention[0].returned,1);
  assert.equal(analytics.funnel.engaged,1);
  assert.ok(analytics.chart.length>=2);
+ assert.equal(analytics.returning,1);
+ assert.equal(analytics.catalog.missingImages,1);
+ assert.equal(analytics.catalog.duplicateCandidates,0);
+ assert.equal(analytics.accounts.erased,null);
+ assert.equal(analytics.social.invited,null);
+ assert.equal(analytics.moderation.meanHours,1);
+ assert.equal(analytics.pets.active,1);
+ assert.equal(analytics.pets.characters.length,5);
+ assert.equal(analytics.measurements.section_catalog.events,1);
+ assert.equal(analytics.measurements.search_found.events,1);
+ assert.equal(analytics.measurements.search_empty.events,1);
+ assert.equal(analytics.measurements.scanner_camera.events,1);
+ assert.equal(analytics.measurements.api_barcode.events,2);
+ const diagnostic=(await request('GET','/admin/api/status')).json();
+ assert.match(diagnostic.serverVersion,/^[0-9]+\.[0-9]+\.[0-9]+$/);
+ assert.deepEqual(diagnostic.diagnostics,{job:null,errors:[]});
 
  const settings='/admin/api/settings';
  const change={social:false,pets:false,nearby:true,minimum:4,recommended:6};
