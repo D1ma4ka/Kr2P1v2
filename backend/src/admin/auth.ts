@@ -14,7 +14,7 @@ export type Credentials = {password: string; code: string};
 const unauthorized = () => new ApiError(401, 'UNAUTHORIZED', 'Войдите в панель управления');
 const invalid = () => new ApiError(401, 'ADMIN_CREDENTIALS', 'Проверьте логин, пароль и свежий код из приложения');
 
-async function limitAttempts(pool: pg.Pool, action: string, ip: string, login: string) {
+export async function limitAttempts(pool: pg.Pool, action: string, ip: string, login: string) {
   const {rows} = await pool.query<{kind: string; attempts: number}>(`INSERT INTO admin_attempts(kind,subject,window_no,attempts)
     VALUES($1,$2,floor(extract(epoch FROM now())/900)::bigint,1),($3,$4,floor(extract(epoch FROM now())/900)::bigint,1)
     ON CONFLICT (kind,subject,window_no) DO UPDATE SET attempts=least(admin_attempts.attempts + 1,101)

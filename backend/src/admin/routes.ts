@@ -1,3 +1,4 @@
+import {proofFields as credentials,teamRoutes} from './team-routes.js';
 import {readFile} from 'node:fs/promises';
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 import type pg from 'pg';
@@ -16,7 +17,6 @@ import {recordAdminAudit} from './audit.js';
 
 const root = new URL(import.meta.url.includes('/dist/') ? '../../../admin/' : '../../admin/', import.meta.url);
 const path = '/admin/api';
-const credentials = {password:{type:'string', minLength:1,maxLength:128}, code:{type:'string',pattern:'^[0-9]{6}$'}};
 const schema = {hide:true};
 const shortSearch = {type:'string',maxLength:100};
 const integerText = {type:'string',pattern:'^[1-9][0-9]{0,3}$'};
@@ -111,6 +111,8 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
       26, (page-1)*25, request.query.record ?? '');
     return {items:rows.slice(0,25), more:rows.length > 25, page};
   });
+
+  teamRoutes(app,path,pool,config.totpKey,current);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

@@ -2,13 +2,13 @@ const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога',
   events:'Мероприятия', badges:'Достижения', pets:'Питомцы', status:'Состояние сервисов',
-  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий',
+  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда',
 };
 const groups = [
   ['', ['overview','analytics']],
   ['Платформа', ['users','catalog','breweries','venues','events','badges','pets']],
   ['Модерация', ['reports','corrections']],
-  ['Управление', ['status','maintenance','audit','advanced']],
+  ['Управление', ['status','maintenance','team','audit','advanced']],
 ];
 const roleLabels = {
   super_admin:'Владелец', administrator:'Администратор', moderator:'Модератор',
@@ -30,7 +30,10 @@ const stateLabels = {
   needs_info:'Нужно уточнение', accepted:'Принято', published:'Опубликовано', draft:'Черновик',
 };
 const auditLabels = {
-  'account.bootstrap':'Создание первого администратора', login:'Вход', logout:'Выход',
+  'account.bootstrap':'Создание первого администратора',
+  'account.invitation':'Приглашение в команду','account.recovery':'Восстановление доступа',
+  'account.setup':'Настройка доступа','account.link_cancel':'Отмена ссылки',
+  'account.role':'Изменение роли','account.revoke':'Отзыв доступа', login:'Вход', logout:'Выход',
   'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
   'maintenance.enable':'Включение техработ','maintenance.disable':'Завершение техработ',
   'maintenance.rollback':'Возврат к прежнему режиму','environment.check':'Проверка окружения',
@@ -146,6 +149,7 @@ function showLogin() {
   for (const dialog of [searchDialog,actionDialog]) if (dialog.open) dialog.close();
   $('#boot').hidden = true;
   $('#app').hidden = true;
+  $('#setup').hidden = true;
   $('#login').hidden = false;
   $('#login-form').reset();
   $('#login-error').hidden = true;
@@ -158,6 +162,7 @@ function setSession(info) {
   favorites = Array.isArray(storedFavorites) ? storedFavorites.filter(id=>info.sections.includes(id)) : [];
   $('#boot').hidden = true;
   $('#login').hidden = true;
+  $('#setup').hidden = true;
   $('#app').hidden = false;
   const env = $('#environment');
   const label = info.environment.label + (info.environment.stage === 'production' ? ' · Рабочее' : '');
@@ -587,6 +592,7 @@ async function render(notification) {
     else if (target==='status') await status(container,latest,signal);
     else if (target==='maintenance') await maintenancePage(container,latest,signal);
     else if (target==='advanced') advanced(container);
+    else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);
     else await listing(container,target,id,latest,signal);
   } catch (error) {
@@ -695,10 +701,15 @@ document.addEventListener('keydown',event=>{
   }
   if (event.key==='Escape') closeMenu();
 });
-window.addEventListener('hashchange',()=>{render(); main.focus();});
+window.addEventListener('hashchange',()=>{
+  if (location.hash.startsWith('#setup/')) {void enrollment(location.hash.slice(7)); return;}
+  render();
+  if (session) main.focus();
+});
 
 storeTheme(saved('krapiva-admin-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 async function boot() {
+  if (location.hash.startsWith('#setup/')) {await enrollment(location.hash.slice(7)); return;}
   try {setSession(await api('/session'));}
   catch (error) {
     if (error.status === 401) showLogin();
@@ -706,3 +717,134 @@ async function boot() {
   }
 }
 void boot();
+
+function roleSelect(value = 'administrator', label = 'Роль') {
+  const select = element('select',{attrs:{name:'role','aria-label':label}},Object.entries(roleLabels).map(([id,label])=>
+    element('option',{text:label,attrs:{value:id}})));
+  select.value = value;
+  return select;
+}
+
+function showAccessLink(title, response) {
+  const url = new URL('/admin/#setup/'+response.token,location.origin).href;
+  showAction(title,()=>{
+    const field = element('input',{attrs:{readonly:'',value:url,'aria-label':'Одноразовая ссылка'}});
+    const feedback = message('');
+    const copy = button('Скопировать ссылку',async()=>{
+      try {
+        await navigator.clipboard.writeText(url);
+        feedback.textContent = 'Ссылка скопирована.';
+      } catch {
+        field.select();
+        feedback.textContent = 'Скопируйте выделенную ссылку.';
+      }
+    },'primary');
+    const expires = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone})
+      .format(new Date(response.expiresAt));
+    return layout('stack-sm',element('p',{text:'Передайте ссылку только нужному человеку. Она действует до '+expires+'.'}),
+      field,layout('toolbar',copy),feedback);
+  });
+}
+
+async function team(container, latest, signal) {
+  const content = layout('stack-sm',message('Загружаем команду…'));
+  container.append(card('Доступ к панели',button('Пригласить',invite,'primary'),content));
+  async function load() {
+    const data = await api('/team',{signal});
+    if (!latest()) return;
+    const records = data.items.map(item=>{
+      const state = item.kind === 'invitation' ? 'Ожидает приглашения'
+        : item.kind === 'recovery' ? 'Ожидает восстановления' : item.active ? 'Доступ открыт' : 'Доступ закрыт';
+      const name = item.login === session.login ? item.login+' · Вы' : item.login;
+      const info = layout('stack-sm',element('h3',{text:name}),element('p',{text:roleLabels[item.role],className:'muted small'}));
+      return element('li',{className:'record'},
+        info,layout('toolbar',tag(state,item.active?'ready':'unknown'),item.login!==session.login &&
+          button('Управлять',()=>manage(item),'secondary',{'aria-label':'Управлять доступом '+item.login})));
+    });
+    content.replaceChildren(element('ul',{className:'record-list'},records));
+  }
+  function invite() {
+    const login = element('input',{attrs:{name:'login',minlength:'3',maxlength:'48',required:'',pattern:'[a-z0-9][a-z0-9_.\\-]{2,47}',autocapitalize:'none'}});
+    const role = roleSelect();
+    const form = proofForm('Новый администратор сам задаст пароль и подключит приложение для кодов.',
+      'Создать ссылку',async proof=>{
+        const response = await api('/team/invite',{method:'POST',body:{...proof,login:login.value,role:role.value}});
+        showAccessLink('Приглашение готово',response);
+        await load();
+      });
+    form.prepend(element('label',{text:'Логин нового администратора'},login),element('label',{text:'Роль'},role));
+    showAction('Пригласить администратора',()=>form);
+  }
+  function manage(item) {
+    const actions = item.kind === 'invitation' ? [['cancel','Отменить приглашение']]
+      : item.active ? [['role','Сменить роль'],['recover','Восстановить пароль и коды'],['revoke','Закрыть доступ']]
+      : [['restore','Выдать новую ссылку'],...(item.kind==='recovery'?[['cancel','Отменить ссылку']]:[])];
+    showAction('Доступ · '+item.login,()=>layout('stack-sm',actions.map(([id,label])=>
+      button(label,()=>decide(item,id,label)))));
+  }
+  function decide(item,action,label) {
+    const role = roleSelect(item.role,'Новая роль');
+    const description = action === 'cancel' ? 'Получатель больше не сможет открыть прежнюю ссылку.'
+      : 'Действие относится к '+item.login+'. Открытые сеансы этой учётной записи завершатся.';
+    const form = proofForm(description,label,async proof=>{
+      const response = await api('/team/'+encodeURIComponent(item.login)+'/access',{method:'POST',body:{
+        ...proof,action,...(action==='role'?{role:role.value}:{}),
+      }});
+      if (response.token) showAccessLink('Ссылка для восстановления',response);
+      else actionDialog.close();
+      await load();
+    });
+    if (action === 'role') form.prepend(element('label',{text:'Новая роль'},role));
+    showAction(label,()=>form);
+  }
+  await load();
+}
+
+async function enrollment(token) {
+  const box = $('#setup-content');
+  $('#boot').hidden = true;
+  $('#login').hidden = true;
+  $('#app').hidden = true;
+  $('#setup').hidden = false;
+  function returnToLogin() {
+    history.replaceState(null,'',location.pathname);
+    $('#setup').hidden = true;
+    showLogin();
+  }
+  box.replaceChildren(element('h1',{text:'Настройка доступа'}),message('Проверяем ссылку…'));
+  try {
+    const data = await api('/setup/options',{method:'POST',body:{token}});
+    const password = element('input',{attrs:{type:'password',name:'password',required:'',minlength:'16',maxlength:'128',autocomplete:'new-password'}});
+    const code = element('input',{attrs:{name:'code',required:'',pattern:'[0-9]{6}',maxlength:'6',inputmode:'numeric',autocomplete:'one-time-code'}});
+    const buttonSubmit = submit('Подтвердить доступ');
+    const errorLine = message('','notice error','alert');
+    errorLine.hidden = true;
+    const secret = element('input',{attrs:{value:data.key,readonly:'','aria-label':'Ключ для приложения кодов'}});
+    const form = element('form',{className:'stack-sm'},
+      element('p',{text:data.login+' · '+roleLabels[data.role]}),
+      element('p',{text:'Добавьте ключ в приложение одноразовых кодов. Выберите код по времени, 6 цифр и 30 секунд.'}),
+      element('label',{text:'Ключ для приложения кодов'},secret),
+      element('label',{text:'Новый пароль (от 16 символов)'},password),
+      element('label',{text:'Код из приложения'},code),errorLine,buttonSubmit);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      buttonSubmit.disabled = true;
+      errorLine.hidden = true;
+      try {
+        await api('/setup/finish',{method:'POST',body:{token,password:password.value,code:code.value}});
+        box.replaceChildren(element('h1',{text:'Доступ готов'}),message('Дождитесь нового кода в приложении и войдите.'),
+          button('Перейти ко входу',returnToLogin,'primary'));
+        history.replaceState(null,'',location.pathname);
+      } catch (error) {
+        errorLine.textContent = error.message;
+        errorLine.hidden = false;
+      } finally {
+        buttonSubmit.disabled = false;
+      }
+    });
+    box.replaceChildren(element('h1',{text:'Настройка доступа'}),form,button('Вернуться ко входу',returnToLogin,'quiet'));
+  } catch (error) {
+    box.replaceChildren(element('h1',{text:'Настройка доступа'}),message(error.message,'notice error','alert'),
+      button('Вернуться ко входу',returnToLogin));
+  }
+}
