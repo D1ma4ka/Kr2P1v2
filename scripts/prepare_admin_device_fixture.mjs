@@ -82,9 +82,17 @@ try {
    visibility:'public',mediaIds:[photo.id]}),
  });
  if(posted.status!==201) throw new Error('Synthetic check-in for photo report failed ('+posted.status+')');
+ const reportId=randomUUID();
+ const report=await fetch(origin+'/v1/reports/'+reportId,{method:'PUT',
+  headers:{authorization:'Bearer '+f.a.token,'content-type':'application/json'},
+  body:JSON.stringify({subjectType:'photo',subjectId:photo.id,reason:source}),
+ });
+ if(report.status!==200) throw new Error('Synthetic report failed ('+report.status+')');
+ const question='Какой фрагмент фотографии требует проверки?';
+ await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,userId:f.a.id,accessToken:f.a.token,
+  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {

@@ -13,6 +13,7 @@ import {migrate} from '../src/db/migrate.js';
 import {bootstrapAdmin} from '../src/admin/auth.js';
 import {factorCode} from '../src/admin/totp.js';
 import {hashPassword} from '../src/identity/passwords.js';
+import {reopenProposal} from '../src/catalog/proposals.js';
 import {testDatabase} from './database.js';
 import {fixtures} from './fixtures.js';
 
@@ -104,16 +105,30 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  const queue=(await request('GET','/sections/reports?priority=urgent&assignment=mine')).json().items;
  assert.deepEqual(queue.map((item:{id:string})=>item.id),[reportId]);
  assert.equal(queue[0].assignedLogin,'owner');
- await request('POST',reportPath,403,{version:2,reason:source,action:'hide'});
- await request('POST',reportPath,200,{version:2,reason:source,action:'hide',...advance()});
+ const question=(await request('POST',reportPath+'/questions',200,{version:2,question:'Уточните место публикации.'})).json();
+ assert.equal((await request('GET','/sections/reports?state=needs_info')).json().items[0].id,reportId);
+ await request('POST',reportPath+'/questions',409,{version:3,question:'Повторный вопрос'});
+ const questions='/v1/me/report-questions';
+ assert.deepEqual((await mobile(questions,200,fixture.b.token)).items,[]);
+ assert.equal((await mobile(questions)).items[0].id,question.id);
+ const response=(token:string,answer:string)=>app.inject({method:'PUT',url:questions+'/'+question.id+'/reply',
+  headers:{authorization:'Bearer '+token},payload:{answer}});
+ assert.equal((await response(fixture.b.token,'Чужой ответ')).statusCode,404);
+ assert.equal((await response(fixture.a.token,'Ответ автора')).statusCode,204);
+ assert.equal((await response(fixture.a.token,'Ответ автора')).statusCode,204);
+ assert.equal((await response(fixture.a.token,'Другой ответ')).statusCode,409);
+ assert.deepEqual((await mobile(questions)).items,[]);
+ assert.equal((await request('GET',reportPath)).json().questions[0].answer,'Ответ автора');
+ await request('POST',reportPath,403,{version:4,reason:source,action:'hide'});
+ await request('POST',reportPath,200,{version:4,reason:source,action:'hide',...advance()});
  await mobile('/v1/me',401,fixture.b.token);
  assert.equal((await request('GET',userPath)).json().status,'suspended');
- await request('POST',reportPath,200,{version:3,reason:source,action:'restore',...advance()});
+ await request('POST',reportPath,200,{version:5,reason:source,action:'restore',...advance()});
  assert.equal((await request('GET',userPath)).json().status,'active');
  const reviewed=(await request('GET',reportPath)).json();
- assert.deepEqual(reviewed.history.map((item:{action:string})=>item.action),['moderation.restore','moderation.hide','moderation.triage']);
+ assert.deepEqual(reviewed.history.map((item:{action:string})=>item.action),['moderation.restore','moderation.hide','moderation.question','moderation.triage']);
  const inbox='/v1/me/platform-announcements';
- assert.deepEqual((await mobile(inbox)).items.map((item:{title:string})=>item.title),['Решение по жалобе','Решение по жалобе']);
+ assert.deepEqual((await mobile(inbox)).items.map((item:{title:string})=>item.title),['Решение по жалобе','Решение по жалобе','Уточнение по жалобе']);
 
  const userPassword='Synthetic-test-only-password';
  await db.pool.query("UPDATE users SET password_hash=$2,email_verified_at=now() WHERE id=$1",[fixture.b.id,await hashPassword(userPassword)]);
@@ -179,6 +194,17 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  VALUES($1,$2,$1,$3)`,[proposalId,fixture.a.id,{name:'Предложение для проверки',breweryName:brewery.name,breweryId,source}]);
  const decision=(await request('POST','/work/proposals/'+proposalId,200,{version:1,reason:source,action:'accept'})).json();
  assert.equal((await mobile('/v1/positions/'+decision.positionId)).name,'Предложение для проверки');
+ assert.equal((await request('GET','/work/proposals/'+proposalId)).json().history[0].action,'catalog.accept');
+ assert.ok((await mobile(inbox)).items.some((item:{title:string})=>item.title==='Решение по предложению каталога'));
+ const declinedId=randomUUID();
+ await db.pool.query(`INSERT INTO position_proposals(id,submitter_id,client_request_id,proposed_data)
+ VALUES($1,$2,$1,$3)`,[declinedId,fixture.a.id,{name:'Отклонённое предложение',breweryId,source}]);
+ await request('POST','/work/proposals/'+declinedId,200,{version:1,reason:source,action:'reject'});
+ const owner={id:reviewers[0].id,login:'owner',role:'super_admin'} as const;
+ await assert.rejects(reopenProposal(db.pool,owner,declinedId,1,source),{statusCode:409});
+ assert.equal((await reopenProposal(db.pool,owner,declinedId,2,source)).status,'pending');
+ const reopened=(await request('GET','/work/proposals/'+declinedId)).json();
+ assert.equal(reopened.history[0].action,'catalog.proposal.reopen');
  const entries=(await request('GET','/audit')).json().items.map((entry:{action:string})=>entry.action);
  for(const action of ['brewery.save','position.save','venue.save','menu.publish','moderation.hide','moderation.restore','catalog.accept',
   'moderation.triage','user.warn','user.restrict_publishing','user.restrict_access'])

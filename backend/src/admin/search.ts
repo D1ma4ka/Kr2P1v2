@@ -18,7 +18,9 @@ const sources = {
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
     WHEN 'photo' THEN 'Жалоба на фото'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
-    subject_id::text AS detail, status AS state,subject_type,r.created_at,priority,
+    subject_id::text AS detail, CASE WHEN r.status='pending' AND EXISTS (
+      SELECT 1 FROM report_questions q WHERE q.report_id=r.id AND q.answered_at IS NULL
+    ) THEN 'needs_info' ELSE r.status END AS state,subject_type,r.created_at,priority,
     a.id AS reviewer,a.login AS "assignedLogin" FROM reports r LEFT JOIN admin_accounts a
     ON a.id=r.assigned_admin_id AND a.active AND a.role IN ('super_admin','administrator','moderator')`,
   proposals: `SELECT id::text,coalesce(proposed_data->>'name','Предложение') AS title,

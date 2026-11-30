@@ -44,6 +44,7 @@ const auditLabels = {
   'platform.settings.save':'Настройки платформы','platform.settings.rollback':'Восстановление настроек',
   'announcement.draft':'Черновик объявления','announcement.published':'Публикация объявления','announcement.cancelled':'Отмена объявления',
   'moderation.triage':'Обновление очереди жалоб','user.warn':'Предупреждение пользователю',
+  'moderation.question':'Запрос уточнения по жалобе','catalog.proposal.reopen':'Предложение вернулось на проверку',
   'user.restrict_access':'Ограничение входа','user.restrict_publishing':'Ограничение публикаций',
   'pet_item.save':'Изменение предмета','discovery.event.save':'Сохранение мероприятия','discovery.badge.save':'Сохранение медали', login:'Вход', logout:'Выход',
   'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
@@ -399,7 +400,7 @@ function pagination(page, more, load) {
     more && button('Дальше',()=>load(page+1)));
 }
 
-const listStates = {users:['active','suspended'],reports:['pending','resolved','rejected'],
+const listStates = {users:['active','suspended'],reports:['pending','needs_info','resolved','rejected'],
   corrections:['pending','needs_info','accepted','rejected'],proposals:['pending','accepted','rejected']};
 
 function listing(container, target, id, latest, signal) {

@@ -44,9 +44,10 @@ try {
   await migrate(db.pool);
   const f = await fixtures(db.pool);
   const displayName = 'Профиль для проверки поиска';
+  const profileReportId=randomUUID();
   await db.pool.query('UPDATE users SET display_name=$1 WHERE id=$2',[displayName,f.a.id]);
   await db.pool.query("INSERT INTO reports(id,reporter_id,subject_type,subject_id,reason) VALUES($1,$2,'user',$3,'Тестовая жалоба')",
-    [randomUUID(),f.b.id,f.a.id]);
+    [profileReportId,f.b.id,f.a.id]);
   await bootstrapAdmin(db.pool,key,'review-owner',password,factor);
   const storage = new FileStorage(mediaRoot);
   await storage.initialize();
@@ -142,6 +143,12 @@ try {
   await heading('Жалобы').waitFor();
   const profileReport=page.getByRole('link',{name:'Жалоба на профиль',exact:true});
   await profileReport.click();
+  await page.getByRole('button',{name:'Запросить уточнение',exact:true}).click();
+  await dialog.getByLabel('Вопрос автору жалобы',{exact:true}).fill('Что именно требует проверки?');
+  await dialog.getByRole('button',{name:'Запросить уточнение',exact:true}).click();
+  await heading('Уточнения по жалобе').waitFor();
+  await page.getByText('Ожидаем ответа',{exact:true}).waitFor();
+  await screenshot('report-question');
   await page.getByRole('button',{name:'Приоритет и ответственный',exact:true}).click();
   const triageDialog = page.getByRole('dialog');
   await triageDialog.getByLabel('Приоритет',{exact:true}).selectOption('urgent');

@@ -1,4 +1,5 @@
 import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
+import {moderationNotice} from '../moderation/notices.js';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
@@ -139,9 +140,26 @@ export async function decide(pool:pg.Pool,user:PlatformOperator,id:string,input:
    if(!old.rowCount) await db.query("INSERT INTO barcode_mappings(position_id,gtin,source,status) VALUES($1,$2,$3,'verified')",[positionId,data.gtin,data.source]);
   }
   const result=await db.query(`UPDATE position_proposals SET status=$2,position_id=$3,moderator_id=$4,decision_reason=$5,decided_at=now(),version=version+1 WHERE id=$1 RETURNING ${columns}`,[id,input.action==='reject'?'rejected':'accepted',positionId,consumerActor(user),input.reason]);
+  const notice=input.action==='reject'?'Предложение рассмотрено. Решение доступно в ваших предложениях каталога.'
+   :input.action==='link'?'Предложение связано с существующей карточкой каталога.':'Предложение принято и добавлено в каталог.';
+  await moderationNotice(db,row.submitter_id,'Решение по предложению каталога',notice);
   await auditOperator(db,user,{action:'catalog.'+input.action,type:'position_proposal',id,reason:input.reason,
    before:{status:row.status,version:row.version},after:{status:result.rows[0].status,positionId}});
   return result.rows[0];
+ });
+}
+export function reopenProposal(pool:pg.Pool,actor:Exclude<PlatformOperator,string>,id:string,version:number,reason:string) {
+ return transaction(pool,async db=>{
+  await authorizeOperator(db,actor,'proposals');
+  const {rows}=await db.query(`UPDATE position_proposals SET status='pending',version=version+1,
+   decision_reason=NULL,decided_at=NULL,moderator_id=NULL WHERE id=$1 AND status='rejected' AND version=$2
+   RETURNING ${columns},submitter_id`,[id,version]);
+  if(!rows[0]) throw conflict();
+  await moderationNotice(db,rows[0].submitter_id,'Предложение возвращено на проверку','Модератор повторно рассмотрит предложение каталога.');
+  await auditOperator(db,actor,{action:'catalog.proposal.reopen',type:'position_proposal',id,reason:reason.trim(),
+   before:{status:'rejected',version},after:{status:'pending',version:rows[0].version}});
+  const {submitter_id:owner,...proposal}=rows[0];
+  return proposal;
  });
 }
 export async function merge(pool:pg.Pool,user:PlatformOperator,from:string,to:string,reason:string) {

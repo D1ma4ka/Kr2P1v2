@@ -14,6 +14,7 @@ import * as proposals from '../catalog/proposals.js';
 import * as corrections from '../catalog/corrections.js';
 import * as moderation from '../moderation/repository.js';
 import {reportHistory,reportPriorities,reportReviewers,triageReport,type ReportTriage} from '../moderation/queue.js';
+import {askReporter,questionHistory} from '../moderation/questions.js';
 import {restrictionHours,saveRestriction,type Restriction} from '../moderation/restrictions.js';
 import * as venues from '../venues/repository.js';
 import {venueInput} from '../venues/routes.js';
@@ -130,7 +131,21 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
       if (section==='reports') {
         const type=row.subjectType as moderation.Subject;
         const preview=(await pool.query(subjectPreview[type],type==='venue'?[row.subjectId,allowTest]:[row.subjectId])).rows[0]??null;
-        return {...row,preview,history:await reportHistory(pool,id,row.subjectId)};
+        const [history,questions]=await Promise.all([reportHistory(pool,id,row.subjectId),questionHistory(pool,id)]);
+        return {...row,preview,history,questions};
+      }
+      if(section==='corrections') {
+        const {rows}=await pool.query(`SELECT action,note AS reason,created_at AS "createdAt"
+         FROM catalog_correction_history WHERE correction_id=$1 ORDER BY version DESC LIMIT 50`,[id]);
+        return {...row,history:rows};
+      }
+      if(section==='proposals') {
+        const {rows}=await pool.query(`
+          SELECT action,reason,created_at AS "createdAt" FROM audit_events WHERE entity_type='position_proposal' AND entity_id=$1
+          UNION ALL
+          SELECT 'catalog.proposal.edit',NULL,changed_at FROM proposal_revisions WHERE proposal_id=$1
+          ORDER BY "createdAt" DESC LIMIT 50`,[id]);
+        return {...row,history:rows};
       }
       return row;
     });
@@ -211,6 +226,9 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
     body:s.object({version:s.version,priority:{type:'string',enum:reportPriorities},
       assignedAdminId:{anyOf:[s.uuid,{type:'null'}]}})}},async req=>
     triageReport(pool,permitted(await current(req),'reports'),req.params.id,req.body));
+  app.post<{Params:{id:string};Body:{version:number;question:string}}>(base+'/reports/:id/questions',{schema:{...schema,
+    body:s.object({version:s.version,question:reason})}},async req=>
+    askReporter(pool,permitted(await current(req),'reports'),req.params.id,req.body.version,req.body.question));
   app.post<{Params:{id:string};Body:Partial<Credentials>&Parameters<typeof moderation.decide>[3]}>(base+'/reports/:id',{
     schema:{...schema,body:s.object({...decision(['hide','restore','dismiss']),...proofFields},['version','reason','action'])}},async req=>{
     const actor=permitted(await current(req),'reports');
@@ -224,6 +242,12 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
   app.post<{Params:{id:string};Body:proposals.Decision}>(base+'/proposals/:id',{schema:{...schema,
     body:s.object({...decision(['accept','link','reject']),positionId:s.uuid,allowDuplicate:{type:'boolean'}},
      ['version','reason','action'])}},async req=>proposals.decide(pool,permitted(await current(req),'proposals'),req.params.id,req.body));
+  app.post<{Params:{id:string};Body:Credentials&{version:number;reason:string}}>(base+'/proposals/:id/reopen',{
+    schema:{...schema,body:s.object({...proofFields,version:s.version,reason})}},async req=>{
+      const actor=permitted(await current(req),'proposals');
+      await confirm(req,actor,req.body);
+      return proposals.reopenProposal(pool,actor,req.params.id,req.body.version,req.body.reason);
+    });
   app.post<{Params:{id:string};Body:Partial<Credentials>&Parameters<typeof corrections.decide>[3]}>(base+'/corrections/:id',{
     schema:{...schema,body:s.object({...decision(['accepted','rejected','needs_info','restored']),...proofFields,value:text(5000)},['version','reason','action'])}},async req=>{
     const actor=permitted(await current(req),'corrections');

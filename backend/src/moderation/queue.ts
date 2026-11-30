@@ -21,7 +21,7 @@ export async function reportHistory(pool:pg.Pool,reportId:string,subjectId:strin
  const {rows}=await pool.query(`SELECT e.action,e.reason,e.created_at AS "createdAt",a.login AS actor
   FROM audit_events e LEFT JOIN admin_accounts a ON a.id=e.admin_actor_id
   WHERE e.admin_result='success' AND (
-   (e.entity_id=$1 AND e.entity_type='report' AND e.action='moderation.triage')
+   (e.entity_id=$1 AND e.entity_type='report' AND e.action IN ('moderation.triage','moderation.question'))
    OR (e.entity_id=$2 AND e.action IN ('moderation.hide','moderation.restore','moderation.dismiss') AND e.after_value->>'reportId'=$1::uuid::text)
   ) ORDER BY e.created_at DESC,e.id DESC LIMIT 50`,[reportId,subjectId]);
  return rows;

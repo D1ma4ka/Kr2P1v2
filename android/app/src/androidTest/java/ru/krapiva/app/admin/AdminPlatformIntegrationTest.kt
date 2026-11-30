@@ -20,6 +20,7 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.moderation.ReportAction
+import ru.krapiva.app.moderation.ReportQuestions
 import ru.krapiva.app.offline.PlatformAnnouncements
 
 @RunWith(AndroidJUnit4::class)
@@ -63,12 +64,21 @@ class AdminPlatformIntegrationTest {
             compose.setContent {
                 Column {
                     ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
+                    ReportQuestions(api)
                     PlatformAnnouncements(api)
                 }
             }
             val title = fixture.getString("notice")
             compose.waitUntil(15_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertIsDisplayed()
+            val question = fixture.getString("question")
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(question).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Ответить модератору").performClick()
+            compose.onNodeWithText("Ваш ответ").performTextInput("Проверка ответа автора жалобы")
+            compose.onNodeWithText("Отправить ответ").performClick()
+            val replied = "Ответ отправлен модератору."
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(replied).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(replied).assertIsDisplayed()
             compose.onNodeWithText("Пожаловаться на фото").performClick()
             compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на фото")
             compose.onNodeWithText("Отправить", ignoreCase = false).performClick()

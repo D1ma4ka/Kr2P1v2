@@ -42,6 +42,10 @@ const moderationLabels = {
   'user.restrict_access':'Изменено ограничение входа','user.restrict_publishing':'Изменено ограничение публикаций',
   'user.revoke':'Сеансы завершены','moderation.hide':'Ограничение по жалобе',
   'moderation.restore':'Пересмотр жалобы','moderation.dismiss':'Жалоба отклонена','moderation.triage':'Обновлена очередь жалоб',
+  'moderation.question':'Отправлен вопрос автору',submitted:'Исправление отправлено',accepted:'Исправление применено',
+  rejected:'Исправление отклонено',needs_info:'Отправлен запрос уточнения',clarified:'Автор ответил',restored:'Значение восстановлено',
+  'catalog.accept':'Предложение принято','catalog.reject':'Предложение отклонено','catalog.link':'Предложение связано с карточкой',
+  'catalog.proposal.edit':'Автор изменил предложение','catalog.proposal.reopen':'Предложение возвращено на проверку',
 };
 export const reportPriorityLabels = {low:'Низкий',normal:'Обычный',urgent:'Срочный'};
 const correctionLabels = {
@@ -310,6 +314,11 @@ export function platformWorkflows(ui) {
     if (mayEdit(section)) {
       if (section==='reports') {
         actions.push(button('Приоритет и ответственный',()=>editTriage(data)));
+        if(data.status==='pending'&&!data.questions.some(item=>!item.answeredAt))
+          actions.push(button('Запросить уточнение',()=>commitAction('Запросить уточнение',
+            'Вопрос увидит автор жалобы в центре уведомлений.',
+            question=>api(route(section,data.id)+'/questions',{method:'POST',body:{version:data.version,question}}),
+            false,{noteLabel:'Вопрос автору жалобы'})));
         actions.push(button('Отклонить жалобу',()=>act('dismiss','Отклонить жалобу')));
         const hiddenLabel=data.subjectType==='photo'?'Скрыть фотографию':data.subjectType==='user'?'Заблокировать аккаунт':'Скрыть материал';
         const restoreLabel=data.subjectType==='photo'?'Восстановить фотографию':data.subjectType==='user'?'Снять блокировку':'Восстановить материал';
@@ -325,6 +334,9 @@ export function platformWorkflows(ui) {
         button('Добавить в каталог',()=>act('accept','Добавить в каталог'),'primary'),
         button('Связать с позицией',()=>act('link','Связать с позицией')),
         button('Отклонить',()=>act('reject','Отклонить предложение')));
+      else if(data.status==='rejected') actions.push(button('Вернуть на проверку',()=>commitAction('Вернуть на проверку',
+        'Предложение снова появится в очереди модерации.',
+        (reason,proof)=>api(route(section,data.id)+'/reopen',{method:'POST',body:{version:data.version,reason,...proof}}),true)));
     }
     let details=listValues([...values,['Решение',data.decision]]);
     if(section==='reports'&&data.subjectType==='photo'&&data.preview) {
@@ -335,9 +347,13 @@ export function platformWorkflows(ui) {
       details=layout('stack-sm',photo,details);
     }
     const cards=[card(title,layout('toolbar',actions),details)];
-    if(section==='reports'&&data.history.length) cards.push(card('История рассмотрения',undefined,
+    if(section==='reports'&&data.questions.length) cards.push(card('Уточнения по жалобе',undefined,
+      layout('stack-sm',data.questions.map(item=>layout('stack-sm',
+        listValues([['Вопрос',item.question],['Отправлен',localTime(item.createdAt)],
+          ['Ответ',item.answer??(data.status==='pending'?'Ожидаем ответа':'Обращение закрыто')]]))))));
+    if(data.history.length) cards.push(card('История рассмотрения',undefined,
       layout('stack-sm',data.history.map(item=>layout('check-row',
-        element('span',{text:[moderationLabels[item.action],item.actor,localTime(item.createdAt)].filter(Boolean).join(' · ')}),
+        element('span',{text:[moderationLabels[item.action]??'Действие модерации',item.actor,localTime(item.createdAt)].filter(Boolean).join(' · ')}),
         element('span',{text:item.reason??'',className:'muted small'}))))));
     return cards;
   }
