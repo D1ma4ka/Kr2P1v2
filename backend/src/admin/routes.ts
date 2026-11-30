@@ -30,7 +30,7 @@ const queryDates = s.object({
   period:{type:'string',enum:periods}, from:{type:'string',maxLength:10}, to:{type:'string',maxLength:10},
 }, []);
 const maintenanceActions = ['enable','disable','rollback'] as const;
-type ListQuery = {q?: string; record?: string; page?: string};
+type ListQuery = {q?:string;record?:string;page?:string;state?:string;subject?:string;sort?:string};
 
 export async function adminRoutes(app: FastifyInstance, config: AdminConfig, pool: pg.Pool, mail: AccountMailer,
   media: MediaService | undefined, allowTest: boolean) {
@@ -121,13 +121,18 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
   app.get<{Params:{section:typeof listingSections[number]}; Querystring:ListQuery}>(path+'/sections/:section', {schema:{...schema,
     params:s.object({section:{type:'string',enum:listingSections}}),
-    querystring:s.object({q:shortSearch,record:{type:'string',maxLength:64},page:integerText},[])}}, async request => {
+    querystring:s.object({q:shortSearch,record:{type:'string',maxLength:64},page:integerText,
+      state:{type:'string',maxLength:24},subject:{type:'string',enum:['user','checkin','comment','venue','position']},
+      sort:{type:'string',enum:['name','recent']}},[])}}, async request => {
     const actor = await current(request);
     const {section} = request.params;
     requireSection(actor, section);
     const page = Number(request.query.page ?? 1);
     const rows = await searchSection(pool, section, allowTest, request.query.q?.trim().replace(/^@/, '') ?? '',
-      26, (page-1)*25, request.query.record ?? '');
+      26,(page-1)*25,request.query.record??'',{
+        contact:['super_admin','administrator'].includes(actor.role),
+        state:request.query.state??'',subject:request.query.subject??'',sort:request.query.sort??'',
+      });
     return {items:rows.slice(0,25), more:rows.length > 25, page};
   });
 
@@ -194,7 +199,8 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     requireSection(await current(request), 'audit');
     const page = Number(request.query.page ?? 1);
     const {rows} = await pool.query(`SELECT e.id::text,e.created_at AS "createdAt",a.login,e.admin_role AS role,
-      e.action,e.admin_result AS result,e.before_value AS before,e.after_value AS after
+      e.action,e.admin_result AS result,e.entity_type AS "entityType",e.entity_id AS "entityId",e.reason,
+      e.before_value AS before,e.after_value AS after
       FROM audit_events e LEFT JOIN admin_accounts a ON a.id=e.admin_actor_id
       WHERE e.admin_result IS NOT NULL AND ($1::text='' OR strpos(e.action,lower($1))>0 OR strpos(a.login,lower($1))>0)
       ORDER BY e.created_at DESC,e.id DESC LIMIT 26 OFFSET $2`, [request.query.q?.trim() ?? '',(page-1)*25]);

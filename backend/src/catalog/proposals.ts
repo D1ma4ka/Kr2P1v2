@@ -147,7 +147,13 @@ export async function decide(pool:pg.Pool,user:PlatformOperator,id:string,input:
 export async function merge(pool:pg.Pool,user:PlatformOperator,from:string,to:string,reason:string) {
  if(from===to) throw new ApiError(422,'INVALID_MERGE','Нельзя объединить позицию с собой');
  return transaction(pool,async db=>{
-  await authorizeOperator(db,user,'catalog');await db.query('SELECT pg_advisory_xact_lock(220024)');
+  await authorizeOperator(db,user,'catalog');
+  await db.query('SELECT pg_advisory_xact_lock(220024)');
+  return mergeCatalogRows(db,user,from,to,reason);
+ });
+}
+
+export async function mergeCatalogRows(db:pg.PoolClient,user:PlatformOperator,from:string,to:string,reason:string) {
   const canonical=await position(db,to);
   if(canonical.id===from) throw new ApiError(422,'INVALID_MERGE','Циклическое объединение запрещено');
   const source=await db.query("SELECT id FROM beer_positions WHERE id=$1 AND status='verified' FOR UPDATE",[from]);
@@ -163,5 +169,4 @@ export async function merge(pool:pg.Pool,user:PlatformOperator,from:string,to:st
   await auditOperator(db,user,{action:'catalog.merge',type:'position',id:from,
    reason:typeof user==='string'?JSON.stringify({target,reason}):reason,after:{target}});
   return position(db,from);
- });
 }

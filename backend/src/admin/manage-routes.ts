@@ -1,3 +1,4 @@
+import {mergePreview,mergeWithHistory,restoreMerge} from './catalog-merge.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import * as s from '../http/schemas.js';
@@ -119,6 +120,26 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
     schema:{hide:true,querystring:similarQuery}},async req=>{
     requireSection(await current(req),'catalog');
     return {items:await proposals.similarPositions(pool,req.query)};
+  });
+  app.get<{Params:{id:string};Querystring:{target?:string}}>(base+'/catalog/:id/merge',{
+    schema:{...schema,querystring:s.object({target:s.uuid},[])}},async req=>{
+    permitted(await current(req),'catalog');
+    if(req.query.target) return mergePreview(pool,req.params.id,req.query.target);
+    const active=(await pool.query('SELECT target_id AS "targetId" FROM admin_catalog_merges WHERE source_id=$1 AND restored_at IS NULL',
+      [req.params.id])).rows[0];
+    return {canRestore:Boolean(active),targetId:active?.targetId??null};
+  });
+  app.post<{Params:{id:string};Body:Credentials&{target:string;review:string;reason:string}}>(base+'/catalog/:id/merge',{
+    schema:{...schema,body:s.object({...proofFields,reason,target:s.uuid,review:{type:'string',pattern:'^[a-f0-9]{64}$'}})}},async req=>{
+    const actor=permitted(await current(req),'catalog');
+    await confirm(req,actor,req.body);
+    return mergeWithHistory(pool,actor,req.params.id,req.body.target,req.body.review,req.body.reason);
+  });
+  app.post<{Params:{id:string};Body:Credentials&{reason:string}}>(base+'/catalog/:id/merge/restore',{
+    schema:{...schema,body:s.object({...proofFields,reason})}},async req=>{
+    const actor=permitted(await current(req),'catalog');
+    await confirm(req,actor,req.body);
+    return restoreMerge(pool,actor,req.params.id,req.body.reason);
   });
   app.put<{Params:{id:string};Body:venues.VenueInput}>(base+'/venues/:id',{schema:{...schema,body:venueBody}},
     async req=>venues.save(pool,permitted(await current(req),'venues'),req.params.id,req.body,allowTest));

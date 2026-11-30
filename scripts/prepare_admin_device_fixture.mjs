@@ -25,7 +25,10 @@ async function write(path,body,method='PUT') {
  const response=await fetch(origin+'/admin/api'+path,{
   method,headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify(body),
  });
- if(!response.ok) throw new Error('Synthetic Admin write failed at '+path+' ('+response.status+')');
+ if(!response.ok) {
+  const problem=await response.json().catch(()=>null);
+  throw new Error('Synthetic Admin write failed at '+path+' ('+response.status+' '+(problem?.error?.code??'')+')');
+ }
  if(response.status===204) {
   cookie=response.headers.get('set-cookie')?.split(';')[0]??cookie;
   return;

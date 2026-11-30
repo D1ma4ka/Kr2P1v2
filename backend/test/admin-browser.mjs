@@ -188,6 +188,14 @@ try {
   await screenshot('catalog-editor');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Позиция для браузерной проверки').waitFor();
+  const positionId=new URL(page.url()).hash.split('/')[1];
+  await db.pool.query(`INSERT INTO beer_positions(release_id,packaging,volume_ml,source,status,verified_at)
+    SELECT release_id,packaging,volume_ml,source,status,verified_at FROM beer_positions WHERE id=$1`,[positionId]);
+  await page.getByRole('button',{name:'Похожие позиции',exact:true}).click();
+  await dialog.getByRole('button',{name:'Проверить объединение',exact:true}).first().click();
+  await dialog.getByText('Записи в избранном',{exact:true}).waitFor();
+  await screenshot('duplicate-review');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Все записи',exact:true}).click();
   await page.getByRole('button',{name:'Загрузить каталог',exact:true}).click();
   const csv=Buffer.from('Название;Пивоварня;Источник\nНовая позиция;Пивоварня для браузерной проверки;Синтетический источник');

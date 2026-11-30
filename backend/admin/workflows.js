@@ -300,16 +300,34 @@ export function platformWorkflows(ui) {
         const choice = link('catalog',[item.name,item.breweryName,item.packaging,item.volumeMl && item.volumeMl+' мл']
           .filter(Boolean).join(' · '),'action-link',item.id);
         choice.addEventListener('click',()=>actionDialog.close());
-        return choice;
+        return layout('check-row',choice,mayEdit('catalog')&&button('Проверить объединение',()=>checkMerge(data,item.id)));
       }) : [message('Похожие карточки не найдены.')]));
     } catch (error) {region.replaceChildren(message(error.message,'notice error','alert'));}
+  }
+
+  async function checkMerge(source,target) {
+    const destination=route('catalog',source.id)+'/merge';
+    const body=layout('stack-sm',message('Проверяем связанные записи…'));
+    showAction('Проверка объединения',()=>body);
+    try {
+      const preview=await api(destination+'?'+new URLSearchParams({target}));
+      const names={checkins:'Чекины',wishlist:'Записи в избранном',barcodes:'Штрихкоды',proposals:'Предложения',aliases:'Прежние объединения'};
+      const totals=listValues(Object.entries(names).map(([key,label])=>[label,preview.counts[key]]));
+      body.replaceChildren(message(preview.source.name+' → '+preview.target.name),totals,
+        button('Продолжить',()=>commitAction('Объединить позиции',
+          'Связанные записи будут доступны в основной позиции. Откат возможен, пока связанные записи не изменены.',
+          (reason,proof)=>api(destination,{method:'POST',body:{reason,...proof,target,review:preview.review}}),true),'primary'));
+    } catch(error) {body.replaceChildren(message(error.message,'notice error','alert'));}
   }
 
   function recordSummary(section,data) {
     const actions = [];
     if (mayEdit(section) && !['merged','hidden'].includes(data.status) && (section!=='badges'||data.metric==='local_attendance')) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
     if (section==='catalog') {
-      actions.push(button('Похожие позиции',()=>similar(data)));
+      if(data.status!=='merged') actions.push(button('Похожие позиции',()=>similar(data)));
+      if(data.canRestore) actions.push(button('Вернуть отдельную позицию',()=>commitAction('Вернуть отдельную позицию',
+        'Панель восстановит прежние связи, если их ещё не меняли.',(reason,proof)=>
+          api(route('catalog',data.id)+'/merge/restore',{method:'POST',body:{reason,...proof}}),true),'primary'));
       if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
     }
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
@@ -325,6 +343,8 @@ export function platformWorkflows(ui) {
   async function openDetail(target,id,container,latest,signal) {
     container.append(message('Загружаем карточку…'));
     const data = await api(route(target,id),{signal});
+    if(target==='catalog'&&data.status==='merged'&&mayEdit(target))
+      Object.assign(data,await api(route(target,id)+'/merge',{signal}));
     if (!latest()) return;
     const content = target==='users' ? userDetail(data) : restricted.has(target) ? moderationDetail(target,data) : [recordSummary(target,data)];
     container.replaceChildren(link(target,'Все записи'),...content);

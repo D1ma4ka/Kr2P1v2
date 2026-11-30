@@ -34,7 +34,15 @@ const auditLabels = {
   'account.bootstrap':'Создание первого администратора',
   'account.invitation':'Приглашение в команду','account.recovery':'Восстановление доступа',
   'account.setup':'Настройка доступа','account.link_cancel':'Отмена ссылки',
-  'account.role':'Изменение роли','account.revoke':'Отзыв доступа', login:'Вход', logout:'Выход',
+  'account.role':'Изменение роли','account.revoke':'Отзыв доступа',
+  'catalog.merge':'Объединение позиций','catalog.merge_restore':'Восстановление позиции',
+  'catalog.import':'Загрузка каталога','catalog.import_rollback':'Отмена загрузки каталога',
+  'position.save':'Сохранение позиции','brewery.save':'Сохранение пивоварни','venue.save':'Сохранение заведения',
+  'menu.save':'Черновик меню','menu.publish':'Публикация меню','business.review':'Проверка организации',
+  'business.representative_review':'Проверка представителя','wallet.adjust':'Корректировка KrapiCoin',
+  'platform.settings.save':'Настройки платформы','platform.settings.rollback':'Восстановление настроек',
+  'announcement.draft':'Черновик объявления','announcement.published':'Публикация объявления','announcement.cancelled':'Отмена объявления',
+  'pet_item.save':'Изменение предмета','discovery.event.save':'Сохранение мероприятия','discovery.badge.save':'Сохранение медали', login:'Вход', logout:'Выход',
   'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
   'maintenance.enable':'Включение техработ','maintenance.disable':'Завершение техработ',
   'maintenance.rollback':'Возврат к прежнему режиму','environment.check':'Проверка окружения',
@@ -377,18 +385,32 @@ function pagination(page, more, load) {
     more && button('Дальше',()=>load(page+1)));
 }
 
+const listStates = {users:['active','suspended'],reports:['pending','resolved','rejected'],
+  corrections:['pending','needs_info','accepted','rejected'],proposals:['pending','accepted','rejected']};
+
 function listing(container, target, id, latest, signal) {
   const table = card('',undefined,message('Загружаем записи…'));
   const content = layout('stack-sm');
   container.append(table);
   let search = '';
-  const searchField = element('input',{attrs:{type:'search',placeholder:'Найти в разделе','aria-label':'Найти в разделе',maxlength:'100'}});
+  const contact=target==='users'&&['super_admin','administrator'].includes(session.role);
+  const searchField = element('input',{attrs:{type:'search',placeholder:contact?'Имя, никнейм или почта':'Найти в разделе',
+    'aria-label':'Найти в разделе',maxlength:'100'}});
+  const options=(name,values)=>element('select',{attrs:{'aria-label':name}},Object.entries(values)
+    .map(([value,text])=>element('option',{text,attrs:{value}})));
+  const states=listStates[target]&&options('Статус',{'':'Все статусы',
+    ...Object.fromEntries(listStates[target].map(key=>[key,stateLabels[key]]))});
+  const subject=target==='reports'&&options('Тип жалобы',{'':'Все типы',user:'Профили',checkin:'Чекины',
+    comment:'Комментарии',venue:'Заведения',position:'Позиции'});
+  const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые'});
   if (id) table.replaceChildren(link(target,'Все записи'),content);
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
+    const filters = [states,subject,order].filter(Boolean);
+    for (const filter of filters) filter.addEventListener('change',()=>{void load(1);});
     form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
     const actions = [form, work.add(target)].filter(Boolean);
-    table.replaceChildren(layout('toolbar list-toolbar',actions),content);
+    table.replaceChildren(layout('toolbar list-toolbar',actions),...(filters.length?[layout('toolbar list-filters',filters)]:[]),content);
   }
   let request = 0;
   async function load(page) {
@@ -396,6 +418,9 @@ function listing(container, target, id, latest, signal) {
     content.replaceChildren(message('Загружаем записи…'));
     try {
       const query = new URLSearchParams({page:String(page),q:search,record:id});
+      if(states?.value) query.set('state',states.value);
+      if(subject?.value) query.set('subject',subject.value);
+      if(order?.value) query.set('sort',order.value);
       const data = await api('/sections/'+target+'?'+query,{signal});
       if (!latest() || count !== request) return;
       content.replaceChildren();
@@ -558,12 +583,12 @@ function audit(container, latest, signal) {
       const data = await api('/audit?'+new URLSearchParams({q:query,page:String(page)}),{signal});
       if (!latest() || current !== run) return;
       const time = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone});
-      const head = element('thead',{},element('tr',{},['Время','Администратор','Действие','Результат']
+      const head = element('thead',{},element('tr',{},['Время','Администратор','Действие','Результат','Сведения']
         .map(text=>element('th',{text,attrs:{scope:'col'}}))));
       const rows = data.items.map(entry=>element('tr',{},[
-        time.format(new Date(entry.createdAt)),entry.login ?? 'Неизвестен',auditLabels[entry.action] ?? 'Действие',
+        time.format(new Date(entry.createdAt)),entry.login ?? 'Система',auditLabels[entry.action] ?? 'Действие',
         entry.result === 'success' ? 'Выполнено' : 'Отклонено',
-      ].map(text=>element('td',{text}))));
+      ].map(text=>element('td',{text})),element('td',{},button('Запись',()=>showAction('Сведения о действии',()=>auditDetails(entry)),'quiet'))));
       results.replaceChildren(rows.length ? layout('table-scroll',element('table',{},head,element('tbody',{},rows)))
         : message('Записей нет.'));
       if (page > 1 || data.more) results.append(pagination(page,data.more,load));
@@ -573,6 +598,23 @@ function audit(container, latest, signal) {
     }
   }
   return load(1);
+}
+
+function auditDetails(entry) {
+  const labels={enabled:'Доступ',name:'Название',state:'Состояние',version:'Версия',status:'Статус',price:'Цена',role:'Роль',
+    balance:'Баланс',social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом',minimum:'Минимальная версия',
+    recommended:'Рекомендуемая версия',delta:'Корректировка',count:'Количество'};
+  function state(title,value) {
+    const items=Object.entries(value??{}).filter(([key,data])=>key in labels&&['boolean','number','string'].includes(typeof data))
+      .map(([key,data])=>layout('check-row',element('span',{text:labels[key]}),
+        element('strong',{text:typeof data==='boolean'?(data?'Да':'Нет'):roleLabels[data]??stateLabels[data]??String(data)})));
+    return items.length&&card(title,undefined,...items);
+  }
+  return layout('stack-sm',element('p',{text:auditLabels[entry.action]??'Действие'}),
+    entry.login&&message('Администратор: '+entry.login+' · '+(roleLabels[entry.role]??'')),
+    entry.reason&&message('Причина: '+entry.reason),
+    entry.entityId&&message('Номер записи: '+entry.entityId,'muted small'),
+    state('Прежние значения',entry.before),state('Новые значения',entry.after));
 }
 
 async function render(notification) {

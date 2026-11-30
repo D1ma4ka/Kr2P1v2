@@ -88,6 +88,8 @@ test('platform validates 10,000 CSV and XLSX rows, applies once, and safely roll
  assert.equal(duplicate.errors.length,1);
  assert.equal((await call(batch+'/rollback',next())).count,10_000);
  assert.equal((await db.pool.query("SELECT count(*)::int AS n FROM beer_positions WHERE status='rejected'")).rows[0].n,10_000);
+ const excelJob=await call(randomUUID(),{...excel,mapping,checksum:xlsxPreview.checksum,...next()});
+ assert.equal(excelJob.count,10_000);
  const damaged={format:'xlsx',file:zip({'xl/vbaProject.bin':'denied'}).toString('base64')};
  await call('columns',damaged,422);
 });

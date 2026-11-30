@@ -6,7 +6,7 @@ type Result = Item & {section: SectionId};
 
 // Each projection names only fields appropriate for display in the panel.
 const sources = {
-  users: `SELECT id::text, display_name AS title, coalesce(handle,'') AS detail, status AS state
+  users: `SELECT id::text, display_name AS title, coalesce(handle,'') AS detail, status AS state,email,created_at
     FROM users WHERE status <> 'deleted'`,
   catalog: `SELECT p.id::text, r.name AS title, concat_ws(' · ',b.name,p.variant,p.edition,p.packaging) AS detail,
     p.status AS state FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id
@@ -17,7 +17,7 @@ const sources = {
   reports: `SELECT id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
-    subject_id::text AS detail, status AS state FROM reports`,
+    subject_id::text AS detail, status AS state,subject_type FROM reports`,
   proposals: `SELECT id::text,coalesce(proposed_data->>'name','Предложение') AS title,
     coalesce(proposed_data->>'breweryName','') AS detail,status AS state FROM position_proposals`,
   corrections: `SELECT id::text, target_label AS title, '' AS detail, status AS state FROM catalog_corrections`,
@@ -33,14 +33,18 @@ export const listingSections = Object.keys(sources) as (keyof typeof sources)[];
 
 export async function searchSection(
   pool: pg.Pool, section: keyof typeof sources, allowTest: boolean, text: string, limit: number, offset = 0, id = '',
+  options:{contact?:boolean;state?:string;subject?:string;sort?:string} = {},
 ) {
   const source = sources[section];
-  const {rows} = await pool.query<Item>(`SELECT * FROM (${source}) AS item WHERE
+  const email=section==='users'&&options.contact?"OR lower(item.email)=lower($1)":'';
+  const order=section==='users'&&options.sort==='recent'?'item.created_at DESC,':'';
+  const subject=section==='reports'?"AND ($7::text='' OR item.subject_type=$7)":"AND $7::text IS NOT NULL";
+  const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state FROM (${source}) AS item WHERE
     ($5::text = '' OR item.id=$5) AND ($1::text = '' OR item.id=lower($1) OR
-      strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0)
-    AND $3::boolean IS NOT NULL
-    ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,lower(item.title),item.id LIMIT $2 OFFSET $4`,
-    [text,limit,allowTest,offset,id]);
+      strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0 ${email})
+    AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${subject}
+    ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,${order}lower(item.title),item.id LIMIT $2 OFFSET $4`,
+    [text,limit,allowTest,offset,id,options.state??'',options.subject??'']);
   return rows;
 }
 
@@ -50,7 +54,7 @@ export async function globalSearch(pool: pg.Pool, role: AdminRole, allowTest: bo
   // Sequential per request to avoid occupying the full connection pool for one search.
   const results: Result[] = [];
   for (const section of sections) {
-    const rows = await searchSection(pool, section, allowTest, text, 4);
+    const rows = await searchSection(pool, section, allowTest, text, 4, 0, '', {contact:['super_admin','administrator'].includes(role)});
     results.push(...rows.map(item => ({...item, section})));
   }
   return results;
