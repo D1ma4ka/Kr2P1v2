@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import {buildApp} from '../src/app.js';
+import {readConfig} from '../src/config.js';
+import {migrate} from '../src/db/migrate.js';
+import {issueSession} from '../src/identity/sessions.js';
+import {testDatabase} from './database.js';
+import {fixtures} from './fixtures.js';
+
+test('organization subscriptions: concurrency, permissions, mixed feed, preferences and cleanup', async () => {
+ const db=await testDatabase(),app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
+ try {
+  await migrate(db.pool);
+  await migrate(db.pool);
+  const {a,b,position}=await fixtures(db.pool);
+  const venue=randomUUID(),event=randomUUID();
+  await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Бар для теста','bar','Москва','fixture','verified')",[venue]);
+  const {release,brewery}=(await db.pool.query('SELECT r.id AS release,r.brewery_id AS brewery FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1',[position])).rows[0];
+  const call=async(url:string,token:string|null,method:'GET'|'PUT'|'DELETE'='GET',payload?:object,expected=200)=>{
+   const res=await app.inject({url,method,...(payload ? {payload} : {}),headers:token?{authorization:`Bearer ${token}`}:{}});
+   assert.equal(res.statusCode,expected,`${method} ${url}: ${res.body}`);
+   return res.json();
+  };
+  const v=`/v1/organizations/venue/${venue}/subscription`,br=`/v1/organizations/brewery/${brewery}/subscription`,
+   list='/v1/me/subscriptions',feed='/v1/feed/activity',inbox='/v1/me/organization-notifications',settings='/v1/me/organization-notification-settings';
+  await call(v,null,'GET',undefined,401);
+  await call(`/v1/organizations/brewery/${venue}/subscription`,a.token,'PUT',undefined,404);
+  const preferences={news:false,events:false,updates:true};
+  await call(v+'/preferences',a.token,'PUT',preferences,409);
+  assert.ok((await Promise.all(Array.from({length:4},()=>call(v,a.token,'PUT')))).every((x:{following:boolean;followerCount:number})=>x.following&&x.followerCount===1));
+  await Promise.all([call(br,a.token,'PUT'),call(br,a.token,'PUT'),call(br,b.token,'PUT')]);
+  assert.equal((await call(br,b.token)).followerCount,2);
+  assert.equal((await call(v,await issueSession(db.pool,a.id))).following,true);
+  assert.equal((await call(list+'?kind=venue&q=москва',a.token)).items[0].id,venue);
+  assert.equal((await call(list+'?kind=venue&q=Ижевск',a.token)).items.length,0);
+  assert.equal((await call(list+'?kind=brewery',a.token)).items[0].id,brewery);
+  assert.equal((await call(list+'?kind=venue',b.token)).items.length,0);
+  assert.equal((await call(inbox,a.token)).items.length,0);
+  await db.pool.query("INSERT INTO discovery_events(id,venue_id,title,description,source,starts_at,ends_at,published) VALUES($1,$2,'Событие','Описание','fixture',now()+interval '1 day',now()+interval '2 days',true)",[event,venue]);
+  await db.pool.query("INSERT INTO venue_menus(venue_id,state,revision,source) VALUES($1,'published',1,'fixture')",[venue]);
+  await db.pool.query("INSERT INTO beer_positions(release_id,source,status,verified_at) VALUES($1,'fixture','verified',now())",[release]);
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='friends' WHERE user_id IN ($1,$2)",[a.id,b.id]);
+  await db.pool.query("INSERT INTO friendships(user_low,user_high) VALUES(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))",[a.id,b.id]);
+  const checkin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'friends') RETURNING id",[b.id,position])).rows[0].id;
+  const first=await call(feed+'?scope=all&limit=1',a.token);
+  assert.equal(first.items[0].checkin.id,checkin);
+  assert.ok(first.nextCursor);
+  assert.ok((await call(feed+'?scope=all&cursor='+first.nextCursor,a.token)).items.every((row:{publication:object|null})=>row.publication));
+  await call(feed+'?scope=friends&cursor='+first.nextCursor,a.token,'GET',undefined,400);
+  assert.equal((await call(feed+'?scope=friends',a.token)).items[0].checkin.id,checkin);
+  const orgFeed=await call(feed+'?scope=subscriptions',a.token);
+  assert.deepEqual(new Set(orgFeed.items.map((row:{publication:{type:string}})=>row.publication.type)),new Set(['menu','position','event']));
+  assert.equal((await call(inbox,a.token)).items.length,3);
+  assert.deepEqual((await call(v+'/preferences',a.token,'PUT',preferences)).preferences,preferences);
+  assert.deepEqual((await call(v,a.token,'PUT')).preferences,preferences);
+  assert.equal((await call(inbox,a.token)).items.length,2);
+  await call(settings,a.token,'PUT',{enabled:false});
+  assert.equal((await call(inbox,a.token)).items.length,0);
+  assert.equal((await call(feed+'?scope=subscriptions',a.token)).items.length,4);
+  await db.pool.query('UPDATE discovery_events SET published=false WHERE id=$1',[event]);
+  assert.ok(!(await call(feed+'?scope=subscriptions',a.token)).items.some((row:{publication:{id:string}})=>row.publication.id===event));
+  await Promise.all([call(v,a.token,'DELETE'),call(v,a.token,'DELETE')]);
+  assert.equal((await call(v,a.token)).followerCount,0);
+  await call(br,a.token,'DELETE');
+  assert.equal((await call(br,b.token)).followerCount,1);
+  const temporary=randomUUID();
+  await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Temporary','bar','Москва','fixture','verified')",[temporary]);
+  await call(`/v1/organizations/venue/${temporary}/subscription`,a.token,'PUT');
+  await db.pool.query('DELETE FROM venues WHERE id=$1',[temporary]);
+  assert.equal((await call(list+'?kind=venue',a.token)).items.length,0);
+  const disposable=(await fixtures(db.pool,'disposable')).a;
+  await call(br,disposable.token,'PUT');
+  await db.pool.query("UPDATE users SET status='suspended' WHERE id=$1",[disposable.id]);
+  assert.equal((await call(br,b.token)).followerCount,1);
+ } finally {
+  await app.close();
+  await db.close();
+ }
+});

@@ -82,6 +82,7 @@ import ru.krapiva.app.diary.*
                         OutlinedButton({ model.navigate(AccountScreen.EDIT) },Modifier.weight(1f).heightIn(min=48.dp),enabled=!state.busy&&!state.offline) { Text("Редактировать профиль") }
                         AmberAction("Чекин",{ model.openDiary("new") },enabled=!state.busy)
                     }
+                    TextButton({ model.navigate(AccountScreen.SUBSCRIPTIONS) }) { Text("Мои подписки") }
                     if (p.isNull("handle")) HandleEntry(state,model)
                 }
                 item {

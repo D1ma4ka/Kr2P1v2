@@ -24,7 +24,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-@Composable fun NotificationsScreen(api:AccountApi,openCheckin:((String)->Unit)?=null,open:(String)->Unit) {
+@Composable fun NotificationsScreen(api:AccountApi,openCheckin:((String)->Unit)?=null,openVenue:(String)->Unit={},openPosition:(String)->Unit={},open:(String)->Unit) {
     val context=LocalContext.current;val scope=rememberCoroutineScope();val repo=remember(api){ReminderRepository(api)}
     var data by remember{mutableStateOf(JSONObject())};var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
@@ -45,6 +45,7 @@ import java.util.UUID
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
         openCheckin?.let { CheckinTagNotifications(api, it) }
         ru.krapiva.app.moderation.CorrectionNotifications(api)
+        ru.krapiva.app.organizations.OrganizationNotifications(api, openVenue, openPosition)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());message?.let{Text(it,color=KraPivaColors.Amber)}
         Text("Настройки напоминаний",style=MaterialTheme.typography.titleLarge)
         Row {Switch(data.optBoolean("enabled"),{enabled->action{repo.enabled(enabled);if(!enabled)api.ownerId()?.let{ReminderJobs.cancel(context,it)}}},enabled=!busy);Text("Включены на этом устройстве")}

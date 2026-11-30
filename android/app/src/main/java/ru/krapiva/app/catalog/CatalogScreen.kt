@@ -36,7 +36,7 @@ import androidx.compose.foundation.horizontalScroll
 import ru.krapiva.app.diary.objects
 
 @Composable
-fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false) {
+fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}) {
     val model: CatalogViewModel = providedModel ?: viewModel(key = "catalog-$userId-$standalonePosition", factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = CatalogViewModel(CatalogRepository(api), upload, expired, standalonePosition) as T
     })
@@ -53,6 +53,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     val second = secondComparisonId
     if (first != null && second != null) PositionComparison(api, first, second) { secondComparisonId = null }
     LaunchedEffect(requestedPosition,state.busy) { if (!state.busy) requestedPosition?.let { model.detail(it, standalone = standalonePosition); consumePosition() } }
+    LaunchedEffect(requestedBrewery, state.busy) { if (!state.busy) requestedBrewery?.let { model.detail(it, true); consumeBrewery() } }
     BackHandler { if (!model.back()) onProfile() }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
@@ -291,6 +292,8 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             if (data.getString("requestedId") != data.getString("canonicalId")) Text("Дубликат объединён. Показана актуальная позиция.", color = KraPivaColors.Muted)
         } else {
             listOfNotNull(data.text("country"),data.text("city")).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · ")) }
+            if (data.text("duplicateOf") == null) ru.krapiva.app.organizations.FollowOrganization(
+                api, ru.krapiva.app.organizations.OrganizationKind.BREWERY, data.getString("id"))
             CatalogAction("Позиции пивоварни", !state.busy, model::selectBrewery)
         }
         data.text("address")?.let { Text(it) }

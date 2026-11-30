@@ -20,7 +20,7 @@ import ru.krapiva.app.places.DiscoveryCity
 import androidx.compose.runtime.mutableStateOf
 import java.io.IOException
 
-enum class AccountScreen { RESTORING, WELCOME, LOGIN, REGISTER, VERIFY, FORGOT, RESET, PROFILE, PROFILE_QR, EDIT, SETTINGS, CATALOG, DIARY, SOCIAL, HOME, VENUES, BADGES, PETS, PET_GUIDE }
+enum class AccountScreen { RESTORING, WELCOME, LOGIN, REGISTER, VERIFY, FORGOT, RESET, PROFILE, SUBSCRIPTIONS, PROFILE_QR, EDIT, SETTINGS, CATALOG, DIARY, SOCIAL, HOME, VENUES, BADGES, PETS, PET_GUIDE }
 data class AccountState(
     val authEmail: String = "", val screen: AccountScreen = AccountScreen.RESTORING, val busy: Boolean = false,
     val error: String? = null, val notice: String? = null, val profile: JSONObject? = null,
@@ -96,8 +96,17 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     }
     fun returnToMenu() = navigate(AccountScreen.VENUES)
     fun openPosition(id: String) { if (!mutable.value.busy) { menuPositionVenue = null; mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG,catalogPosition = id,error = null,notice = null) } }
+    var catalogBrewery by mutableStateOf<String?>(null)
+        private set
+    fun openBrewery(id: String) {
+        if (mutable.value.busy) return
+        menuPositionVenue = null
+        catalogBrewery = id
+        mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG, catalogPosition = null, error = null, notice = null)
+    }
+    fun consumeCatalogBrewery() { catalogBrewery = null }
     fun consumeCatalogPosition() { mutable.value = mutable.value.copy(catalogPosition = null) }
-    private suspend fun clearSession(preserveDrafts: Boolean = true) { catalogOwner.viewModelStore.clear(); discoveryCity = null; menuPositionVenue = null; placesRequest++; diaryReturnsToMenu = false; diaryPosition = null; diaryVenue=null;venueId=null;socialTargetId = null; consumeCatalogPosition(); api.clear(preserveDrafts) }
+    private suspend fun clearSession(preserveDrafts: Boolean = true) { catalogOwner.viewModelStore.clear(); discoveryCity = null; menuPositionVenue = null; placesRequest++; diaryReturnsToMenu = false; diaryPosition = null; diaryVenue=null;venueId=null;socialTargetId = null; consumeCatalogPosition(); consumeCatalogBrewery(); api.clear(preserveDrafts) }
     private val mutable = MutableStateFlow(AccountState())
     val state = mutable.asStateFlow()
     private var registrationCredentials: Pair<String, String>? = null

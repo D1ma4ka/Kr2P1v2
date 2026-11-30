@@ -176,6 +176,8 @@ import ru.krapiva.app.menu.checkinSeed
                         ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.VENUE, selected.getString("id"), uploadCorrection)
                     }
                 }
+                if (selected.text("duplicateOf") == null) ru.krapiva.app.organizations.FollowOrganization(
+                    api, ru.krapiva.app.organizations.OrganizationKind.VENUE, selected.getString("id"))
                 if(!selected.isNull("latitude"))AmberAction("На карте",{model.showOnMap(selected)})
                 else Text("Координаты не подтверждены. На карту место не наносится.",color=KraPivaColors.Muted)
                 if (openMenuPosition != null) AmberAction("Меню", {

@@ -174,6 +174,11 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
         return
     }
+    if (state.screen == AccountScreen.SUBSCRIPTIONS && authenticated) {
+        ru.krapiva.app.organizations.SubscriptionsScreen(model.api, { model.navigate(AccountScreen.PROFILE) },
+            { model.openVenues(it) }, model::openBrewery, model::sessionExpired)
+        return
+    }
     if (state.screen == AccountScreen.PROFILE_QR && authenticated) {
         ProfileQrScreen(state, model)
         return
@@ -189,7 +194,8 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                 { if (menuVenue != null) model.returnToMenu() else model.navigate(AccountScreen.PROFILE) }, model::sessionExpired,
                 onHome = model::openHome, onCheckin = { if (menuVenue != null) model.checkinFromMenu(it, menuVenue) else model.openDiary("new", it) }, requestedPosition = model.catalogPosition,
                 consumePosition = model::consumeCatalogPosition,onOwnCheckin = model::openOwnCheckin, bottomBar = { navigation { it() } },
-                onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = menuVenue != null)
+                onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = menuVenue != null,
+                requestedBrewery = model.catalogBrewery, consumeBrewery = model::consumeCatalogBrewery)
         }
         return
     }
@@ -246,7 +252,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                             savedScreens.removeState("pets-${state.profile?.optString("userId")}-true")
                             model.navigate(AccountScreen.PET_GUIDE)
                         }
-                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE, AccountScreen.PROFILE_QR -> Unit
+                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE, AccountScreen.PROFILE_QR, AccountScreen.SUBSCRIPTIONS -> Unit
                     }
                 }
             }

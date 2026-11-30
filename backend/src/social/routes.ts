@@ -2,6 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import {checkin as diaryCheckin} from '../checkins/routes.js';
+import {publication} from '../organizations/routes.js';
 import * as r from './repository.js';
 const count={type:'integer',minimum:0};
 const person={userId:s.uuid,displayName:{type:'string'},handle:s.handle,createdAt:s.timestamp};
@@ -10,7 +11,7 @@ const query={limit:{type:'string',pattern:'^(?:[1-9]|[1-4][0-9]|50)$'},cursor:{t
 const socialCheckin=s.object({...diaryCheckin.properties,displayName:{type:'string'},handle:s.handle,likeCount:count,commentCount:count,liked:{type:'boolean'}});
 const comment=s.object({id:s.uuid,userId:s.uuid,displayName:{type:'string'},handle:s.handle,checkinId:s.uuid,body:{type:'string'},createdAt:s.timestamp});
 const nullableUuid={anyOf:[s.uuid,{type:'null'}]};
-export async function socialRoutes(app:FastifyInstance,pool:pg.Pool){
+export async function socialRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean){
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  app.get<{Querystring:r.PageQuery}>('/v1/me/blocks',{
   schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(s.object(person))}}
@@ -29,6 +30,11 @@ export async function socialRoutes(app:FastifyInstance,pool:pg.Pool){
  app.delete<{Params:{id:string}}>('/v1/friends/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,204:{type:'null'}}}},async(req,reply)=>{await r.removeFriend(pool,req.userId,req.params.id);return reply.code(204).send();});
  for(const requests of [false,true])app.get<{Querystring:r.PageQuery}>(requests?'/v1/friend-requests':'/v1/friends',{schema:{...secure,querystring:s.object(requests?query:{...query,q:{type:'string',maxLength:80}},[]),response:{...s.errors,200:s.page(s.object(requests?{...person,...request}:{...person,avatarAssetId:nullableUuid}))}}},req=>r.connections(pool,req.userId,req.query,requests));
  app.get<{Querystring:r.PageQuery}>('/v1/feed',{schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(socialCheckin)}}},req=>r.feed(pool,req.userId,req.query));
+ app.get<{Querystring:r.ActivityQuery}>('/v1/feed/activity',{
+  schema:{...secure,querystring:s.object({...query,scope:{type:'string',enum:['all','friends','subscriptions']}},[]),
+   response:{...s.errors,200:s.page(s.object({checkin:{anyOf:[socialCheckin,{type:'null'}]},
+    publication:{anyOf:[publication,{type:'null'}]}}))}},
+ },req=>r.activity(pool,req.userId,req.query,allowTest));
  app.get<{Params:{id:string};Querystring:r.PageQuery}>('/v1/users/:id/checkins',{schema:{...secure,params:s.idParams,querystring:s.object(query,[]),response:{...s.errors,200:s.page(socialCheckin)}}},req=>r.feed(pool,req.userId,req.query,req.params.id));
  app.get<{Params:{id:string}}>('/v1/users/:id/statistics',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({scope:{type:'string',const:'visible_to_viewer'},totalCheckins:count,uniquePositions:count,ratedCheckins:count,averageRating:{anyOf:[{type:'number'},{type:'null'}]}})}}},req=>r.publicStats(pool,req.userId,req.params.id));
  app.get<{Params:{id:string}}>('/v1/social/checkins/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,200:socialCheckin}}},req=>r.checkin(pool,req.userId,req.params.id));

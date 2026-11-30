@@ -7,6 +7,7 @@ import {discoveryRoutes} from '../discovery/routes.js';
 import {badgeRoutes} from '../badges/routes.js';
 import {venueRoutes} from '../venues/routes.js';
 import {moderationRoutes} from '../moderation/routes.js';
+import {organizationRoutes} from '../organizations/routes.js';
 import {socialRoutes} from '../social/routes.js';
 import {catalogRoutes} from '../catalog/routes.js';
 import { mediaRoutes } from "../media/routes.js";
@@ -57,7 +58,8 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   await catalogRoutes(app,pool,environment!=='production');
   await petRoutes(app,pool,environment!=='production');
   await diaryRoutes(app,pool,environment!=='production');
-  await socialRoutes(app,pool);
+  await socialRoutes(app,pool,environment!=='production');
+  await organizationRoutes(app,pool,environment!=='production');
   await venueRoutes(app,pool,environment!=='production');
   await menuRoutes(app,pool,environment!=='production');
   await nearbyFindsRoutes(app,pool,environment!=="production");

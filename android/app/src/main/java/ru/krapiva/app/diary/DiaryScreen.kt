@@ -91,7 +91,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
             if(state.offline) Text("Нет связи · сохранённая копия до 24 часов. Данные могли измениться.",modifier = Modifier.padding(horizontal = 16.dp),color = KraPivaColors.Muted)
             Box(Modifier.weight(1f)) {
                 when(state.page) {
-                    DiaryPage.NOTIFICATIONS -> ru.krapiva.app.offline.NotificationsScreen(api, openCheckin = { onSocial(it) }) { model.open(DiaryPage.valueOf(it)) }
+                    DiaryPage.NOTIFICATIONS -> ru.krapiva.app.offline.NotificationsScreen(api, openCheckin = { onSocial(it) }, openVenue = onVenue, openPosition = onPosition) { model.open(DiaryPage.valueOf(it)) }
                     DiaryPage.YEAR -> ru.krapiva.app.offline.YearScreen(api)
                     DiaryPage.DISCOVERY -> ru.krapiva.app.offline.DiscoveryScreen(api,onPosition,onCatalog)
                     DiaryPage.TASTE -> ru.krapiva.app.offline.TasteScreen(api)

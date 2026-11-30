@@ -2,6 +2,7 @@ import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import {tokenHash} from '../identity/sessions.js';
+import {publications, publicationJson} from '../organizations/repository.js';
 import * as d from '../checkins/queries.js';
 
 type DB=pg.Pool|pg.PoolClient;
@@ -125,6 +126,32 @@ export async function feed(pool:pg.Pool,user:string,q:PageQuery,owner?:string) {
  const rows=(await pool.query(`SELECT ${socialCols} ${socialFrom} WHERE ${socialVisible}
  AND (${owner?'c.user_id=$5':friends}) AND ($2::timestamptz IS NULL OR (c.created_at,c.id)<($2,$3::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1,...(owner?[owner]:[])])).rows;
  return page(rows,limit,hash);
+}
+export interface ActivityQuery extends PageQuery {scope?: 'all'|'friends'|'subscriptions'}
+export async function activity(pool:pg.Pool,user:string,q:ActivityQuery,allowTest:boolean) {
+ const scope=q.scope??'all',limit=Number(q.limit??20),hash=d.fingerprint({},`activity:${user}:${scope}`);
+ const rank=q.cursor ? Number(q.cursor[0]) : null;
+ if(q.cursor && (!/^[0-3]_/.test(q.cursor) || q.cursor.length<3))
+  throw new ApiError(400,'INVALID_CURSOR','Некорректный курсор');
+ const after=d.cursor(q.cursor?.slice(2),hash,'date');
+ const {rows}=await pool.query(`WITH sources AS (
+   SELECT 0 AS rank,c.id,c.created_at AS at,NULL::text AS kind,NULL::uuid AS org_id,
+    NULL::text AS org_name,NULL::text AS title,NULL::text AS description,NULL::timestamptz AS starts_at
+   ${socialFrom} WHERE $6<>'subscriptions' AND ${socialVisible} AND ${friends}
+   UNION ALL
+   SELECT * FROM (${publications(false,'$7')}) org WHERE $6<>'friends'
+ ), selected AS MATERIALIZED (
+   SELECT * FROM sources WHERE ($2::timestamptz IS NULL OR (at,id,rank)<($2,$3::uuid,$4::int))
+   ORDER BY at DESC,id DESC,rank DESC LIMIT $5
+ )
+ SELECT a.id,a.rank,${time('a.at')} AS at,
+  CASE WHEN a.rank=0 THEN (SELECT to_jsonb(x) FROM (SELECT ${socialCols} ${socialFrom} WHERE c.id=a.id) x) END AS checkin,
+  CASE WHEN a.rank<>0 THEN ${publicationJson('a')} END AS publication
+ FROM selected a ORDER BY a.at DESC,a.id DESC,a.rank DESC`,
+ [user,after?.[0]??null,after?.[1]??null,rank,limit+1,scope,allowTest]);
+ const items=rows.slice(0,limit),last=items.at(-1);
+ return {items:items.map(({checkin,publication})=>({checkin,publication})),
+  nextCursor:rows.length>limit?`${last.rank}_${d.encode(hash,last.at,last.id)}`:null};
 }
 export async function checkin(db:DB,user:string,id:string) {
  const row=(await db.query(`SELECT ${socialCols} ${socialFrom} WHERE c.id=$2 AND ${socialVisible}`,[user,id])).rows[0];if(!row)throw notFound();return row;

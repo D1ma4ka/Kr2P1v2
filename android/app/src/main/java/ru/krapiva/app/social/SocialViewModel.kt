@@ -15,12 +15,15 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.diary.objects
 import java.util.UUID
 
+enum class FeedScope(val wire: String, val label: String) {
+    ALL("all", "Все"), FRIENDS("friends", "Друзья"), SUBSCRIPTIONS("subscriptions", "Подписки")
+}
 enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, BLOCKS, PROFILE, DETAIL }
 data class SocialState(
     val page: SocialPage = SocialPage.FEED, val target: String? = null,
     val items: List<JSONObject> = emptyList(), val next: String? = null,
     val data: JSONObject? = null, val statistics: JSONObject? = null, val relationship: JSONObject? = null,
-    val query: String = "", val busy: Boolean = false, val error: String? = null,
+    val feedScope: FeedScope = FeedScope.ALL, val query: String = "", val busy: Boolean = false, val error: String? = null,
     val comment: String = "", val pendingComment: Boolean = false, val revision: Int = 0,
 )
 class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): ViewModel() {
@@ -65,6 +68,11 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         mutable.value = SocialState(page = page,target = target,revision = mutable.value.revision)
         refresh()
     }
+    fun selectFeed(scope: FeedScope) {
+        if (mutable.value.busy || mutable.value.feedScope == scope) return
+        mutable.value = mutable.value.copy(feedScope = scope)
+        refresh()
+    }
     fun query(value: String) { if(!mutable.value.busy) mutable.value = mutable.value.copy(query = value.take(80)) }
     fun comment(value: String) { if(!mutable.value.busy && !mutable.value.pendingComment) mutable.value = mutable.value.copy(comment = value.take(2000)) }
     fun refresh(more: Boolean = false) = task { load(if(more)mutable.value.next else null) }
@@ -73,7 +81,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         clearContent()
         val params = "limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         val path = when(old.page) {
-            SocialPage.FEED -> "v1/feed?$params"
+            SocialPage.FEED -> "v1/feed/activity?$params&scope=${old.feedScope.wire}"
             SocialPage.SEARCH -> if(old.query.trim().length >= 2) "v1/users?$params&q=${Uri.encode(old.query.trim())}" else null
             SocialPage.FRIENDS -> "v1/friends?$params"
             SocialPage.BLOCKS -> "v1/me/blocks?$params"
@@ -89,7 +97,12 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         }
         if(old.page == SocialPage.DETAIL) data = api.json("v1/social/checkins/${old.target}")
         val result = path?.let { api.json(it) }
-        mutable.value = mutable.value.copy(data = data,statistics = stats,relationship = relationship,items = result?.getJSONArray("items")?.objects().orEmpty(),next = result?.text("nextCursor"))
+        val rows = result?.getJSONArray("items")?.objects().orEmpty()
+        val items = if (old.page == SocialPage.FEED) rows.mapNotNull {
+            it.optJSONObject("checkin") ?: it.optJSONObject("publication")
+        } else rows
+        mutable.value = mutable.value.copy(data = data, statistics = stats, relationship = relationship,
+            items = items, next = result?.text("nextCursor"))
     }
     fun invite() = task {
         val target = mutable.value.target ?: return@task
