@@ -1,0 +1,64 @@
+package ru.krapiva.app.admin
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.krapiva.app.account.AccountApi
+import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.diary.objects
+import ru.krapiva.app.offline.PlatformAnnouncements
+
+@RunWith(AndroidJUnit4::class)
+class AdminPlatformIntegrationTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun androidReadsPublishedOwnerChanges() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/krapiva-admin-fixture.json")
+            .let { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { JSONObject(it.readText()) }
+            }
+        val store = AccountStore(instrumentation.targetContext)
+        try {
+            val api = AccountApi(store)
+            runBlocking {
+                api.accept(JSONObject().put("userId", fixture.getString("userId"))
+                    .put("accessToken", fixture.getString("accessToken")))
+                val position = api.json("v1/positions/${fixture.getString("positionId")}")
+                assertEquals(fixture.getString("positionName"), position.getString("name"))
+                val venue = api.json("v1/venues/${fixture.getString("venueId")}")
+                assertEquals(fixture.getString("venueName"), venue.getString("name"))
+                val menu = api.json("v1/venues/${fixture.getString("venueId")}/menu").getJSONObject("menu")
+                val menuItem = menu.getJSONArray("items").getJSONObject(0)
+                assertEquals(fixture.getString("positionId"), menuItem.getString("positionId"))
+                assertEquals(fixture.getInt("price"), menuItem.getInt("price"))
+                val event = api.json("v1/venues/${fixture.getString("venueId")}/events").getJSONArray("items")
+                    .objects().first { it.getString("id") == fixture.getString("eventId") }
+                assertEquals(fixture.getString("eventTitle"), event.getString("title"))
+                assertEquals(fixture.getString("badgeTitle"), event.getJSONArray("badgeTitles").getString(0))
+                val item = api.json("v1/pets/catalog").getJSONArray("items").objects()
+                    .first { it.getString("id") == fixture.getString("itemId") }
+                assertEquals(fixture.getString("itemName"), item.getString("name"))
+                assertEquals(fixture.getInt("itemPrice"), item.getInt("price"))
+                assertTrue(api.bytes("v1/pets/art/${item.getString("assetHash")}").isNotEmpty())
+            }
+            compose.setContent { PlatformAnnouncements(api) }
+            val title = fixture.getString("notice")
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(title).assertIsDisplayed()
+        } finally {
+            store.close()
+        }
+    }
+}

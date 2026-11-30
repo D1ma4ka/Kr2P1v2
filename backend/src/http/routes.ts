@@ -1,3 +1,4 @@
+import {clientAnnouncementRoutes} from '../admin/platform-routes.js';
 import {accountDocuments} from '../legal/documents.js';
 import {requestDeletion} from '../identity/deletion.js';
 import {petRoutes} from '../pets/routes.js';
@@ -66,4 +67,5 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   await badgeRoutes(app,pool);
   await discoveryRoutes(app,pool,environment!=='production');
   await moderationRoutes(app,pool,environment!=='production');
+  clientAnnouncementRoutes(app,pool);
 }

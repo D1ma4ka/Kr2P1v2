@@ -1,3 +1,4 @@
+import {platformTools} from './platform.js';
 import {petShop} from './pet-shop.js';
 import {catalogImporter} from './catalog-import.js';
 const catalogFields = [
@@ -50,6 +51,7 @@ export function platformWorkflows(ui) {
   const {element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,session,render} = ui;
   const importer = catalogImporter(ui);
   const shop = petShop(ui,{field,form});
+  const platform = platformTools(ui,{field,form});
   const mayEdit = section => session().editable.includes(section);
   const route = (section,id) => '/work/'+section+'/'+id;
 
@@ -410,6 +412,7 @@ export function platformWorkflows(ui) {
   return {
     handles:section=>section in editors || restricted.has(section),
     shop,
+    platform,
     quick:()=>{
       const choices=Object.entries(editors).filter(([id])=>['catalog','events','badges'].includes(id)&&mayEdit(id))
         .map(([section,info])=>button(info.add,()=>editor(section)));

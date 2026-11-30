@@ -3,13 +3,13 @@ const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
   events:'Мероприятия', badges:'Достижения', pets:'Питомцы', wallet:'KrapiCoin', status:'Состояние сервисов',
-  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда',
+  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда', settings:'Настройки платформы', announcements:'Объявления',
 };
 const groups = [
   ['', ['overview','analytics']],
   ['Платформа', ['users','catalog','breweries','venues','events','badges','pets','wallet']],
   ['Модерация', ['reports','corrections','proposals']],
-  ['Управление', ['status','maintenance','team','audit','advanced']],
+  ['Управление', ['announcements','status','maintenance','settings','team','audit','advanced']],
 ];
 const roleLabels = {
   super_admin:'Владелец', administrator:'Администратор', moderator:'Модератор',
@@ -296,7 +296,8 @@ async function dashboard(container, latest, signal, target) {
   const metricsContent = layout('stack-sm',message('Загружаем показатели…'));
   const analyticsCard = card(metricTitle,undefined,metricsContent);
   const extra = layout('overview-pair');
-  container.append(analyticsCard, isHome ? extra : '');
+  const detail = layout('stack');
+  container.append(analyticsCard,isHome?extra:detail);
   if (isHome) {
     const quick = card('Быстрые действия',work.quick());
     const status = card('Состояние сервисов',link('status','Подробнее'),message('Проверяем доступность…'));
@@ -356,6 +357,7 @@ async function dashboard(container, latest, signal, target) {
       if (!from.value) from.value = result.range.from ?? result.range.to;
       if (!to.value) to.value = result.range.to;
       analyticsCard.dispatchEvent(new CustomEvent('metrics:ready',{detail:result.metrics}));
+      if (!isHome) void work.platform.analytics(detail,next,currentSignal,()=>latest()&&currentRequest===requestNumber);
     } catch (error) {
       if (!latest() || currentRequest !== requestNumber || error.name === 'AbortError') return;
       period = applied;
@@ -595,6 +597,8 @@ async function render(notification) {
     else if (target==='maintenance') await maintenancePage(container,latest,signal);
     else if (target==='advanced') advanced(container);
     else if (target==='pets'&&!id) await work.shop.page(container,latest,signal);
+    else if (target==='settings') await work.platform.settings(container,latest,signal);
+    else if (target==='announcements') await work.platform.announcements(container,latest,signal);
     else if (target==='wallet') await work.shop.walletPage(container,latest,signal);
     else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);

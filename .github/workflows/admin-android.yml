@@ -1,0 +1,84 @@
+name: KraPiva Admin Android integration
+on:
+  push:
+    branches: [p10/admin-panel]
+    paths: ['android/**', 'scripts/prepare_admin_device_fixture.mjs', '.github/workflows/admin-android.yml']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Build client and focused instrumentation
+        run: |
+          echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          cd android
+          ./gradlew -Pandroid.injected.build.abi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Publish synthetic changes through Admin API
+        run: |
+          python3 scripts/init_dev.py
+          docker compose up -d --wait db mailpit
+          mkdir -p work/admin-device
+          cd backend
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          node --env-file=../.env dist/src/db/migrate.js
+          nohup env PORT=53000 node --env-file=../.env dist/src/main.js > ../work/admin-device/api.log 2>&1 &
+          cd ..
+          curl --fail --silent --retry 15 --retry-connrefused http://127.0.0.1:53000/health/ready
+          node --env-file=.env scripts/prepare_admin_device_fixture.mjs
+      - name: Boot isolated Android emulator
+        timeout-minutes: 8
+        run: |
+          sdkmanager emulator 'system-images;android-35;default;x86_64'
+          export ANDROID_AVD_HOME="$PWD/work/admin-device/avd"
+          export ANDROID_EMULATOR_HOME="$PWD/work/admin-device/emulator"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_EMULATOR_HOME"
+          echo no | avdmanager create avd --name admin --package 'system-images;android-35;default;x86_64' --device pixel_2
+          runner=()
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            groups="$(id -G | tr ' ' ','),$(stat -c %g /dev/kvm)"
+            runner=(sudo -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$groups" --no-new-privs --reset-env)
+          fi
+          "${runner[@]}" env ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME"             "$ANDROID_HOME/emulator/emulator" -avd admin -port 5554 -accel on -no-window -no-audio -no-snapshot             -no-boot-anim -gpu swiftshader_indirect > work/admin-device/emulator.log 2>&1 &
+          emulator_pid=$!
+          for attempt in $(seq 1 90); do
+            ps -p "$emulator_pid" >/dev/null || { tail -40 work/admin-device/emulator.log; exit 1; }
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]]; then
+              python3 scripts/prepare_android_emulator.py
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify shared data on Android
+        run: |
+          adb push work/admin-device/fixture.json /data/local/tmp/krapiva-admin-fixture.json
+          adb install -t android/app/build/intermediates/apk/debug/app-debug.apk
+          adb install -t android/app/build/intermediates/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r -e class ru.krapiva.app.admin.AdminPlatformIntegrationTest             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/admin-device/result.txt
+          grep -F 'OK (1 test)' work/admin-device/result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: admin-android-test-result
+          path: work/admin-device/result.txt
+          if-no-files-found: ignore

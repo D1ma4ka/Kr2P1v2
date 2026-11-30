@@ -459,12 +459,12 @@
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L642](P10_10_REQUIREMENTS.md#L642) | Создай раздел управления системными сообщениями. | NOT IMPLEMENTED |
-| [L646](P10_10_REQUIREMENTS.md#L646) | Создание объявления. | NOT IMPLEMENTED |
-| [L647](P10_10_REQUIREMENTS.md#L647) | Предпросмотр. | NOT IMPLEMENTED |
-| [L648](P10_10_REQUIREMENTS.md#L648) | Выбор допустимой аудитории. | NOT IMPLEMENTED |
-| [L649](P10_10_REQUIREMENTS.md#L649) | Планирование времени публикации. | NOT IMPLEMENTED |
-| [L650](P10_10_REQUIREMENTS.md#L650) | Отмена запланированного объявления. | NOT IMPLEMENTED |
+| [L642](P10_10_REQUIREMENTS.md#L642) | Создай раздел управления системными сообщениями. | PASS |
+| [L646](P10_10_REQUIREMENTS.md#L646) | Создание объявления. | PASS |
+| [L647](P10_10_REQUIREMENTS.md#L647) | Предпросмотр. | PASS |
+| [L648](P10_10_REQUIREMENTS.md#L648) | Выбор допустимой аудитории. | PASS |
+| [L649](P10_10_REQUIREMENTS.md#L649) | Планирование времени публикации. | PASS |
+| [L650](P10_10_REQUIREMENTS.md#L650) | Отмена запланированного объявления. | PASS |
 | [L651](P10_10_REQUIREMENTS.md#L651) | История отправки. | NOT IMPLEMENTED |
 | [L652](P10_10_REQUIREMENTS.md#L652) | Информация о статусе доставки, если она реально доступна. | NOT IMPLEMENTED |
 | [L656](P10_10_REQUIREMENTS.md#L656) | Технические работы. | NOT IMPLEMENTED |
@@ -472,10 +472,10 @@
 | [L658](P10_10_REQUIREMENTS.md#L658) | Изменение правил сообщества. | NOT IMPLEMENTED |
 | [L659](P10_10_REQUIREMENTS.md#L659) | Новые возможности KraPiva. | NOT IMPLEMENTED |
 | [L660](P10_10_REQUIREMENTS.md#L660) | События платформы. | NOT IMPLEMENTED |
-| [L662](P10_10_REQUIREMENTS.md#L662) | Не отправлять сообщения без подтверждения администратора. | NOT IMPLEMENTED |
-| [L664](P10_10_REQUIREMENTS.md#L664) | Соблюдать пользовательские настройки уведомлений. | NOT IMPLEMENTED |
-| [L666](P10_10_REQUIREMENTS.md#L666) | Разделять обязательные системные сообщения и необязательные информационные рассылки. | NOT IMPLEMENTED |
-| [L668](P10_10_REQUIREMENTS.md#L668) | Если push-инфраструктура еще отсутствует, использовать существующий центр уведомлений и подготовить интерфейс для дальнейшего подключения push. | NOT IMPLEMENTED |
+| [L662](P10_10_REQUIREMENTS.md#L662) | Не отправлять сообщения без подтверждения администратора. | PASS |
+| [L664](P10_10_REQUIREMENTS.md#L664) | Соблюдать пользовательские настройки уведомлений. | PASS |
+| [L666](P10_10_REQUIREMENTS.md#L666) | Разделять обязательные системные сообщения и необязательные информационные рассылки. | PASS |
+| [L668](P10_10_REQUIREMENTS.md#L668) | Если push-инфраструктура еще отсутствует, использовать существующий центр уведомлений и подготовить интерфейс для дальнейшего подключения push. | PASS |
 
 ## 15. Аналитика
 
@@ -483,25 +483,25 @@
 | --- | --- | --- |
 | [L672](P10_10_REQUIREMENTS.md#L672) | Подготовь собственную базовую систему аналитики KraPiva. | NOT IMPLEMENTED |
 | [L674](P10_10_REQUIREMENTS.md#L674) | Не подключай платные аналитические сервисы. | PASS |
-| [L678](P10_10_REQUIREMENTS.md#L678) | DAU, WAU, MAU. | NOT IMPLEMENTED |
+| [L678](P10_10_REQUIREMENTS.md#L678) | DAU, WAU, MAU. | PASS |
 | [L679](P10_10_REQUIREMENTS.md#L679) | Регистрации. | PASS |
-| [L680](P10_10_REQUIREMENTS.md#L680) | Удержание пользователей. | NOT IMPLEMENTED |
-| [L681](P10_10_REQUIREMENTS.md#L681) | Воронка регистрации. | NOT IMPLEMENTED |
-| [L682](P10_10_REQUIREMENTS.md#L682) | Воронка первого полезного действия. | NOT IMPLEMENTED |
+| [L680](P10_10_REQUIREMENTS.md#L680) | Удержание пользователей. | PASS |
+| [L681](P10_10_REQUIREMENTS.md#L681) | Воронка регистрации. | PASS |
+| [L682](P10_10_REQUIREMENTS.md#L682) | Воронка первого полезного действия. | PASS |
 | [L683](P10_10_REQUIREMENTS.md#L683) | Популярность разделов. | NOT IMPLEMENTED |
 | [L684](P10_10_REQUIREMENTS.md#L684) | Использование сканера. | NOT IMPLEMENTED |
 | [L685](P10_10_REQUIREMENTS.md#L685) | Количество успешных и неуспешных поисков. | NOT IMPLEMENTED |
-| [L686](P10_10_REQUIREMENTS.md#L686) | Использование социальных функций. | NOT IMPLEMENTED |
-| [L687](P10_10_REQUIREMENTS.md#L687) | Подписки на организации. | NOT IMPLEMENTED |
+| [L686](P10_10_REQUIREMENTS.md#L686) | Использование социальных функций. | PASS |
+| [L687](P10_10_REQUIREMENTS.md#L687) | Подписки на организации. | PASS |
 | [L688](P10_10_REQUIREMENTS.md#L688) | Использование питомцев. | NOT IMPLEMENTED |
 | [L689](P10_10_REQUIREMENTS.md#L689) | Популярность предметов магазина. | NOT IMPLEMENTED |
 | [L690](P10_10_REQUIREMENTS.md#L690) | Динамика модерации. | NOT IMPLEMENTED |
 | [L691](P10_10_REQUIREMENTS.md#L691) | Производительность основных API. | NOT IMPLEMENTED |
 | [L695](P10_10_REQUIREMENTS.md#L695) | Выбор периода. | PASS |
-| [L696](P10_10_REQUIREMENTS.md#L696) | Сравнение периодов. | NOT IMPLEMENTED |
-| [L697](P10_10_REQUIREMENTS.md#L697) | Графики. | NOT IMPLEMENTED |
-| [L698](P10_10_REQUIREMENTS.md#L698) | Таблицы. | NOT IMPLEMENTED |
-| [L699](P10_10_REQUIREMENTS.md#L699) | Экспорт разрешенной агрегированной статистики в CSV. | NOT IMPLEMENTED |
+| [L696](P10_10_REQUIREMENTS.md#L696) | Сравнение периодов. | PASS |
+| [L697](P10_10_REQUIREMENTS.md#L697) | Графики. | PASS |
+| [L698](P10_10_REQUIREMENTS.md#L698) | Таблицы. | PASS |
+| [L699](P10_10_REQUIREMENTS.md#L699) | Экспорт разрешенной агрегированной статистики в CSV. | PASS |
 | [L701](P10_10_REQUIREMENTS.md#L701) | Документировать методику расчета каждого показателя. | NOT IMPLEMENTED |
 | [L703](P10_10_REQUIREMENTS.md#L703) | Не показывать вымышленные значения при отсутствии данных. | PASS |
 | [L705](P10_10_REQUIREMENTS.md#L705) | Не собирать содержимое личных сообщений, точную геолокацию, пароли, токены или другие избыточные персональные данные ради аналитики. | PASS |
@@ -511,19 +511,19 @@
 
 | Строка | Критерий | Статус |
 | --- | --- | --- |
-| [L711](P10_10_REQUIREMENTS.md#L711) | Создай административный раздел конфигурации приложения. | NOT IMPLEMENTED |
-| [L715](P10_10_REQUIREMENTS.md#L715) | Feature Flags. | NOT IMPLEMENTED |
-| [L716](P10_10_REQUIREMENTS.md#L716) | Доступностью отдельных функций. | NOT IMPLEMENTED |
+| [L711](P10_10_REQUIREMENTS.md#L711) | Создай административный раздел конфигурации приложения. | PASS |
+| [L715](P10_10_REQUIREMENTS.md#L715) | Feature Flags. | PASS |
+| [L716](P10_10_REQUIREMENTS.md#L716) | Доступностью отдельных функций. | PASS |
 | [L717](P10_10_REQUIREMENTS.md#L717) | Режимом технических работ. | PASS |
-| [L718](P10_10_REQUIREMENTS.md#L718) | Минимальной поддерживаемой версией клиента. | NOT IMPLEMENTED |
+| [L718](P10_10_REQUIREMENTS.md#L718) | Минимальной поддерживаемой версией клиента. | PASS |
 | [L719](P10_10_REQUIREMENTS.md#L719) | Рекомендуемой версией клиента. | NOT IMPLEMENTED |
-| [L720](P10_10_REQUIREMENTS.md#L720) | Системными объявлениями. | NOT IMPLEMENTED |
+| [L720](P10_10_REQUIREMENTS.md#L720) | Системными объявлениями. | PASS |
 | [L721](P10_10_REQUIREMENTS.md#L721) | Безопасными настройками каталога. | NOT IMPLEMENTED |
 | [L722](P10_10_REQUIREMENTS.md#L722) | Настройками магазина питомцев. | NOT IMPLEMENTED |
 | [L723](P10_10_REQUIREMENTS.md#L723) | Допустимыми ограничениями пользовательских действий. | NOT IMPLEMENTED |
-| [L725](P10_10_REQUIREMENTS.md#L725) | Использовать типизированные и валидируемые параметры. | NOT IMPLEMENTED |
+| [L725](P10_10_REQUIREMENTS.md#L725) | Использовать типизированные и валидируемые параметры. | PASS |
 | [L727](P10_10_REQUIREMENTS.md#L727) | Перед изменением критической настройки показывать возможные последствия. | PASS |
-| [L729](P10_10_REQUIREMENTS.md#L729) | Хранить версии конфигурации и историю изменений. | NOT IMPLEMENTED |
+| [L729](P10_10_REQUIREMENTS.md#L729) | Хранить версии конфигурации и историю изменений. | PASS |
 | [L731](P10_10_REQUIREMENTS.md#L731) | Предусмотреть возможность отката к предыдущей рабочей конфигурации. | PASS |
 | [L733](P10_10_REQUIREMENTS.md#L733) | Не показывать и не редактировать секреты инфраструктуры через обычную административную панель. | PASS |
 
@@ -624,8 +624,8 @@
 | [L852](P10_10_REQUIREMENTS.md#L852) | Изменение цен. | PASS |
 | [L853](P10_10_REQUIREMENTS.md#L853) | Корректировки KrapiCoin. | PASS |
 | [L854](P10_10_REQUIREMENTS.md#L854) | Журналирование. | PASS |
-| [L855](P10_10_REQUIREMENTS.md#L855) | Системные уведомления. | NOT IMPLEMENTED |
-| [L856](P10_10_REQUIREMENTS.md#L856) | Feature Flags. | NOT IMPLEMENTED |
+| [L855](P10_10_REQUIREMENTS.md#L855) | Системные уведомления. | PASS |
+| [L856](P10_10_REQUIREMENTS.md#L856) | Feature Flags. | PASS |
 | [L857](P10_10_REQUIREMENTS.md#L857) | Откат конфигурации. | PASS |
 | [L858](P10_10_REQUIREMENTS.md#L858) | Адаптивность веб-интерфейса. | PASS |
 | [L862](P10_10_REQUIREMENTS.md#L862) | Создание позиции через Admin и ее появление в каталоге. | NOT IMPLEMENTED |

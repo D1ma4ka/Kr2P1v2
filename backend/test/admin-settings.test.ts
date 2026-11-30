@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import {buildApp} from '../src/app.js';
+import {readConfig} from '../src/config.js';
+import {migrate} from '../src/db/migrate.js';
+import {bootstrapAdmin} from '../src/admin/auth.js';
+import {factorCode} from '../src/admin/totp.js';
+import {testDatabase} from './database.js';
+import {fixtures} from './fixtures.js';
+
+test('platform settings rollback, minimum versions, announcements and aggregate activity use real data',async t=>{
+ const db=await testDatabase();
+ await migrate(db.pool);
+ const f=await fixtures(db.pool);
+ const key=randomBytes(32),factor=randomBytes(20),password=randomBytes(24).toString('base64url'),origin='http://127.0.0.1:53000';
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
+ t.after(async()=>{await app.close();await db.close();});
+ await bootstrapAdmin(db.pool,key,'owner',password,factor);
+ let now=Date.now();
+ t.mock.method(Date,'now',()=>now);
+ const code=()=>factorCode(factor,Math.floor(now/30_000));
+ const proof=()=>{now+=30_000;return {password,code:code()};};
+ let cookie='';
+ const request=async(method:'GET'|'POST'|'PUT',url:string,status=200,body?:object,mobileVersion?:number)=>{
+  const response=await app.inject({url,method,headers:url.startsWith('/v1/')?{
+   authorization:'Bearer '+f.a.token,...(mobileVersion!==undefined?{'x-krapiva-version-code':String(mobileVersion)}:{}),
+  }:{origin,cookie},...(body?{payload:body}:{})});
+  assert.equal(response.statusCode,status,response.body);
+  return response;
+ };
+ cookie=String((await request('POST','/admin/api/login',204,{login:'owner',password,code:code()})).headers['set-cookie']).split(';')[0]!;
+
+ await db.pool.query(`UPDATE users SET created_at=now()-interval '10 days',email_verified_at=now()-interval '10 days' WHERE id=$1`,[f.a.id]);
+ const checkin=(await db.pool.query(`INSERT INTO checkins(user_id,position_id,occurred_at,created_at)
+  VALUES($1,$2,now()-interval '9 days',now()-interval '9 days') RETURNING id`,[f.a.id,f.position])).rows[0].id;
+ await db.pool.query("INSERT INTO reactions(actor_user_id,checkin_id,type) VALUES($1,$2,'toast')",[f.b.id,checkin]);
+ const analytics=(await request('GET','/admin/api/analytics/detail?period=30')).json();
+ assert.ok(analytics.wau>0&&analytics.mau>=analytics.wau);
+ assert.equal(analytics.reactions,1);
+ assert.equal(analytics.retention[0].returned,1);
+ assert.equal(analytics.funnel.engaged,1);
+ assert.ok(analytics.chart.length>=2);
+
+ const settings='/admin/api/settings';
+ const change={social:false,pets:false,nearby:true,minimum:4,recommended:6};
+ await request('POST',settings,200,{...proof(),version:1,reason:'Проверка настроек',settings:change});
+ assert.equal((await request('GET','/v1/client-settings')).json().minimum,4);
+ assert.equal((await request('GET','/v1/me',426,undefined,3)).json().error.code,'CLIENT_UPDATE_REQUIRED');
+ assert.equal((await request('GET','/v1/pets/catalog',503,undefined,4)).json().error.code,'FEATURE_UNAVAILABLE');
+ await request('POST',settings,409,{...proof(),version:1,reason:'Устаревшие настройки',settings:change});
+ await request('POST',settings,200,{...proof(),version:2,reason:'Откат настроек',settings:{undoTo:1}});
+ assert.equal((await request('GET','/v1/client-settings')).json().version,3);
+ await request('GET','/v1/pets/catalog');
+
+ const announce='/admin/api/announcements/'+randomUUID();
+ const list='/v1/me/platform-announcements';
+ const settingsMobile='/v1/me/platform-announcement-preference';
+ const item={title:'Тестовое объявление',body:'Сообщение для синтетического аккаунта',startsAt:new Date(now-30_000_000).toISOString(),
+  endsAt:null,required:false,state:'published',audience:'all',version:0};
+ await request('PUT',announce,200,{...proof(),...item});
+ assert.deepEqual((await request('GET',list)).json().items,[]);
+ await request('PUT',settingsMobile,200,{enabled:true});
+ assert.equal((await request('GET',list)).json().items[0].title,item.title);
+ await request('PUT',announce,200,{...proof(),...item,version:1,state:'cancelled'});
+ assert.deepEqual((await request('GET',list)).json().items,[]);
+ await request('PUT','/admin/api/announcements/'+randomUUID(),200,{...proof(),...item,required:true});
+ await request('PUT',settingsMobile,200,{enabled:false});
+ assert.equal((await request('GET',list)).json().items.length,1);
+});

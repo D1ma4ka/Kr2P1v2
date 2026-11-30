@@ -43,6 +43,7 @@ import java.util.UUID
     LaunchedEffect(api){action{}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
+        PlatformAnnouncements(api)
         openCheckin?.let {
             CheckinTagNotifications(api, it)
             ru.krapiva.app.social.ReactionNotifications(api, it)

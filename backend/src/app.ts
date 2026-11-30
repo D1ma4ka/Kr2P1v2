@@ -1,5 +1,6 @@
 import {adminRoutes} from './admin/routes.js';
-import {maintenance} from './admin/maintenance.js';
+import {guardClient,platformState} from './admin/platform-settings.js';
+import {clientSettingsRoutes} from './admin/platform-routes.js';
 import {publicDocuments} from './legal/documents.js';
 import {databaseReady} from "./db/readiness.js";
 import type { MediaService } from "./media/service.js";
@@ -67,14 +68,16 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
   if (pool) {
     const maintenanceExceptions = new Set(['/v1/auth/deletion-request','/v1/me/deletion-request',
       '/v1/auth/login','/v1/auth/refresh','/v1/auth/forgot-password','/v1/auth/reset-password',
-      '/v1/auth/reset-password-code','/v1/session']);
+      '/v1/auth/reset-password-code','/v1/session','/v1/client-settings','/v1/me/platform-announcements']);
     app.addHook('onRequest', async (request, reply) => {
       const route = request.routeOptions.url;
       if (!route?.startsWith('/v1/') || maintenanceExceptions.has(route)) return;
-      if ((await maintenance(pool)).enabled) {
+      const platform = await platformState(pool);
+      if (platform.maintenance) {
         reply.header('Retry-After', '300');
         throw new ApiError(503, 'MAINTENANCE', 'Идут технические работы. Повторите немного позже');
       }
+      guardClient(route,request.headers['x-krapiva-version-code'],platform);
     });
     const sender=mail??accountMailer({...process.env,NODE_ENV:config.environment});
     if(!mail) app.addHook('onClose',async()=>sender.close());
@@ -92,6 +95,7 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
       });
       api.register(async secured => foundationRoutes(secured,pool,media,config.environment,config.approvedLegalVersion));
     });
+    app.register(async settings=>clientSettingsRoutes(settings,pool));
   }
   return app;
 }

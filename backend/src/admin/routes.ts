@@ -1,3 +1,4 @@
+import {platformRoutes} from './platform-routes.js';
 import {contentRoutes} from './content-routes.js';
 import {importRoutes} from './import-routes.js';
 import {manageRoutes} from './manage-routes.js';
@@ -52,6 +53,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   for (const [route, file, type] of [
     ['/admin', 'index.html', 'text/html; charset=utf-8'],
     ['/admin/', 'index.html', 'text/html; charset=utf-8'],
+    ['/admin/platform.js', 'platform.js', 'text/javascript; charset=utf-8'],
     ['/admin/pet-shop.js', 'pet-shop.js', 'text/javascript; charset=utf-8'],
     ['/admin/catalog-import.js', 'catalog-import.js', 'text/javascript; charset=utf-8'],
     ['/admin/workflows.js', 'workflows.js', 'text/javascript; charset=utf-8'],
@@ -131,6 +133,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   manageRoutes(app,path,pool,config.totpKey,allowTest,current);
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
+  platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

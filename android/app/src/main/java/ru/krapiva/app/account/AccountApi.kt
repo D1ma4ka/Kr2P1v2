@@ -56,6 +56,7 @@ class AccountApi(private val store: AccountStore) {
             connection.instanceFollowRedirects = false
             if (requestId != null) connection.setRequestProperty("Idempotency-Key", requestId)
             connection.setRequestProperty("Accept", "application/json, image/jpeg")
+            connection.setRequestProperty("X-KraPiva-Version-Code", BuildConfig.VERSION_CODE.toString())
             if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
             if (payload != null) {
                 connection.doOutput = true; connection.setRequestProperty("Content-Type", contentType)

@@ -84,6 +84,9 @@ try {
   await page.getByLabel('Конец',{exact:true}).fill('2026-11-30');
   await page.getByRole('button',{name:'Показать',exact:true}).click();
   await page.getByText('01.11.2026 — 30.11.2026 · Москва',{exact:true}).waitFor();
+  await heading('Активность и социальные функции').waitFor();
+  await page.getByRole('button',{name:'Сравнить с предыдущим периодом',exact:true}).click();
+  await page.getByText('0 → 0',{exact:true}).first().waitFor();
   await screenshot('analytics');
   await page.getByRole('button',{name:'Добавить раздел в избранное'}).click();
   await heading('Избранное').waitFor();
@@ -230,6 +233,21 @@ try {
   }
   assert.equal(snapshots.size,5);
   await screenshot('pet-fitting');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await page.getByRole('link',{name:'Настройки платформы',exact:true}).click();
+  await page.getByRole('button',{name:'Изменить настройки',exact:true}).click();
+  await dialog.getByLabel('Питомцы',{exact:true}).uncheck();
+  await dialog.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await dialog.getByText('Настройки вступят в силу',{exact:false}).waitFor();
+  await screenshot('platform-settings');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await page.getByRole('link',{name:'Объявления',exact:true}).click();
+  await page.getByRole('button',{name:'Создать объявление',exact:true}).click();
+  await dialog.getByLabel('Заголовок',{exact:true}).fill('Объявление на тестовом стенде');
+  await dialog.getByLabel('Текст объявления',{exact:true}).fill('Проверка предпросмотра объявления');
+  await dialog.getByRole('button',{name:'Предпросмотр',exact:true}).click();
+  await dialog.getByRole('heading',{name:'Объявление на тестовом стенде',exact:true}).waitFor();
+  await screenshot('announcement-preview');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('button',{name:'Тёмная тема',exact:true}).click();
   await page.setViewportSize({width:390,height:844});

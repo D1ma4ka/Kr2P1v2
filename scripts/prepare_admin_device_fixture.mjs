@@ -1,0 +1,76 @@
+import {randomBytes,randomUUID} from 'node:crypto';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {setTimeout} from 'node:timers/promises';
+import {fixtures} from '../backend/dist/src/operations/synthetic.js';
+import {createPool} from '../backend/dist/src/db/pool.js';
+import {bootstrapAdmin} from '../backend/dist/src/admin/auth.js';
+import {factorCode} from '../backend/dist/src/admin/totp.js';
+
+const origin='http://127.0.0.1:53000';
+if (process.env.NODE_ENV!=='development'||process.env.KRAPIVA_ADMIN_ORIGIN!==origin||
+ new URL(process.env.DATABASE_URL).hostname!=='127.0.0.1') throw new Error('Isolated development fixture only');
+const sharp=createRequire(new URL('../backend/package.json',import.meta.url))('sharp');
+const pool=createPool(process.env.DATABASE_URL);
+const key=Buffer.from(process.env.KRAPIVA_ADMIN_TOTP_KEY,'hex');
+const factor=randomBytes(20),password=randomBytes(24).toString('base64url');
+let step=-1,cookie='';
+async function proof() {
+ const now=()=>Math.floor(Date.now()/30_000);
+ if(step>=now()+1) await setTimeout(step*30_000-Date.now()+100);
+ step=Math.max(step+1,now()-1);
+ return {password,code:factorCode(factor,step)};
+}
+async function write(path,body,method='PUT') {
+ const response=await fetch(origin+'/admin/api'+path,{
+  method,headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify(body),
+ });
+ if(!response.ok) throw new Error('Synthetic Admin write failed at '+path+' ('+response.status+')');
+ if(response.status===204) {
+  cookie=response.headers.get('set-cookie')?.split(';')[0]??cookie;
+  return;
+ }
+ return response.json();
+}
+
+try {
+ const f=await fixtures(pool,'admindevice');
+ const login='device-owner';
+ await bootstrapAdmin(pool,key,login,password,factor);
+ await write('/login',{login,...await proof()},'POST');
+ const breweryId=randomUUID(),positionId=randomUUID(),venueId=randomUUID(),sectionId=randomUUID(),eventId=randomUUID(),badgeId=randomUUID();
+ const source='Синтетическая проверка KraPiva Admin';
+ const registry={positionName:'Пиво из панели',venueName:'Заведение из панели',eventTitle:'Мероприятие из панели',
+  badgeTitle:'Медаль из панели',itemName:'Предмет из панели',notice:'Объявление из панели'};
+ await write('/work/breweries/'+breweryId,{version:'',name:'Пивоварня из панели',country:null,city:null,address:null,website:null,
+  description:null,source,verified:true});
+ await write('/work/catalog/'+positionId,{version:'',name:registry.positionName,breweryId,styleName:null,abv:5,ibu:null,
+  description:null,packaging:'Банка',volumeMl:500,edition:null,variant:null,source,barcodes:[],published:true});
+ await write('/work/venues/'+venueId,{version:0,name:registry.venueName,type:'bar',city:'Тестоград',country:null,address:null,source,
+  latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,testOnly:true,
+  verified:true,openingHours:null,contacts:null,menuNotice:null});
+ const price=150;
+ await write('/work/venues/'+venueId+'/menu',{expectedRevision:0,source,sections:[{id:sectionId,name:'Основное'}],
+  items:[{positionId,sectionId,ordinal:0,price,currency:'RUB',volumeMl:500,servingFormat:'Бокал',available:true}]});
+ await write('/work/venues/'+venueId+'/menu/publish',{version:1,...await proof()},'POST');
+ const startsAt=new Date(Date.now()+3600_000).toISOString(),endsAt=new Date(Date.now()+86_400_000).toISOString();
+ await write('/work/events/'+eventId,{version:0,venueId,title:registry.eventTitle,description:source,source,
+  organizer:null,startsAt,endsAt,adminState:'published'});
+ await write('/work/badges/'+badgeId,{version:0,venueId,eventId,title:registry.badgeTitle,description:source,
+  startsAt,endsAt,active:true});
+ const itemId='admin_device_art';
+ const art=(await sharp({create:{width:24,height:24,channels:4,background:'#77a953'}}).webp().toBuffer()).toString('base64');
+ const item={name:registry.itemName,description:source,kind:'decor',category:'decor',rarity:'common',
+  slots:['table_top'],enabled:true,availableFrom:null,availableUntil:null,partnerId:null};
+ const draft=await write('/work/pets/shop/'+itemId,{...item,price:16,version:'',art,rightsConfirmed:true,...await proof()});
+ await write('/work/pets/shop/'+itemId,{...item,price:22,version:draft.version,...await proof()});
+ await write('/announcements/'+randomUUID(),{version:0,title:registry.notice,body:source,required:true,
+  audience:'all',state:'published',startsAt:new Date(Date.now()-5_000).toISOString(),endsAt:null,...await proof()});
+ await mkdir('work/admin-device',{recursive:true});
+ await writeFile('work/admin-device/fixture.json',JSON.stringify({
+  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,userId:f.a.id,accessToken:f.a.token,
+ }),{flag:'wx',mode:0o600});
+ console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
+} finally {
+ await pool.end();
+}
