@@ -16,6 +16,7 @@ const sources = {
     WHERE NOT is_test OR $3::boolean`,
   reports: `SELECT r.id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
+    WHEN 'photo' THEN 'Жалоба на фото'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
     subject_id::text AS detail, status AS state,subject_type,r.created_at,priority,
     a.id AS reviewer,a.login AS "assignedLogin" FROM reports r LEFT JOIN admin_accounts a

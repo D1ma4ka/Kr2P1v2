@@ -108,7 +108,12 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     } }
                 } }
                 if(state.page == SocialPage.DETAIL) state.data?.let { row -> item {
-                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null, { model.react(row.getString("id"), it) }, openCompanion = { model.open(SocialPage.PROFILE, it) })
+                    val reportPhotos = row.text("visibility") == "public" && row.getString("userId") != userId
+                    SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null,
+                        { model.react(row.getString("id"), it) }, openCompanion = { model.open(SocialPage.PROFILE, it) },
+                        reportPhoto = { photoId ->
+                            if(reportPhotos) ru.krapiva.app.moderation.ReportAction(api,"photo",photoId,expired,"Пожаловаться на фото")
+                        })
                     if(row.text("venueId")!=null)TextButton({onVenue(row.getString("venueId"))}){Text("Открыть место")}
                     if(row.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"checkin",row.getString("id"),expired)
                     TextButton({ onPosition(row.getString("positionId")) },enabled = !state.busy) { Text("Открыть позицию") }
@@ -168,7 +173,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     }
     remove?.let { (id,friend) -> AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { remove = null },title = { Text(if(friend)"Удалить из друзей?" else "Удалить комментарий?") },text = { Text(if(friend)"Доступ к записям для друзей прекратится. Для новой дружбы потребуется заявка." else "Комментарий исчезнет из обсуждения.") },confirmButton = { TextButton({ remove = null;if(friend)model.removeFriend(id)else model.removeComment(id) }) { Text("Удалить") } },dismissButton = { TextButton({ remove = null }) { Text("Отмена") } }) }
 }
-@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onReact: (String?) -> Unit, openCompanion: (String) -> Unit) {
+@Composable private fun SocialCheckin(row: JSONObject,api: AccountApi,revision: Int,enabled: Boolean,onUser: () -> Unit,onDetail: (() -> Unit)?,onReact: (String?) -> Unit, openCompanion: (String) -> Unit,
+    reportPhoto: @Composable (String) -> Unit = {},
+) {
     val preview = row.optJSONObject("commentPreview")
     ClubCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -191,7 +198,10 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         key(row.getString("id"),revision) {
             val photos=row.getJSONArray("mediaIds").strings()
             if(photos.isEmpty()) ClubPhoto(api,null,"Без фотографии",Modifier.fillMaxWidth().height(140.dp))
-            else for(id in if(onDetail == null) photos else photos.take(1)) SocialPhoto(api,id,"Фото в ленте")
+            else for(id in if(onDetail == null) photos else photos.take(1)) key(id) {
+                SocialPhoto(api,id,"Фото в ленте")
+                reportPhoto(id)
+            }
             if(onDetail != null && photos.size>1) TextButton(onDetail,enabled = enabled) {Text("Все фото (${photos.size})")}
         }
         row.text("body")?.let {Text(it,fontStyle = FontStyle.Italic)}

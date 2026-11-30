@@ -13,9 +13,9 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.ApiFailure
 import java.util.UUID
 
-@Composable fun ReportAction(api: AccountApi,type: String,id: String,expired: ()->Unit={}) {
+@Composable fun ReportAction(api: AccountApi,type: String,id: String,expired: ()->Unit={},buttonLabel: String="Пожаловаться") {
     var open by rememberSaveable(type,id) {mutableStateOf(false)}
-    TextButton({open=true}) {Text("Пожаловаться")}
+    TextButton({open=true}) {Text(buttonLabel)}
     if(open)ReportDialog(api,type,id,expired){open=false}
 }
 @Composable private fun ReportDialog(api: AccountApi,type: String,id: String,expired: ()->Unit,close: ()->Unit) {

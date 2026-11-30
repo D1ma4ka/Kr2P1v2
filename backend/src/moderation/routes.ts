@@ -2,7 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import * as r from './repository.js';
-const subject={type:'string',enum:['user','checkin','comment','venue','position']};
+const subject={type:'string',enum:r.reportSubjects};
 const reportFields={id:s.uuid,subjectType:subject,subjectId:s.uuid,reason:{type:'string'},status:{type:'string'},version:s.version,createdAt:s.timestamp};
 const reason={type:'string',minLength:1,maxLength:2000,pattern:'\\S'},role={type:'string',enum:['user','moderator','admin']};
 export async function moderationRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean) {

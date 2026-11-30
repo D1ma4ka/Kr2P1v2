@@ -403,7 +403,7 @@ function listing(container, target, id, latest, signal) {
   const states=listStates[target]&&options('Статус',{'':'Все статусы',
     ...Object.fromEntries(listStates[target].map(key=>[key,stateLabels[key]]))});
   const subject=target==='reports'&&options('Тип жалобы',{'':'Все типы',user:'Профили',checkin:'Чекины',
-    comment:'Комментарии',venue:'Заведения',position:'Позиции'});
+    comment:'Комментарии',photo:'Фотографии',venue:'Заведения',position:'Позиции'});
   const priority=target==='reports'&&options('Приоритет',{'':'Все приоритеты',...reportPriorityLabels});
   const assignment=target==='reports'&&options('Ответственный',{'':'Все ответственные',mine:'Назначены мне',unassigned:'Без ответственного'});
   const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые'});

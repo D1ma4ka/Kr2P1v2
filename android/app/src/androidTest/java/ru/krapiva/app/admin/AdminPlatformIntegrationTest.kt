@@ -1,9 +1,12 @@
 package ru.krapiva.app.admin
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -16,6 +19,7 @@ import org.junit.runner.RunWith
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.diary.objects
+import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.offline.PlatformAnnouncements
 
 @RunWith(AndroidJUnit4::class)
@@ -53,10 +57,23 @@ class AdminPlatformIntegrationTest {
                 assertEquals(fixture.getInt("itemPrice"), item.getInt("price"))
                 assertTrue(api.bytes("v1/pets/art/${item.getString("assetHash")}").isNotEmpty())
             }
-            compose.setContent { PlatformAnnouncements(api) }
+            val photoId = fixture.getString("photoId")
+            runBlocking { assertTrue(api.bytes("v1/media/$photoId").isNotEmpty()) }
+            compose.setContent {
+                Column {
+                    ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
+                    PlatformAnnouncements(api)
+                }
+            }
             val title = fixture.getString("notice")
             compose.waitUntil(15_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertIsDisplayed()
+            compose.onNodeWithText("Пожаловаться на фото").performClick()
+            compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на фото")
+            compose.onNodeWithText("Отправить", ignoreCase = false).performClick()
+            val accepted = "Жалоба принята сервером"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(accepted).assertIsDisplayed()
         } finally {
             store.close()
         }

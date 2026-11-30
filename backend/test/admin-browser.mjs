@@ -50,9 +50,22 @@ try {
   await bootstrapAdmin(db.pool,key,'review-owner',password,factor);
   const storage = new FileStorage(mediaRoot);
   await storage.initialize();
-  app = buildApp(config,db.pool,new MediaService(db.pool,storage));
+  const media = new MediaService(db.pool,storage);
+  const sourceImage = await sharp({create:{width:60,height:48,channels:3,background:'#ca9951'}}).png().toBuffer();
+  const photo = await media.upload(f.a.id,sourceImage,'image/png');
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[f.a.id]);
+  const publicCheckin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
+    [f.a.id,f.position])).rows[0].id;
+  await media.attach(f.a.id,publicCheckin,1,[photo.id]);
+  app = buildApp(config,db.pool,media);
   const url = await app.listen({host:'127.0.0.1',port:0});
   config.admin.current.origin = url;
+  const photoReport=randomUUID();
+  const submitted=await fetch(url+'/v1/reports/'+photoReport,{
+    method:'PUT',headers:{authorization:'Bearer '+f.b.token,'content-type':'application/json'},
+    body:JSON.stringify({subjectType:'photo',subjectId:photo.id,reason:'Синтетическая жалоба для браузерной проверки'}),
+  });
+  assert.equal(submitted.status,200);
   browser = await chromium.launch({executablePath,headless:true});
   const page = await browser.newPage({viewport:{width:1366,height:900},locale:'ru-RU',colorScheme:'light'});
   page.setDefaultTimeout(8000);
@@ -61,6 +74,13 @@ try {
   await mkdir(shots,{recursive:true});
   const screenshot = name => page.screenshot({path:join(shots,name+'.png'),fullPage:true,animations:'disabled'});
   const heading = name => page.getByRole('heading',{name,exact:true});
+  const dialog = page.getByRole('dialog');
+  const confirm = async label => {
+    await dialog.getByLabel('Пароль',{exact:true}).fill(password);
+    await dialog.getByLabel('Свежий код',{exact:true}).fill(await freshCode());
+    await dialog.getByRole('button',{name:label,exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+  };
   await page.goto(url+'/admin/');
   await heading('Вход в панель').waitFor();
   await screenshot('login');
@@ -126,6 +146,23 @@ try {
   await page.getByLabel('Ответственный',{exact:true}).selectOption('mine');
   await page.getByText('Срочная · review-owner',{exact:true}).waitFor();
   await screenshot('moderation-queue');
+  assert.equal((await fetch(url+'/admin/api/work/reports/'+photoReport+'/photo')).status,401);
+  await page.getByLabel('Ответственный',{exact:true}).selectOption('');
+  await page.getByLabel('Тип жалобы',{exact:true}).selectOption('photo');
+  await page.getByRole('link',{name:'Жалоба на фото',exact:true}).click();
+  const reportedPhoto=page.getByAltText('Фотография, на которую поступила жалоба');
+  await reportedPhoto.waitFor();
+  await page.waitForFunction(()=>document.querySelector('.record-photo')?.naturalWidth>0);
+  await screenshot('reported-photo');
+  const publicPhoto=()=>fetch(url+'/v1/media/'+photo.id,{headers:{authorization:'Bearer '+f.b.token}});
+  await page.getByRole('button',{name:'Скрыть фотографию',exact:true}).click();
+  await dialog.getByLabel('Причина решения',{exact:true}).fill('Синтетическое решение');
+  await confirm('Скрыть фотографию');
+  assert.equal((await publicPhoto()).status,404);
+  await page.getByRole('button',{name:'Восстановить фотографию',exact:true}).click();
+  await dialog.getByLabel('Причина решения',{exact:true}).fill('Синтетический пересмотр');
+  await confirm('Восстановить фотографию');
+  assert.equal((await publicPhoto()).status,200);
 
   await page.getByRole('button',{name:/Активное окружение/}).click();
   await page.getByRole('button',{name:'Недоступный стенд',exact:true}).click();
@@ -136,15 +173,8 @@ try {
   await page.getByRole('link',{name:'Главная',exact:true}).click();
   await page.getByRole('link',{name:'Управлять техработами',exact:true}).click();
   await page.getByRole('button',{name:'Включить техработы',exact:true}).click();
-  const dialog = page.getByRole('dialog');
   await dialog.getByText('Основные функции приложения станут временно недоступны.',{exact:false}).waitFor();
   await screenshot('maintenance-confirmation');
-  const confirm = async label => {
-    await dialog.getByLabel('Пароль',{exact:true}).fill(password);
-    await dialog.getByLabel('Свежий код',{exact:true}).fill(await freshCode());
-    await dialog.getByRole('button',{name:label,exact:true}).click();
-    await dialog.waitFor({state:'hidden'});
-  };
   await confirm('Включить техработы');
   const appUrl = url+'/v1/me';
   const client = {headers:{authorization:'Bearer '+f.a.token}};

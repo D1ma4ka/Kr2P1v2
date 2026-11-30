@@ -47492,6 +47492,7 @@ paths:
                     - comment
                     - venue
                     - position
+                    - photo
                 subjectId:
                   type: string
                   format: uuid
@@ -47533,6 +47534,7 @@ paths:
                       - comment
                       - venue
                       - position
+                      - photo
                   subjectId:
                     type: string
                     format: uuid
@@ -47838,6 +47840,7 @@ paths:
                             - comment
                             - venue
                             - position
+                            - photo
                         subjectId:
                           type: string
                           format: uuid
@@ -48158,6 +48161,7 @@ paths:
                       - comment
                       - venue
                       - position
+                      - photo
                   subjectId:
                     type: string
                     format: uuid

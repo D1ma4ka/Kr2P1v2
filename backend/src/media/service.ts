@@ -60,6 +60,12 @@ export class MediaService {
   if(!rows[0]) throw notFound();
   return this.storage.get(rows[0].storage_key);
  }
+ async getReportedPhoto(report:string) {
+  const {rows}=await this.pool.query(`SELECT m.thumbnail_key FROM reports r JOIN media_assets m ON m.id=r.subject_id
+   WHERE r.id=$1 AND r.subject_type='photo' AND m.owner_id IS NOT NULL AND m.deleted_at IS NULL`,[report]);
+  if(!rows[0]?.thumbnail_key) throw notFound();
+  return this.storage.get(rows[0].thumbnail_key);
+ }
  async uploadCatalogImage(actor:AdminPrincipal,section:MediaSection,record:string,allowTest:boolean,source:string,
   input:Buffer,contentType:string) {
   await authorizeOperator(this.pool,actor,section);

@@ -69,9 +69,22 @@ try {
  await write('/work/pets/shop/'+itemId,{...item,price:22,version:draft.version,...await proof()});
  await write('/announcements/'+randomUUID(),{version:0,title:registry.notice,body:source,required:true,
   audience:'all',state:'published',startsAt:new Date(Date.now()-5_000).toISOString(),endsAt:null,...await proof()});
+ const normalizedImage=await sharp({create:{width:24,height:24,channels:3,background:'#74a466'}}).png().toBuffer();
+ const authorHeaders={authorization:'Bearer '+f.b.token};
+ const upload=await fetch(origin+'/v1/media',{method:'POST',
+  headers:{...authorHeaders,'content-type':'image/png'},body:normalizedImage});
+ if(upload.status!==201) throw new Error('Synthetic photo upload failed ('+upload.status+')');
+ const photo=await upload.json();
+ await pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[f.b.id]);
+ const posted=await fetch(origin+'/v1/checkins',{method:'POST',
+  headers:{...authorHeaders,'content-type':'application/json','idempotency-key':randomUUID()},
+  body:JSON.stringify({positionId,ratingQuarters:null,body:source,occurredAt:new Date().toISOString(),
+   visibility:'public',mediaIds:[photo.id]}),
+ });
+ if(posted.status!==201) throw new Error('Synthetic check-in for photo report failed ('+posted.status+')');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,userId:f.a.id,accessToken:f.a.token,
+  ...registry,positionId,venueId,eventId,price,itemId,itemPrice:22,photoId:photo.id,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {

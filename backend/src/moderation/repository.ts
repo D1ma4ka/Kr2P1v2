@@ -8,7 +8,8 @@ import {position} from '../catalog/repository.js';
 import {checkin} from '../social/repository.js';
 import {decodeCursor,encodeCursor} from '../http/pagination.js';
 import {detail as venue} from '../venues/repository.js';
-export type Subject='user'|'checkin'|'comment'|'venue'|'position';
+export const reportSubjects=['user','checkin','comment','venue','position','photo'] as const;
+export type Subject=typeof reportSubjects[number];
 export interface ReportInput {subjectType:Subject;subjectId:string;reason:string;}
 const reportCols=`id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"`;
@@ -22,6 +23,16 @@ async function visible(pool:pg.Pool,user:string,input:ReportInput,allowTest:bool
   }
   case 'venue': await venue(pool,user,input.subjectId,allowTest);return;
   case 'position': await position(pool,input.subjectId);return;
+  case 'photo': {
+   const {rowCount}=await pool.query(`SELECT 1 FROM media_assets m
+    JOIN checkin_media cm ON cm.media_id=m.id JOIN checkins c ON c.id=cm.checkin_id
+    JOIN user_profiles p ON p.user_id=c.user_id JOIN users u ON u.id=c.user_id
+    WHERE m.id=$1 AND m.owner_id<>$2 AND m.deleted_at IS NULL AND m.moderation_status<>'hidden'
+      AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND c.visibility='public' AND p.profile_visibility='public'
+      AND u.status='active' AND NOT users_blocked(c.user_id,$2) LIMIT 1`,[input.subjectId,user]);
+   if(!rowCount) throw notFound();
+   return;
+  }
  }
 }
 export async function report(pool:pg.Pool,user:string,id:string,input:ReportInput,allowTest:boolean) {
@@ -48,12 +59,13 @@ export async function reports(pool:pg.Pool,actor:string,q:{limit?:string;cursor?
   AND ($2::timestamptz IS NULL OR (created_at,id)>($2,$3::uuid)) ORDER BY created_at,id LIMIT $4`,[q.status??null,after?.[0]??null,after?.[1]??null,limit+1])).rows;
  return {items:rows.slice(0,limit),nextCursor:rows.length>limit?encodeCursor(rows[limit-1]):null};
 }
-const subjects:Record<Subject,{table:string;state:string;normal:string;hidden:string}>= {
- user:{table:'users',state:'status',normal:'active',hidden:'suspended'},
- venue:{table:'venues',state:'status',normal:'verified',hidden:'hidden'},
- position:{table:'beer_positions',state:'status',normal:'verified',hidden:'rejected'},
- checkin:{table:'checkins',state:'hidden_at',normal:'visible',hidden:'hidden'},
- comment:{table:'comments',state:'hidden_at',normal:'visible',hidden:'hidden'},
+const subjects:Record<Subject,{table:string;state:string;visible:readonly string[];hidden:string}>= {
+ user:{table:'users',state:'status',visible:['active'],hidden:'suspended'},
+ venue:{table:'venues',state:'status',visible:['verified'],hidden:'hidden'},
+ position:{table:'beer_positions',state:'status',visible:['verified'],hidden:'rejected'},
+ checkin:{table:'checkins',state:'hidden_at',visible:['visible'],hidden:'hidden'},
+ comment:{table:'comments',state:'hidden_at',visible:['visible'],hidden:'hidden'},
+ photo:{table:'media_assets',state:'moderation_status',visible:['pending','approved'],hidden:'hidden'},
 };
 async function change(db:pg.PoolClient,actor:PlatformOperator,type:Subject,id:string,action:'hide'|'restore',expectedStatus?:string) {
  const cfg=subjects[type];if(!cfg)throw new ApiError(422,'INVALID_SUBJECT','Неизвестный тип контента');
@@ -71,15 +83,16 @@ async function change(db:pg.PoolClient,actor:PlatformOperator,type:Subject,id:st
   if((await db.query('SELECT 1 FROM account_deletion_requests WHERE user_id=$1',[id])).rowCount)throw new ApiError(422,'DELETION_REQUESTED','Нельзя отменить запрос удаления модерацией');
  }
  const hold=(await db.query('SELECT previous_state FROM moderation_holds WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id])).rows[0];
+ const current=cfg.state==='hidden_at'?(row.hidden_at?cfg.hidden:'visible'):row[cfg.state];
  if(action==='hide') {
   if(hold)return;
-  if(cfg.state==='status'&&row.status!==cfg.normal||cfg.state==='hidden_at'&&row.hidden_at)throw conflict();
-  await db.query('INSERT INTO moderation_holds(subject_type,subject_id,previous_state)VALUES($1,$2,$3)',[type,id,cfg.normal]);
+  if(!cfg.visible.includes(current))throw conflict();
+  await db.query('INSERT INTO moderation_holds(subject_type,subject_id,previous_state)VALUES($1,$2,$3)',[type,id,current]);
   await db.query(`UPDATE ${cfg.table} SET ${cfg.state}=${cfg.state==='hidden_at'?'now()':"'"+cfg.hidden+"'"}${type==='venue'||type==='checkin'?',version=version+1':''} WHERE id=$1`,[id]);
   if(type==='user')await db.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',[id]);
  } else {
   if(!hold)throw conflict();
-  if(cfg.state==='status'&&row.status!==cfg.hidden||cfg.state==='hidden_at'&&!row.hidden_at)throw conflict();
+  if(current!==cfg.hidden)throw conflict();
   await db.query(`UPDATE ${cfg.table} SET ${cfg.state}=${cfg.state==='hidden_at'?'NULL':'$2'}${type==='venue'||type==='checkin'?',version=version+1':''} WHERE id=$1`,cfg.state==='hidden_at'?[id]:[id,hold.previous_state]);
   await db.query('DELETE FROM moderation_holds WHERE subject_type=$1 AND subject_id=$2',[type,id]);
  }

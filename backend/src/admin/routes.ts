@@ -21,6 +21,7 @@ import {changeMaintenance, maintenance} from './maintenance.js';
 import {globalSearch, listingSections, searchSection} from './search.js';
 import {recordAdminAudit} from './audit.js';
 import {reportPriorities} from '../moderation/queue.js';
+import {reportSubjects} from '../moderation/repository.js';
 
 const root = new URL(import.meta.url.includes('/dist/') ? '../../../admin/' : '../../admin/', import.meta.url);
 const path = '/admin/api';
@@ -123,7 +124,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   app.get<{Params:{section:typeof listingSections[number]}; Querystring:ListQuery}>(path+'/sections/:section', {schema:{...schema,
     params:s.object({section:{type:'string',enum:listingSections}}),
     querystring:s.object({q:shortSearch,record:{type:'string',maxLength:64},page:integerText,
-      state:{type:'string',maxLength:24},subject:{type:'string',enum:['user','checkin','comment','venue','position']},
+      state:{type:'string',maxLength:24},subject:{type:'string',enum:reportSubjects},
       priority:{type:'string',enum:reportPriorities},assignment:{type:'string',enum:['mine','unassigned']},
       sort:{type:'string',enum:['name','recent']}},[])}}, async request => {
     const actor = await current(request);

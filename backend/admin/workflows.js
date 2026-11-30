@@ -311,9 +311,10 @@ export function platformWorkflows(ui) {
       if (section==='reports') {
         actions.push(button('Приоритет и ответственный',()=>editTriage(data)));
         actions.push(button('Отклонить жалобу',()=>act('dismiss','Отклонить жалобу')));
-        if (data.status==='resolved') actions.push(button('Восстановить материал',()=>act('restore','Восстановить материал',true)));
-        else actions.push(button(data.subjectType==='user'?'Ограничить аккаунт':'Скрыть материал',
-          ()=>act('hide',data.subjectType==='user'?'Ограничить аккаунт':'Скрыть материал',true),'primary'));
+        const hiddenLabel=data.subjectType==='photo'?'Скрыть фотографию':data.subjectType==='user'?'Заблокировать аккаунт':'Скрыть материал';
+        const restoreLabel=data.subjectType==='photo'?'Восстановить фотографию':data.subjectType==='user'?'Снять блокировку':'Восстановить материал';
+        if (data.subjectHidden) actions.push(button(restoreLabel,()=>act('restore',restoreLabel,true)));
+        else if(data.preview) actions.push(button(hiddenLabel,()=>act('hide',hiddenLabel,true),'primary'));
       } else if (section==='corrections') {
         if (['pending','needs_info'].includes(data.status)) actions.push(
           button('Применить исправление',()=>act('accepted','Применить исправление'),'primary'),
@@ -325,7 +326,15 @@ export function platformWorkflows(ui) {
         button('Связать с позицией',()=>act('link','Связать с позицией')),
         button('Отклонить',()=>act('reject','Отклонить предложение')));
     }
-    const cards=[card(title,layout('toolbar',actions),listValues([...values,['Решение',data.decision]]))];
+    let details=listValues([...values,['Решение',data.decision]]);
+    if(section==='reports'&&data.subjectType==='photo'&&data.preview) {
+      const photo=element('img',{className:'record-photo',attrs:{
+        src:'/admin/api'+route('reports',data.id)+'/photo',alt:'Фотография, на которую поступила жалоба',loading:'lazy',
+      }});
+      photo.addEventListener('error',()=>photo.replaceWith(message('Фотография недоступна.')));
+      details=layout('stack-sm',photo,details);
+    }
+    const cards=[card(title,layout('toolbar',actions),details)];
     if(section==='reports'&&data.history.length) cards.push(card('История рассмотрения',undefined,
       layout('stack-sm',data.history.map(item=>layout('check-row',
         element('span',{text:[moderationLabels[item.action],item.actor,localTime(item.createdAt)].filter(Boolean).join(' · ')}),
@@ -398,7 +407,7 @@ export function platformWorkflows(ui) {
     const imageAllowed=session().catalogImages&&['catalog','breweries','venues'].includes(section);
     if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status))
       actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
-    const img=imageAllowed&&data.imageAssetId&&element('img',{className:'catalog-photo',
+    const img=imageAllowed&&data.imageAssetId&&element('img',{className:'record-photo',
       attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name}});
     return card(data.name??data.title,layout('toolbar',actions),img,listValues(
       editors[section].fields.map(([key,label,kind,values])=>[label,

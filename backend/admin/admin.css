@@ -247,4 +247,4 @@ textarea {
 
 .list-filters select { width: auto; max-width: 100%; }
 
-.catalog-photo { width: min(100%, 340px); max-height: 18rem; object-fit: contain; justify-self: start; border-radius: .65rem; }
+.record-photo { width: min(100%, 340px); max-height: 18rem; object-fit: contain; justify-self: start; border-radius: .65rem; }

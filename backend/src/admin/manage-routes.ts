@@ -38,7 +38,8 @@ const details = {
       (SELECT erase_after FROM account_deletion_requests WHERE user_id=u.id AND completed_at IS NULL) AS "eraseAfter"
     FROM users u WHERE id=$1 AND status<>'deleted'`,
   reports:`SELECT r.id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,r.created_at AS "createdAt",
-      priority,assigned_admin_id AS "assignedAdminId",a.login AS "assignedLogin"
+      priority,assigned_admin_id AS "assignedAdminId",a.login AS "assignedLogin",
+      EXISTS (SELECT 1 FROM moderation_holds h WHERE h.subject_type=r.subject_type AND h.subject_id=r.subject_id) AS "subjectHidden"
     FROM reports r LEFT JOIN admin_accounts a ON a.id=r.assigned_admin_id WHERE r.id=$1`,
   proposals:`SELECT id,status,version,proposed_data AS proposal,decision_reason AS decision,position_id AS "positionId"
     FROM position_proposals WHERE id=$1`,
@@ -57,6 +58,8 @@ const subjectPreview = {
   comment:`SELECT 'Комментарий' AS title,left(c.body,1000) AS detail FROM comments c JOIN checkins p ON p.id=c.checkin_id
     WHERE c.id=$1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND p.visibility='public'`,
   position:`SELECT r.name AS title,p.packaging AS detail FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1`,
+  photo:`SELECT 'Фотография в чекине' AS title,NULL AS detail FROM media_assets
+    WHERE id=$1 AND owner_id IS NOT NULL AND deleted_at IS NULL`,
 } satisfies Record<moderation.Subject,string>;
 
 const breweryBody = s.object({
@@ -103,6 +106,10 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
         return media.uploadCatalogImage(actor,req.params.section,req.params.id,allowTest,
           req.body.source.trim(),Buffer.from(req.body.file,'base64'),req.body.contentType);
       });
+    app.get<{Params:{id:string}}>(base+'/reports/:id/photo',{schema},async(req,reply)=>{
+      requireSection(await current(req),'reports');
+      return reply.type('image/jpeg').send(await media.getReportedPhoto(req.params.id));
+    });
   }
   for (const section of [...Object.keys(details),'breweries','catalog'] as (keyof typeof details|'breweries'|'catalog')[]) {
     app.get<{Params:{id:string}}>(base+'/'+section+'/:id',{schema},async req=>{
