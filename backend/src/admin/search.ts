@@ -1,0 +1,53 @@
+import type pg from 'pg';
+import {navigation, type AdminRole, type SectionId} from './access.js';
+
+type Item = {id: string; title: string; detail: string; state: string};
+type Result = Item & {section: SectionId};
+
+// Each projection names only fields appropriate for display in the panel.
+const sources = {
+  users: `SELECT id::text, display_name AS title, coalesce(handle,'') AS detail, status AS state
+    FROM users WHERE status <> 'deleted'`,
+  catalog: `SELECT p.id::text, r.name AS title, concat_ws(' · ',b.name,p.variant,p.edition,p.packaging) AS detail,
+    p.status AS state FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id
+    JOIN breweries b ON b.id=r.brewery_id`,
+  breweries: `SELECT id::text, name AS title, concat_ws(' · ',city,country) AS detail, verification_status AS state FROM breweries`,
+  venues: `SELECT id::text, name AS title, concat_ws(' · ',city,address) AS detail, status AS state FROM venues
+    WHERE NOT is_test OR $3::boolean`,
+  reports: `SELECT id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
+    WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
+    WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
+    subject_id::text AS detail, status AS state FROM reports`,
+  corrections: `SELECT id::text, target_label AS title, '' AS detail, status AS state FROM catalog_corrections`,
+  events: `SELECT e.id::text, e.title, v.name AS detail, CASE WHEN e.published THEN 'published' ELSE 'draft' END AS state
+    FROM discovery_events e JOIN venues v ON v.id=e.venue_id WHERE NOT v.is_test OR $3::boolean`,
+  badges: `SELECT id::text, title, '' AS detail, CASE WHEN active THEN 'active' ELSE 'inactive' END AS state FROM badge_rules`,
+  pets: `SELECT id, name AS title, '' AS detail, CASE WHEN enabled THEN 'active' ELSE 'inactive' END AS state FROM kra_pet_definitions`,
+} satisfies Partial<Record<SectionId, string>>;
+
+export const listingSections = Object.keys(sources) as (keyof typeof sources)[];
+
+export async function searchSection(
+  pool: pg.Pool, section: keyof typeof sources, allowTest: boolean, text: string, limit: number, offset = 0, id = '',
+) {
+  const source = sources[section];
+  const {rows} = await pool.query<Item>(`SELECT * FROM (${source}) AS item WHERE
+    ($5::text = '' OR item.id=$5) AND ($1::text = '' OR item.id=lower($1) OR
+      strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0)
+    AND $3::boolean IS NOT NULL
+    ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,lower(item.title),item.id LIMIT $2 OFFSET $4`,
+    [text,limit,allowTest,offset,id]);
+  return rows;
+}
+
+export async function globalSearch(pool: pg.Pool, role: AdminRole, allowTest: boolean, text: string): Promise<Result[]> {
+  const allowed = navigation(role);
+  const sections = listingSections.filter(section => allowed.includes(section));
+  // Sequential per request to avoid occupying the full connection pool for one search.
+  const results: Result[] = [];
+  for (const section of sections) {
+    const rows = await searchSection(pool, section, allowTest, text, 4);
+    results.push(...rows.map(item => ({...item, section})));
+  }
+  return results;
+}

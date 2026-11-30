@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {cp,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
@@ -14,7 +14,7 @@ test('reaction upgrade, concurrent replacement, ACL, notifications and feed proj
  const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
  try {
   const migrations=join(dir,'migrations');
-  await cp('migrations',migrations,{recursive:true,filter:path=>!path.split('/').at(-1)!.startsWith('029_')});
+  await cp('migrations',migrations,{recursive:true,filter:path=>!/^\d{3}_/.test(basename(path)) || basename(path)<'029_'});
   await migrate(db.pool,migrations);
   const {a,b,position}=await fixtures(db.pool);
   const c=(await fixtures(db.pool,'reactor')).a;

@@ -1,5 +1,8 @@
 name: Backend foundation
 on:
+  push:
+    branches: [p10/admin-panel]
+    paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
   pull_request:
     paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
   workflow_dispatch:
@@ -25,7 +28,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+          if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
             echo 'backend=true' >> "$GITHUB_OUTPUT"
           elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- backend/ infra/ compose.yaml .env.example scripts/init_dev.py .github/workflows/backend.yml ':(exclude,glob)backend/**/*.md'; then
             echo 'backend=false' >> "$GITHUB_OUTPUT"
@@ -61,6 +64,14 @@ jobs:
       - run: npm run build
       - name: Unit, HTTP, SQL, media, SMTP and OpenAPI
         run: node --env-file=../.env --test --test-concurrency=1 dist/test/*.test.js
+      - name: KraPiva Admin browser acceptance
+        run: node --env-file=../.env test/admin-browser.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: krapiva-admin-browser
+          path: work/admin-browser/*.png
+          if-no-files-found: ignore
       - run: npm audit --audit-level=high
       - name: Build non-root API and migrate
         working-directory: .

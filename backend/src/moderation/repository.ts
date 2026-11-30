@@ -94,7 +94,7 @@ export async function audit(pool:pg.Pool,actor:string,q:{limit?:string;cursor?:s
  await requireModerator(pool,actor);const after=decodeCursor(q.cursor),limit=Number(q.limit??20);
  const rows=(await pool.query(`SELECT id,actor_id AS "actorId",action,entity_type AS "entityType",entity_id AS "entityId",reason,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
- FROM audit_events WHERE ($1::uuid IS NULL OR entity_id=$1) AND ($2::timestamptz IS NULL OR (created_at,id)>($2,$3::uuid)) ORDER BY created_at,id LIMIT $4`,[q.entityId??null,after?.[0]??null,after?.[1]??null,limit+1])).rows;
+ FROM audit_events WHERE admin_result IS NULL AND ($1::uuid IS NULL OR entity_id=$1) AND ($2::timestamptz IS NULL OR (created_at,id)>($2,$3::uuid)) ORDER BY created_at,id LIMIT $4`,[q.entityId??null,after?.[0]??null,after?.[1]??null,limit+1])).rows;
  return {items:rows.slice(0,limit),nextCursor:rows.length>limit?encodeCursor(rows[limit-1]):null};
 }
 export async function role(pool:pg.Pool,actor:string,id:string,input:{expectedRole:string;role:string;reason:string}) {

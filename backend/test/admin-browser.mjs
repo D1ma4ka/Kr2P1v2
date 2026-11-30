@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setTimeout} from 'node:timers/promises';
+import {chromium} from 'playwright-core';
+import {buildApp} from '../dist/src/app.js';
+import {readConfig} from '../dist/src/config.js';
+import {migrate} from '../dist/src/db/migrate.js';
+import {FileStorage} from '../dist/src/media/storage.js';
+import {MediaService} from '../dist/src/media/service.js';
+import {bootstrapAdmin} from '../dist/src/admin/auth.js';
+import {factorCode} from '../dist/src/admin/totp.js';
+import {fixtures} from '../dist/test/fixtures.js';
+import {testDatabase} from '../dist/test/database.js';
+
+const executablePath = process.env.CHROME_BIN ?? ['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
+if (!executablePath) throw new Error('Set CHROME_BIN to an installed Chromium executable');
+const shots = resolve(process.env.KRAPIVA_ADMIN_EVIDENCE_DIR ?? '../work/admin-browser');
+const mediaRoot = await mkdtemp(join(tmpdir(),'krapiva-admin-media-'));
+const db = await testDatabase();
+const key = randomBytes(32), factor = randomBytes(20), password = randomBytes(24).toString('base64url');
+const config = readConfig({
+  NODE_ENV:'test', LOG_LEVEL:'silent', KRAPIVA_ADMIN_ORIGIN:'http://127.0.0.1:3000',
+  KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex'), KRAPIVA_ADMIN_ENVIRONMENT_LABEL:'Изолированный стенд',
+  KRAPIVA_ADMIN_ENVIRONMENTS:JSON.stringify([{id:'offline',label:'Недоступный стенд',stage:'test',origin:'http://127.0.0.1:9'}]),
+});
+let browser, app, lastStep = -1;
+async function freshCode() {
+  const getStep = () => Math.floor(Date.now()/30_000);
+  let step = Math.max(getStep()-1,lastStep+1);
+  if (step > getStep()+1) {
+    await setTimeout((step-1)*30_000-Date.now()+100);
+    step = Math.max(getStep()-1,lastStep+1);
+  }
+  lastStep = step;
+  return factorCode(factor,step);
+}
+
+try {
+  await migrate(db.pool);
+  const f = await fixtures(db.pool);
+  const displayName = 'Профиль для проверки поиска';
+  await db.pool.query('UPDATE users SET display_name=$1 WHERE id=$2',[displayName,f.a.id]);
+  await db.pool.query("INSERT INTO reports(id,reporter_id,subject_type,subject_id,reason) VALUES($1,$2,'user',$3,'Тестовая жалоба')",
+    [randomUUID(),f.b.id,f.a.id]);
+  await bootstrapAdmin(db.pool,key,'review-owner',password,factor);
+  const storage = new FileStorage(mediaRoot);
+  await storage.initialize();
+  app = buildApp(config,db.pool,new MediaService(db.pool,storage));
+  const url = await app.listen({host:'127.0.0.1',port:0});
+  config.admin.current.origin = url;
+  browser = await chromium.launch({executablePath,headless:true});
+  const page = await browser.newPage({viewport:{width:1366,height:900},locale:'ru-RU',colorScheme:'light'});
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror',error => errors.push(error.message));
+  await mkdir(shots,{recursive:true});
+  const screenshot = name => page.screenshot({path:join(shots,name+'.png'),fullPage:true,animations:'disabled'});
+  const heading = name => page.getByRole('heading',{name,exact:true});
+  await page.goto(url+'/admin/');
+  await heading('Вход в панель').waitFor();
+  await screenshot('login');
+  await page.getByLabel('Логин',{exact:true}).fill('review-owner');
+  await page.getByLabel('Пароль',{exact:true}).fill(password);
+  await page.getByLabel('Код из приложения',{exact:true}).fill(await freshCode());
+  await page.getByRole('button',{name:'Войти',exact:true}).click();
+  await heading('Главная').waitFor();
+  await page.getByText('Новые регистрации',{exact:true}).waitFor();
+  await page.getByText('Работает',{exact:true}).first().waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(),/undefined|\[object /);
+  await screenshot('overview');
+
+  await page.getByRole('button',{name:'Вчера',exact:true}).click();
+  await page.getByText('Новые регистрации',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Вчера',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('link',{name:'Аналитика',exact:true}).first().click();
+  await heading('Аналитика').waitFor();
+  await page.getByRole('button',{name:'Свой период',exact:true}).click();
+  await page.getByLabel('Начало',{exact:true}).fill('2026-11-01');
+  await page.getByLabel('Конец',{exact:true}).fill('2026-11-30');
+  await page.getByRole('button',{name:'Показать',exact:true}).click();
+  await page.getByText('01.11.2026 — 30.11.2026 · Москва',{exact:true}).waitFor();
+  await screenshot('analytics');
+  await page.getByRole('button',{name:'Добавить раздел в избранное'}).click();
+  await heading('Избранное').waitFor();
+  await page.reload();
+  await heading('Избранное').waitFor();
+
+  await page.getByRole('button',{name:/Поиск по панели/}).click();
+  const search = page.getByRole('searchbox',{name:'Запрос'});
+  await search.fill('Аналитика');
+  await page.getByRole('dialog').getByRole('link',{name:'Аналитика',exact:true}).waitFor();
+  await search.fill(displayName);
+  const result = page.getByRole('link',{name:new RegExp(displayName)});
+  await result.waitFor();
+  assert.doesNotMatch(await page.getByRole('dialog').innerText(),/undefined|\[object /);
+  await screenshot('search');
+  await result.click();
+  await heading('Пользователи').waitFor();
+  await heading(displayName).waitFor();
+  await page.getByRole('link',{name:'Главная',exact:true}).click();
+  await page.getByRole('link',{name:'Открыть жалобы',exact:false}).click();
+  await heading('Жалобы').waitFor();
+  await page.getByRole('link',{name:'Жалоба на профиль',exact:true}).waitFor();
+
+  await page.getByRole('button',{name:/Активное окружение/}).click();
+  await page.getByRole('button',{name:'Недоступный стенд',exact:true}).click();
+  await page.getByText('Выбранное окружение недоступно.',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Закрыть',exact:true}).click();
+  assert.match(await page.getByRole('button',{name:/Активное окружение/}).textContent(),/Изолированный стенд/);
+
+  await page.getByRole('link',{name:'Главная',exact:true}).click();
+  await page.getByRole('link',{name:'Управлять техработами',exact:true}).click();
+  await page.getByRole('button',{name:'Включить техработы',exact:true}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Основные функции приложения станут временно недоступны.',{exact:false}).waitFor();
+  await screenshot('maintenance-confirmation');
+  const confirm = async label => {
+    await dialog.getByLabel('Пароль',{exact:true}).fill(password);
+    await dialog.getByLabel('Свежий код',{exact:true}).fill(await freshCode());
+    await dialog.getByRole('button',{name:label,exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+  };
+  await confirm('Включить техработы');
+  const appUrl = url+'/v1/me';
+  const client = {headers:{authorization:'Bearer '+f.a.token}};
+  assert.equal((await page.request.get(appUrl,client)).status(),503);
+  await page.getByRole('button',{name:'Вернуть прежний режим',exact:true}).click();
+  await confirm('Вернуть прежний режим');
+  assert.equal((await page.request.get(appUrl,client)).status(),200);
+
+  await page.getByRole('link',{name:'Состояние сервисов',exact:true}).click();
+  await page.getByText('Хранилище файлов',{exact:true}).waitFor();
+  await screenshot('services');
+  await page.getByRole('button',{name:'Тёмная тема',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'Меню',exact:true}).click();
+  await page.getByRole('link',{name:'Главная',exact:true}).click();
+  await heading('Главная').waitFor();
+  await page.getByText('Новые регистрации',{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Unexpected horizontal scrolling');
+  await screenshot('mobile-dark');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: browser owner journey, desktop and 390px, two themes; screenshots in '+shots);
+} finally {
+  await browser?.close();
+  await app?.close();
+  await db.close();
+  await rm(mediaRoot,{recursive:true,force:true});
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>KraPiva Admin</title>
+  <link rel="icon" href="/admin/mark.png">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" type="module"></script>
+</head>
+<body>
+  <section id="login" class="login-layout" hidden>
+    <div class="login-side">
+      <div class="brand"><img src="/admin/mark.png" alt="" width="40" height="40"><span>KraPiva <b>Admin</b></span></div>
+      <p>Управление платформой KraPiva</p>
+    </div>
+    <form id="login-form" class="login-form">
+      <h1>Вход в панель</h1>
+      <label>Логин <input name="login" required minlength="3" maxlength="48" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>Пароль <input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+      <label>Код из приложения <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>
+      <p id="login-error" class="notice error" role="alert" hidden></p>
+      <button class="primary">Войти</button>
+    </form>
+  </section>
+  <div id="app" class="workspace" hidden>
+    <aside class="sidebar" id="sidebar" aria-label="Разделы">
+      <a class="brand" href="#overview"><img src="/admin/mark.png" alt="" width="36" height="36"><span>KraPiva <b>Admin</b></span></a>
+      <nav id="navigation" aria-label="Основное меню"></nav>
+      <div class="sidebar-footer">
+        <button class="quiet" type="button" id="theme">Тёмная тема</button>
+        <button class="quiet" type="button" id="logout">Выйти</button>
+      </div>
+    </aside>
+    <header class="topbar">
+      <button id="menu" type="button" class="menu-toggle quiet" aria-controls="sidebar" aria-expanded="false">Меню</button>
+      <button id="open-search" type="button" class="search-trigger" aria-label="Поиск по панели">
+        <span class="search-icon" aria-hidden="true"></span><span class="search-label">Поиск по панели</span><span class="search-label-compact" aria-hidden="true">Поиск</span><kbd>Ctrl K</kbd>
+      </button>
+      <button id="environment" class="environment" type="button"></button>
+      <span id="operator" class="operator"></span>
+    </header>
+    <main id="main" tabindex="-1" aria-busy="true"></main>
+  </div>
+  <p id="boot" class="boot" role="status">Открываем панель…</p>
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Поиск по панели</h2><button type="button" class="quiet close" data-close aria-label="Закрыть">×</button></div>
+    <label class="sr-only" for="search-input">Запрос</label>
+    <input id="search-input" type="search" placeholder="Название раздела, имя или номер записи" autocomplete="off" maxlength="100">
+    <div id="search-results" class="search-results" aria-live="polite"></div>
+  </dialog>
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <div class="dialog-head"><h2 id="action-title"></h2><button type="button" class="quiet close" data-close aria-label="Закрыть">×</button></div>
+    <div id="action-content"></div>
+  </dialog>
+</body>
+</html>

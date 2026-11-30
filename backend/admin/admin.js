@@ -1,0 +1,708 @@
+const titles = {
+  overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
+  breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога',
+  events:'Мероприятия', badges:'Достижения', pets:'Питомцы', status:'Состояние сервисов',
+  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий',
+};
+const groups = [
+  ['', ['overview','analytics']],
+  ['Платформа', ['users','catalog','breweries','venues','events','badges','pets']],
+  ['Модерация', ['reports','corrections']],
+  ['Управление', ['status','maintenance','audit','advanced']],
+];
+const roleLabels = {
+  super_admin:'Владелец', administrator:'Администратор', moderator:'Модератор',
+  content_manager:'Контент-менеджер', analyst:'Аналитик',
+};
+const periodLabels = {
+  today:'Сегодня', yesterday:'Вчера', 7:'7 дней', 30:'30 дней', 90:'90 дней', all:'Всё время', custom:'Свой период',
+};
+const metricLabels = {
+  registrations:'Новые регистрации', users:'Зарегистрировано', catalog:'Позиций пива',
+  breweries:'Пивоварен', venues:'Заведений', checkins:'Чекинов', pets:'Новых питомцев',
+  reports:'Жалоб на рассмотрении', corrections:'Исправлений на рассмотрении',
+};
+const checks = {server:'Сервер', database:'База данных', media:'Хранилище файлов', mail:'Почта'};
+const healthLabels = {ready:'Работает', unavailable:'Недоступно', unknown:'Нет проверки'};
+const stateLabels = {
+  active:'Активно', suspended:'Ограничен', inactive:'Выключено', verified:'Подтверждено', hidden:'Скрыто',
+  pending:'На рассмотрении', rejected:'Отклонено', merged:'Объединено', resolved:'Рассмотрено',
+  needs_info:'Нужно уточнение', accepted:'Принято', published:'Опубликовано', draft:'Черновик',
+};
+const auditLabels = {
+  'account.bootstrap':'Создание первого администратора', login:'Вход', logout:'Выход',
+  'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
+  'maintenance.enable':'Включение техработ','maintenance.disable':'Завершение техработ',
+  'maintenance.rollback':'Возврат к прежнему режиму','environment.check':'Проверка окружения',
+};
+const defaultPeriod = {period:'7'};
+const searchAliases = {
+  analytics:'отчёты статистика показатели', catalog:'пиво позиции сорта',
+  maintenance:'техработы отключить включить приложение', status:'сервер база почта сервисы',
+  reports:'модерация обращения', corrections:'ошибки предложения', advanced:'окружение настройки',
+};
+const $ = selector => document.querySelector(selector);
+const main = $('#main');
+const searchDialog = $('#search-dialog');
+const actionDialog = $('#action-dialog');
+const searchInput = $('#search-input');
+const formatNumber = new Intl.NumberFormat('ru-RU');
+let session;
+let favorites = [];
+let period = {...defaultPeriod};
+let section = 'overview';
+let generation = 0;
+let searchGeneration = 0;
+let searchTimer;
+let searchRequest;
+let viewRequest;
+
+function element(tag, options = {}, ...children) {
+  const node = document.createElement(tag);
+  if (options.className) node.className = options.className;
+  if (options.text !== undefined) node.textContent = options.text;
+  if (options.attrs) for (const [key,value] of Object.entries(options.attrs)) node.setAttribute(key, value);
+  for (const child of children.flat()) if (child) node.append(child);
+  return node;
+}
+
+function button(text, handler, className = 'secondary', attrs = {}) {
+  const control = element('button', {text,className,attrs:{type:'button',...attrs}});
+  if (handler) control.addEventListener('click',handler);
+  return control;
+}
+
+function submit(text, className = 'primary') {
+  return element('button', {text,className,attrs:{type:'submit'}});
+}
+
+function layout(className, ...children) {
+  return element('div', {className}, ...children);
+}
+
+function message(text, className = 'muted', role = 'status') {
+  return element('p', {text,className,attrs:{role}});
+}
+
+function link(target, text, className, record = '') {
+  return element('a', {text,className,attrs:{href:'#'+target+(record ? '/'+encodeURIComponent(record) : '')}});
+}
+
+function storeTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('#theme').textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+  try {localStorage.setItem('krapiva-admin-theme',theme);} catch { /* storage can be disabled */ }
+}
+
+function saved(key) {
+  try {return localStorage.getItem(key);} catch {return null;}
+}
+
+function favoriteKey() {
+  return 'krapiva-admin-favorites:'+session.environment.id+':'+session.login;
+}
+
+function toggleFavorite(target) {
+  favorites = favorites.includes(target) ? favorites.filter(value=>value!==target) : [...favorites,target];
+  try {localStorage.setItem(favoriteKey(), JSON.stringify(favorites));} catch { /* use in-memory preferences */ }
+  renderNavigation();
+  updateStar($('#favorite'));
+}
+
+function updateStar(node) {
+  if (!node) return;
+  const pinned = favorites.includes(section);
+  node.textContent = pinned ? '★ В избранном' : '☆ В избранное';
+  node.setAttribute('aria-pressed', String(pinned));
+  node.setAttribute('aria-label', pinned ? 'Убрать раздел из избранного' : 'Добавить раздел в избранное');
+}
+
+async function api(route, options = {}) {
+  let response;
+  try {
+    response = await fetch('/admin/api'+route, {
+      method:options.method ?? 'GET', credentials:'same-origin', signal:options.signal,
+      ...(options.body ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(options.body)} : {}),
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error('Нет связи с панелью. Проверьте подключение и повторите.');
+  }
+  if (response.status === 204) return;
+  const data = await response.json().catch(()=>null);
+  if (response.ok && data !== null) return data;
+  const error = new Error(data?.error?.message || 'Сервис временно недоступен. Повторите попытку.');
+  error.status = response.status;
+  if (response.status === 401 && data?.error?.code === 'UNAUTHORIZED' && session) showLogin();
+  throw error;
+}
+
+function showLogin() {
+  session = undefined;
+  generation++;
+  viewRequest?.abort();
+  searchRequest?.abort();
+  closeMenu();
+  for (const dialog of [searchDialog,actionDialog]) if (dialog.open) dialog.close();
+  $('#boot').hidden = true;
+  $('#app').hidden = true;
+  $('#login').hidden = false;
+  $('#login-form').reset();
+  $('#login-error').hidden = true;
+}
+
+function setSession(info) {
+  session = info;
+  let storedFavorites;
+  try {storedFavorites = JSON.parse(saved(favoriteKey()) || '[]');} catch {storedFavorites = [];}
+  favorites = Array.isArray(storedFavorites) ? storedFavorites.filter(id=>info.sections.includes(id)) : [];
+  $('#boot').hidden = true;
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  const env = $('#environment');
+  const label = info.environment.label + (info.environment.stage === 'production' ? ' · Рабочее' : '');
+  env.replaceChildren(element('span',{className:'env-dot',attrs:{'aria-hidden':'true'}}),document.createTextNode(label));
+  env.dataset.stage = info.environment.stage;
+  env.disabled = info.environments.length < 2;
+  env.setAttribute('aria-label','Активное окружение: '+label+(env.disabled ? '' : '. Сменить окружение'));
+  $('#operator').textContent = roleLabels[info.role];
+  $('#operator').title = info.login;
+  render();
+}
+
+function renderNavigation() {
+  const nav = $('#navigation');
+  const available = session.sections;
+  const displayGroups = favorites.length ? [['Избранное',favorites],...groups] : groups;
+  nav.replaceChildren();
+  for (const [title,targets] of displayGroups) {
+    const links = targets.filter(target=>available.includes(target)).map(target=>{
+      const item = link(target,titles[target],'nav-item');
+      if (target === section) item.setAttribute('aria-current','page');
+      item.addEventListener('click',closeMenu);
+      return item;
+    });
+    if (links.length) nav.append(layout('nav-group',title && element('h2',{text:title}),links));
+  }
+}
+
+function closeMenu() {
+  $('#sidebar').classList.remove('open');
+  $('#menu').setAttribute('aria-expanded','false');
+}
+
+function routeFromHash() {
+  const [target,record] = location.hash.slice(1).split('/');
+  const allowed = session.sections.includes(target) ? target : 'overview';
+  let id = '';
+  try {if (record) id = decodeURIComponent(record).slice(0,64);} catch { /* invalid URL */ }
+  return {target:allowed,id};
+}
+
+function heading(title, description) {
+  const text = layout('',element('h1',{text:title}), description && element('p',{text:description,className:'muted'}));
+  if (section === 'overview') return layout('page-head',text);
+  const star = button('',()=>toggleFavorite(section),'secondary star',{id:'favorite'});
+  updateStar(star);
+  return layout('page-head',text,star);
+}
+
+function card(title, rhs, ...content) {
+  return element('section',{className:'card stack-sm'},
+    title && layout('card-heading',element('h2',{text:title}),rhs),content);
+}
+
+function tag(text, kind) {
+  return element('span',{text,className:'tag',attrs:{'data-kind':kind || 'ready'}});
+}
+
+function dateLabel(date) {
+  return date.split('-').reverse().join('.');
+}
+
+function periodLabel(range, timezone) {
+  const text = !range.from ? 'За всё время по '+dateLabel(range.to)
+    : range.from === range.to ? dateLabel(range.to) : dateLabel(range.from)+' — '+dateLabel(range.to);
+  return text+' · '+timezone.replace('Europe/Moscow','Москва');
+}
+
+function periodControls(data, onChange) {
+  const controls = layout('periods', ['today','yesterday','7','30','90','all','custom'].map(value=>
+    button(periodLabels[value],()=>value === 'custom' ? showCustom() : onChange({period:value}),
+      'period-button',{'aria-pressed':String(period.period === value)})));
+  controls.setAttribute('role','group');
+  controls.setAttribute('aria-label','Период аналитики');
+  const form = element('form',{className:'date-form'});
+  form.hidden = period.period !== 'custom';
+  const from = element('input',{attrs:{type:'date',name:'from',required:'',min:'2000-01-01',max:'9998-12-31'}});
+  const to = element('input',{attrs:{type:'date',name:'to',required:'',min:'2000-01-01',max:'9998-12-31'}});
+  from.value = period.from ?? data?.range?.from ?? '';
+  to.value = period.to ?? data?.range?.to ?? '';
+  form.append(element('label',{text:'Начало'},from),element('label',{text:'Конец'},to),submit('Показать'));
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if (from.value > to.value) {
+      to.setCustomValidity('Дата окончания должна быть позже начала или совпадать с ним');
+      to.reportValidity();
+    } else onChange({period:'custom',from:from.value,to:to.value});
+  });
+  for (const input of [from,to]) input.addEventListener('input',()=>to.setCustomValidity(''));
+  function showCustom() {
+    form.hidden = false;
+    from.focus();
+  }
+  return layout('period-area',controls,form);
+}
+
+function metricCards(metrics, ids) {
+  return layout('metrics',ids.filter(id=>id in metrics).map(id=>{
+    const metric = metrics[id];
+    const children = [
+      element('span',{text:metricLabels[id],className:'metric-label'}),
+      element('strong',{text:formatNumber.format(metric.value),className:'metric-value'}),
+      element('small',{text:metric.period ? 'За выбранный период' : 'Сейчас',className:'metric-hint'}),
+    ];
+    if (session.sections.includes(metric.section) && section !== metric.section) {
+      const item = link(metric.section,undefined,'metric');
+      item.append(...children);
+      return item;
+    }
+    return layout('metric',children);
+  }));
+}
+
+function serviceRows(data) {
+  if (!data) return message('Состояние сервисов пока недоступно.');
+  return layout('checks',Object.entries(checks).map(([key,label])=>
+    layout('check-row',element('span',{text:label}),tag(healthLabels[data.checks[key]],data.checks[key]))));
+}
+
+function shortcut(target, title, text) {
+  const item = link(target,undefined,'action-link');
+  item.append(element('span',{text:title}));
+  if (text) item.append(element('small',{text}));
+  return item;
+}
+
+async function dashboard(container, latest, signal, target) {
+  const isHome = target === 'overview';
+  const metricTitle = isHome ? 'Ключевые показатели' : 'Показатели платформы';
+  const metricsContent = layout('stack-sm',message('Загружаем показатели…'));
+  const analyticsCard = card(metricTitle,undefined,metricsContent);
+  const extra = layout('overview-pair');
+  container.append(analyticsCard, isHome ? extra : '');
+  if (isHome) {
+    const quick = card('Быстрые действия',undefined);
+    const status = card('Состояние сервисов',link('status','Подробнее'),message('Проверяем доступность…'));
+    extra.append(quick,status);
+    void api('/status',{signal}).then(data=>{
+      if (!latest()) return;
+      status.lastElementChild.remove();
+      if (data.maintenance) status.append(message('Технические работы включены.','notice warning'));
+      status.append(serviceRows(data));
+    }).catch(error=>{
+      if (latest() && error.name !== 'AbortError')
+        status.lastElementChild.replaceWith(message(error.message,'notice error','alert'));
+    });
+    const actions = [
+      ['reports','Открыть жалобы','reports'],['corrections','Посмотреть исправления','corrections'],
+      ['catalog','Найти позицию в каталоге'],['maintenance','Управлять техработами'],
+      ['analytics','Посмотреть аналитику'],['status','Проверить сервисы'],['events','Посмотреть мероприятия'],
+    ];
+    const relevant = actions.filter(([destination])=>session.sections.includes(destination)).slice(0,4);
+    const renderShortcuts = metrics => {
+      quick.querySelector('.action-links')?.remove();
+      const items = relevant.map(([destination,label,key])=>shortcut(destination,label,
+        key && metrics?.[key] ? formatNumber.format(metrics[key].value)+' в очереди' : undefined));
+      quick.append(layout('action-links',items));
+    };
+    renderShortcuts();
+    analyticsCard.addEventListener('metrics:ready',event=>renderShortcuts(event.detail));
+  }
+  let data;
+  let requestNumber = 0;
+  let metricsRequest;
+  let applied = period;
+  async function refresh(next) {
+    const currentRequest = ++requestNumber;
+    metricsRequest?.abort();
+    metricsRequest = new AbortController();
+    const currentSignal = AbortSignal.any ? AbortSignal.any([signal,metricsRequest.signal]) : signal;
+    period = next;
+    const focusedLabel = document.activeElement?.closest('.periods') ? document.activeElement.textContent : undefined;
+    metricsContent.setAttribute('aria-busy','true');
+    let controls = periodControls(data,refresh);
+    metricsContent.replaceChildren(controls,message('Загружаем показатели…'));
+    if (focusedLabel) [...controls.querySelectorAll('button')].find(button=>button.textContent===focusedLabel)?.focus();
+    try {
+      const result = await api('/'+target+'?'+new URLSearchParams(next),{signal:currentSignal});
+      if (!latest() || currentRequest !== requestNumber) return;
+      applied = next;
+      data = result;
+      const allIds = Object.keys(metricLabels);
+      const mainIds = ['registrations','checkins','reports','catalog','users','pets','venues','corrections'];
+      const ids = isHome ? mainIds.filter(key=>key in result.metrics).slice(0,4) : allIds;
+      metricsContent.lastElementChild.replaceWith(
+        layout('stack-sm',element('p',{text:periodLabel(result.range,result.timezone),className:'muted small'}),
+          metricCards(result.metrics, ids)));
+      const from = controls.querySelector('[name="from"]');
+      const to = controls.querySelector('[name="to"]');
+      if (!from.value) from.value = result.range.from ?? result.range.to;
+      if (!to.value) to.value = result.range.to;
+      analyticsCard.dispatchEvent(new CustomEvent('metrics:ready',{detail:result.metrics}));
+    } catch (error) {
+      if (!latest() || currentRequest !== requestNumber || error.name === 'AbortError') return;
+      period = applied;
+      controls = periodControls(data,refresh);
+      metricsContent.replaceChildren(controls,message(error.message,'notice error','alert'),button('Повторить',()=>refresh(next)));
+    } finally {
+      if (latest() && currentRequest === requestNumber) metricsContent.setAttribute('aria-busy','false');
+    }
+  }
+  await refresh(period);
+}
+
+function pagination(page, more, load) {
+  return layout('page-controls',
+    page > 1 && button('Назад',()=>load(page-1)),
+    element('span',{text:'Страница '+page,className:'muted small'}),
+    more && button('Дальше',()=>load(page+1)));
+}
+
+function listing(container, target, id, latest, signal) {
+  const table = card('',undefined,message('Загружаем записи…'));
+  const content = layout('stack-sm');
+  container.append(table);
+  let search = '';
+  const searchField = element('input',{attrs:{type:'search',placeholder:'Найти в разделе','aria-label':'Найти в разделе',maxlength:'100'}});
+  if (id) table.replaceChildren(link(target,'Все записи'),content);
+  else {
+    const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
+    form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
+    table.replaceChildren(form,content);
+  }
+  let request = 0;
+  async function load(page) {
+    const count = ++request;
+    content.replaceChildren(message('Загружаем записи…'));
+    try {
+      const query = new URLSearchParams({page:String(page),q:search,record:id});
+      const data = await api('/sections/'+target+'?'+query,{signal});
+      if (!latest() || count !== request) return;
+      content.replaceChildren();
+      if (!data.items.length) content.append(message('Записи не найдены.'));
+      const rows = data.items.map(item=>{
+        const info = layout('stack-sm',element('h3',{text:item.title}),
+          item.detail && element('p',{text:item.detail,className:'muted small'}),
+          id && element('p',{text:'Номер записи: '+item.id,className:'muted small'}));
+        const title = info.querySelector('h3');
+        if (!id) title.replaceChildren(link(target,item.title,undefined,item.id));
+        return element('li',{className:'record'},info,stateLabels[item.state] && tag(stateLabels[item.state],item.state==='hidden'?'unknown':'ready'));
+      });
+      if (rows.length) content.append(element('ul',{className:'record-list'},rows));
+      if (page > 1 || data.more) content.append(pagination(page,data.more,load));
+    } catch (error) {
+      if (latest() && count === request && error.name !== 'AbortError')
+        content.replaceChildren(message(error.message,'notice error','alert'),button('Повторить',()=>load(page)));
+    }
+  }
+  return load(1);
+}
+
+function showAction(title, build) {
+  $('#action-title').textContent = title;
+  const panel = $('#action-content');
+  panel.replaceChildren(build());
+  if (!actionDialog.open) actionDialog.showModal();
+}
+
+function proofForm(description, submitLabel, send) {
+  const form = element('form',{className:'stack-sm'});
+  const password = element('input',{attrs:{type:'password',name:'password',required:'',maxlength:'128',autocomplete:'current-password'}});
+  const code = element('input',{attrs:{name:'code',required:'',pattern:'[0-9]{6}',maxlength:'6',inputmode:'numeric',autocomplete:'one-time-code'}});
+  const result = message('','notice error','alert');
+  result.hidden = true;
+  const confirm = submit(submitLabel);
+  form.append(element('p',{text:description}),element('p',{text:'Возьмите новый код из приложения подтверждения.',className:'muted small'}),
+    element('label',{text:'Пароль'},password), element('label',{text:'Свежий код'},code), result,confirm);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    result.hidden = true;
+    confirm.disabled = true;
+    try {await send({password:password.value,code:code.value});}
+    catch (error) {
+      code.value = '';
+      result.textContent = error.message;
+      result.hidden = false;
+      code.focus();
+    } finally {confirm.disabled = false;}
+  });
+  return form;
+}
+
+function chooseEnvironment() {
+  showAction('Сменить окружение',()=>{
+    const options = session.environments.filter(item=>item.id!==session.environment.id).map(item=>
+      button(item.label+(item.stage==='production'?' · Рабочее':''),()=>selectEnvironment(item),'secondary env-choice'));
+    return layout('stack-sm',element('p',{text:'Сейчас открыто окружение «'+session.environment.label+'».'}),options);
+  });
+}
+
+function selectEnvironment(target) {
+  const critical = target.stage === 'production' || session.environment.stage === 'production';
+  const title = 'Открыть «'+target.label+'»';
+  async function check(proof = {}) {
+    const view = $('#action-content').firstElementChild;
+    const {url} = await api('/environments/check',{method:'POST',body:{id:target.id,...proof}});
+    if (!actionDialog.open || $('#action-content').firstElementChild !== view) return;
+    showAction(title,()=>layout('stack-sm',
+      message('Окружение доступно. Оно откроется в новой вкладке. Если возникнет ошибка, вернитесь сюда.'),
+      element('a',{text:'Открыть окружение',className:'primary',
+        attrs:{href:url,target:'_blank',rel:'noopener noreferrer'}})));
+  }
+  if (critical) {
+    showAction(title,()=>proofForm('Переход затрагивает рабочее окружение. Подтвердите личность.',
+      'Проверить доступность',check));
+    return;
+  }
+  showAction(title,()=>message('Проверяем доступность…'));
+  const view = $('#action-content').firstElementChild;
+  void check().catch(error=> {
+    if (actionDialog.open && $('#action-content').firstElementChild === view)
+      showAction(title,()=>message(error.message,'notice error','alert'));
+  });
+}
+
+function status(container, latest, signal) {
+  const body = layout('stack-sm',message('Проверяем доступность…'));
+  container.append(card('Основные сервисы',button('Проверить снова',()=>load()),body));
+  let run = 0;
+  async function load() {
+    const current = ++run;
+    body.replaceChildren(message('Проверяем доступность…'));
+    try {
+      const data = await api('/status',{signal});
+      if (!latest() || current !== run) return;
+      body.replaceChildren(serviceRows(data));
+      if (data.maintenance !== null) body.append(message(data.maintenance ?
+        'Технические работы включены.' : 'Приложение работает в обычном режиме.',data.maintenance ? 'notice warning' : 'muted'));
+    } catch (error) {
+      if (latest() && current === run && error.name !== 'AbortError')
+        body.replaceChildren(message(error.message,'notice error','alert'));
+    }
+  }
+  return load();
+}
+
+async function maintenancePage(container, latest, signal) {
+  const box = card('Доступ к приложению',undefined,message('Загружаем состояние…'));
+  container.append(box);
+  const data = await api('/maintenance',{signal});
+  if (!latest()) return;
+  box.lastElementChild.remove();
+  box.append(tag(data.enabled?'Технические работы включены':'Приложение доступно',data.enabled?'unknown':'ready'),
+    message('Во время работ основные функции приложения временно недоступны. Вход, запрос удаления аккаунта и эта панель остаются доступны.'));
+  const action = data.enabled ? 'disable' : 'enable';
+  const label = data.enabled ? 'Завершить техработы' : 'Включить техработы';
+  box.append(layout('toolbar',button(label,()=>confirm(action,label),'primary'),
+    data.previousEnabled !== null && button('Вернуть прежний режим',()=>confirm('rollback','Вернуть прежний режим'))));
+  function confirm(action, label) {
+    const willEnable = action === 'enable' || action === 'rollback' && data.previousEnabled;
+    const description = 'Окружение «'+session.environment.label+'». '+(willEnable
+      ? 'Основные функции приложения станут временно недоступны.'
+      : 'Пользователи снова смогут открыть основные функции приложения.');
+    showAction(label,()=>proofForm(description,label,async proof=>{
+      await api('/maintenance',{method:'POST',body:{action,version:data.version,...proof}});
+      actionDialog.close();
+      render(willEnable?'Технические работы включены.':'Доступ к приложению восстановлен.');
+    }));
+  }
+}
+
+function advanced(container) {
+  const scope = session.environment;
+  const envRows = session.environments.map(item=>layout('check-row',
+    element('span',{text:item.label}),
+    tag(item.id===scope.id?'Активное':item.stage==='production'?'Рабочее':'Доступно для проверки',
+      item.stage==='production'?'unknown':'ready')));
+  const timezone = session.timezone.replace('Europe/Moscow','Москва');
+  container.append(card('Окружения',session.environments.length > 1 && button('Сменить окружение',chooseEnvironment),
+    layout('checks',envRows)),card('Часовой пояс отчётов',undefined,element('p',{text:timezone})),
+    card('Безопасность',undefined,layout('toolbar',button('Завершить все свои сеансы',()=>showAction('Завершить все сеансы',
+      ()=>proofForm('Панель выйдет из вашей учётной записи на всех устройствах.','Завершить сеансы',async proof=>{
+        await api('/sessions/revoke',{method:'POST',body:proof}); showLogin();
+      }))))));
+}
+
+function audit(container, latest, signal) {
+  const results = layout('stack-sm');
+  const input = element('input',{attrs:{type:'search',placeholder:'Логин администратора','aria-label':'Логин администратора',maxlength:'100'}});
+  const form = element('form',{className:'list-form'},input,submit('Найти','secondary'));
+  let query = '';
+  let run = 0;
+  form.addEventListener('submit',event=>{event.preventDefault(); query=input.value.trim(); void load(1);});
+  container.append(card('',undefined,form,results));
+  async function load(page) {
+    const current = ++run;
+    results.replaceChildren(message('Загружаем журнал…'));
+    try {
+      const data = await api('/audit?'+new URLSearchParams({q:query,page:String(page)}),{signal});
+      if (!latest() || current !== run) return;
+      const time = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone});
+      const head = element('thead',{},element('tr',{},['Время','Администратор','Действие','Результат']
+        .map(text=>element('th',{text,attrs:{scope:'col'}}))));
+      const rows = data.items.map(entry=>element('tr',{},[
+        time.format(new Date(entry.createdAt)),entry.login ?? 'Неизвестен',auditLabels[entry.action] ?? 'Действие',
+        entry.result === 'success' ? 'Выполнено' : 'Отклонено',
+      ].map(text=>element('td',{text}))));
+      results.replaceChildren(rows.length ? layout('table-scroll',element('table',{},head,element('tbody',{},rows)))
+        : message('Записей нет.'));
+      if (page > 1 || data.more) results.append(pagination(page,data.more,load));
+    } catch (error) {
+      if (latest() && current === run && error.name !== 'AbortError')
+        results.replaceChildren(message(error.message,'notice error','alert'));
+    }
+  }
+  return load(1);
+}
+
+async function render(notification) {
+  if (!session) return;
+  const current = ++generation;
+  viewRequest?.abort();
+  viewRequest = new AbortController();
+  const {signal} = viewRequest;
+  const latest = () => generation === current;
+  const {target,id} = routeFromHash();
+  section = target;
+  document.title = titles[target]+' · KraPiva Admin';
+  renderNavigation();
+  const container = layout('stack');
+  main.replaceChildren(heading(titles[target]));
+  if (notification) main.append(message(notification,'notice'));
+  main.append(container);
+  main.setAttribute('aria-busy','true');
+  try {
+    if (target==='overview' || target==='analytics') await dashboard(container,latest,signal,target);
+    else if (target==='status') await status(container,latest,signal);
+    else if (target==='maintenance') await maintenancePage(container,latest,signal);
+    else if (target==='advanced') advanced(container);
+    else if (target==='audit') await audit(container,latest,signal);
+    else await listing(container,target,id,latest,signal);
+  } catch (error) {
+    if (latest() && error.name !== 'AbortError')
+      container.replaceChildren(message(error.message,'notice error','alert'),button('Повторить',()=>render()));
+  } finally {
+    if (latest()) main.setAttribute('aria-busy','false');
+  }
+}
+
+function openSearch() {
+  if (!session || actionDialog.open) return;
+  if (!searchDialog.open) searchDialog.showModal();
+  searchInput.focus();
+  renderSearch();
+}
+
+function renderSearch() {
+  const current = ++searchGeneration;
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  const results = $('#search-results');
+  const query = searchInput.value.trim();
+  const normalized = query.toLocaleLowerCase('ru').replaceAll('ё','е');
+  const destinations = session.sections.filter(target=>query
+    ? (titles[target]+' '+(searchAliases[target] ?? '')).toLocaleLowerCase('ru').replaceAll('ё','е').includes(normalized)
+    : ['overview','analytics','catalog','reports','status','maintenance'].includes(target) || favorites.includes(target));
+  const matchedLinks = destinations.map(target=>searchLink(target,titles[target]));
+  results.replaceChildren();
+  if (matchedLinks.length) results.append(element('h3',{text:'Разделы'}),...matchedLinks);
+  if (query.length < 2) {
+    if (!matchedLinks.length) results.append(message('Введите ещё хотя бы один знак.'));
+    return;
+  }
+  const records = layout('stack-sm',message('Ищем записи…'));
+  results.append(records);
+  searchTimer = setTimeout(async ()=>{
+    searchRequest = new AbortController();
+    try {
+      const data = await api('/search?'+new URLSearchParams({q:query}),{signal:searchRequest.signal});
+      if (current !== searchGeneration || !searchDialog.open) return;
+      records.replaceChildren();
+      if (!data.items.length && !matchedLinks.length) records.append(message('Ничего не найдено.'));
+      if (data.items.length) records.append(element('h3',{text:'Записи'}),...data.items.map(item=>
+        searchLink(item.section,item.title,item.id,[titles[item.section],item.detail].filter(Boolean).join(' · '))));
+    } catch (error) {
+      if (current === searchGeneration && searchDialog.open && error.name !== 'AbortError')
+        records.replaceChildren(message(error.message,'notice error','alert'));
+    }
+  },250);
+}
+
+function searchLink(target, title, id, subtitle) {
+  const item = link(target,undefined,'action-link',id);
+  item.append(element('span',{text:title}));
+  if (subtitle) item.append(element('small',{text:subtitle}));
+  item.addEventListener('click',()=>{searchDialog.close(); closeMenu();});
+  return item;
+}
+
+$('#login-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = form.querySelector('button');
+  const result = $('#login-error');
+  result.hidden = true;
+  control.disabled = true;
+  try {
+    await api('/login',{method:'POST',body:Object.fromEntries(new FormData(form))});
+    form.reset();
+    setSession(await api('/session'));
+    main.focus();
+  } catch (error) {
+    result.textContent = error.message;
+    result.hidden = false;
+    form.elements.code.value = '';
+    form.elements.code.focus();
+  } finally {control.disabled = false;}
+});
+
+$('#logout').addEventListener('click',async ()=>{
+  try {await api('/session',{method:'DELETE'}); showLogin();}
+  catch (error) {if (session) showAction('Выход',()=>message(error.message,'notice error','alert'));}
+});
+$('#menu').addEventListener('click',()=>{
+  const open = $('#sidebar').classList.toggle('open');
+  $('#menu').setAttribute('aria-expanded',String(open));
+});
+$('#theme').addEventListener('click',()=>storeTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
+$('#environment').addEventListener('click',chooseEnvironment);
+$('#open-search').addEventListener('click',openSearch);
+searchInput.addEventListener('input',renderSearch);
+searchDialog.addEventListener('close',()=>{
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  searchInput.value = '';
+});
+actionDialog.addEventListener('close',()=>{
+  if (!actionDialog.open) $('#action-content').replaceChildren();
+});
+for (const dialog of [searchDialog,actionDialog])
+  dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
+document.addEventListener('keydown',event=>{
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='k' && session && !actionDialog.open) {
+    event.preventDefault(); openSearch();
+  }
+  if (event.key==='Escape') closeMenu();
+});
+window.addEventListener('hashchange',()=>{render(); main.focus();});
+
+storeTheme(saved('krapiva-admin-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+async function boot() {
+  try {setSession(await api('/session'));}
+  catch (error) {
+    if (error.status === 401) showLogin();
+    else $('#boot').replaceChildren(message(error.message,'notice error','alert'),button('Повторить',boot));
+  }
+}
+void boot();

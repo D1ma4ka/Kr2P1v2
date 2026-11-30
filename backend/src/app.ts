@@ -1,3 +1,5 @@
+import {adminRoutes} from './admin/routes.js';
+import {maintenance} from './admin/maintenance.js';
 import {publicDocuments} from './legal/documents.js';
 import {databaseReady} from "./db/readiness.js";
 import type { MediaService } from "./media/service.js";
@@ -63,8 +65,21 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
     properties: { status: { type: "string", const: "ok" } } } } } }, async () => ({ status: "ok" }));
   publicDocuments(app,config.approvedLegalVersion);
   if (pool) {
+    const maintenanceExceptions = new Set(['/v1/auth/deletion-request','/v1/me/deletion-request',
+      '/v1/auth/login','/v1/auth/refresh','/v1/auth/forgot-password','/v1/auth/reset-password',
+      '/v1/auth/reset-password-code','/v1/session']);
+    app.addHook('onRequest', async (request, reply) => {
+      const route = request.routeOptions.url;
+      if (!route?.startsWith('/v1/') || maintenanceExceptions.has(route)) return;
+      if ((await maintenance(pool)).enabled) {
+        reply.header('Retry-After', '300');
+        throw new ApiError(503, 'MAINTENANCE', 'Идут технические работы. Повторите немного позже');
+      }
+    });
     const sender=mail??accountMailer({...process.env,NODE_ENV:config.environment});
     if(!mail) app.addHook('onClose',async()=>sender.close());
+    const admin = config.admin;
+    if (admin) app.register(async panel => adminRoutes(panel,admin,pool,sender,media,config.environment!=='production'));
     app.register(async auth=>accountRoutes(auth,pool,sender));
     app.register(async api => {
       api.get("/health/ready",{schema:{response:{...errors,200:object({status:{type:'string',enum:['ready']}})}}},async()=>{
