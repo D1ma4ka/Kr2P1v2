@@ -1,6 +1,10 @@
 # Kr2P1v2
 A modern social platform for craft beer enthusiasts and bars
 
+## KraPiva Admin · P10.10
+
+Рабочая основа закрытой панели включает отдельный вход, главную, аналитику, поиск и управление техработами. [Инструкция владельца](docs/admin/KRAPIVA_ADMIN_GUIDE_RU.md) · [ТЗ и область приёмки](KRAPIVA_P10_10_REPORT.md)
+
 ## Питомец и KrapiCoin · P10.4
 
 Выбор питомца, повтор знакомства из настроек, правила начисления двух монет и результаты проверки описаны в [передаче P10.4](docs/p10/P10_4_HANDOFF.md).
