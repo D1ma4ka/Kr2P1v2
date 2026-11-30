@@ -2,7 +2,7 @@
 
 Ветка `p10/admin-panel`, база P10.9 `1c956b961aeb3a354253a22e94a1a07e05803a81`. Рабочие сценарии из раздела 24 реализованы на основе отдельного административного входа и текущей PostgreSQL. [Исходники](https://github.com/D1ma4ka/Kr2P1v2/commit/17107217467b0373e4c2282a6680c737b86ffbc9) · [ТЗ с разделом 24](docs/admin/P10_10_REQUIREMENTS.md) · [Инструкция владельца](docs/admin/KRAPIVA_ADMIN_GUIDE_RU.md)
 
-**Состояние на 30 ноября 2026 года.** Подтверждены 446 из 632 критериев (70,6%). [Методика расчёта показателей](docs/admin/P10_10_HANDOFF.md#главная-и-измерения-платформы) · [Матрица](docs/admin/P10_10_MATRIX.md)
+**Состояние на 30 ноября 2026 года.** Подтверждены 451 из 632 критериев (71,4%). [Текущее состояние](docs/admin/P10_10_HANDOFF.md) · [Матрица](docs/admin/P10_10_MATRIX.md)
 
 ## Реализовано
 
@@ -65,3 +65,5 @@
 - После HTTP 429 от Maven Central повторный прогон Android завершился успешно на API 35. Клиент получил записи, опубликованные из Admin, и показал объявление. [Android Actions](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46459325645/attempts/2)
 - Миграция 038 прошла целевой серверный прогон и сценарии Chromium. [Backend Actions](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46501010237) · [Очередь жалоб](docs/admin/evidence/moderation-queue.png) · [Временные ограничения](docs/admin/evidence/account-restrictions.png)
 - Миграция 039 прошла 23 целевых проверки, сверку OpenAPI и Chromium. Проверены доступ к фото, обратимость скрытия и сохранность остальных вложений. На эмуляторе API 35 прошла отправка жалобы через форму Android. [Карточка жалобы](docs/admin/evidence/reported-photo.png) [Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46502312823) · [Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46502312800)
+
+- Миграция 041 прошла серверный, браузерный и Android-прогон. [Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46509173930) · [Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46509173916)
