@@ -50,7 +50,9 @@ internal fun profileQrBitmap(link: String): Bitmap {
 }
 
 @Composable
-internal fun ProfileQrScreen(state: AccountState, model: AccountViewModel) {
+internal fun ProfileQrScreen(state: AccountState, model: AccountViewModel,
+    onBack: () -> Unit = { model.navigate(AccountScreen.PROFILE) },
+) {
     val profile = state.profile ?: return
     val id = profile.getString("userId")
     val context = LocalContext.current
@@ -67,7 +69,7 @@ internal fun ProfileQrScreen(state: AccountState, model: AccountViewModel) {
         if (scanning) {
             scanning = false
             error = null
-        } else model.navigate(AccountScreen.PROFILE)
+        } else onBack()
     }
     fun open(value: String) {
         val target = links.target(value)

@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontStyle
 import ru.krapiva.app.diary.*
 
 @Composable
-fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null) {
+fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null) {
     val model = providedModel ?: viewModel<SocialViewModel>(key = "social-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = SocialViewModel(api,expired) as T
     })
@@ -71,6 +71,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                         for (scope in FeedScope.entries) FilterChip(state.feedScope == scope,
                             { model.selectFeed(scope) }, enabled = !state.busy, label = { Text(scope.label) })
                     }
+                }
+                if (state.page == SocialPage.FRIENDS && onInviteFriends != null) item {
+                    TextButton(onInviteFriends, enabled = !state.busy) { Text("Пригласить друзей") }
                 }
                 if(state.page == SocialPage.SEARCH) item {
                     OutlinedTextField(state.query,model::query,label = { Text("Имя или никнейм") },singleLine = true,enabled = !state.busy,modifier = Modifier.fillMaxWidth())

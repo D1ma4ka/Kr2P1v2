@@ -98,11 +98,31 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
             consumeReminder()
         }
     }
-    LaunchedEffect(profileLink, owner, state.busy) {
-        if (profileLink != null && owner != null && !state.busy) {
+    var linkWaitedForSignIn by rememberSaveable(profileLink) { mutableStateOf(false) }
+    var invitationOpen by rememberSaveable(owner) { mutableStateOf(false) }
+    var qrFromInvitation by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    LaunchedEffect(profileLink, owner, state.screen, state.busy) {
+        if (profileLink != null && !state.busy) {
+            if (owner == null && state.screen != AccountScreen.RESTORING) linkWaitedForSignIn = true
+            if (owner != null && !linkWaitedForSignIn) {
+                model.openSocialProfile(profileLink)
+                consumeProfileLink()
+            }
+        }
+    }
+    if (profileLink != null && owner != null && linkWaitedForSignIn && !state.busy) {
+        OpenInvitation(model.api, owner, profileLink, consumeProfileLink) {
             model.openSocialProfile(profileLink)
             consumeProfileLink()
         }
+    }
+    if (owner != null && invitationOpen) InviteFriends(owner, { invitationOpen = false }, {
+        invitationOpen = false
+        qrFromInvitation = state.screen.name
+        model.navigate(AccountScreen.PROFILE_QR)
+    }) {
+        invitationOpen = false
+        model.openFriendSearch()
     }
     val savedScreens = rememberSaveableStateHolder()
     val scroll = rememberScrollState()
@@ -180,11 +200,15 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         return
     }
     if (state.screen == AccountScreen.PROFILE_QR && authenticated) {
-        ProfileQrScreen(state, model)
+        ProfileQrScreen(state, model) {
+            val destination = qrFromInvitation
+            qrFromInvitation = null
+            if (destination == AccountScreen.SOCIAL.name) model.openFriends() else model.navigate(AccountScreen.PROFILE)
+        }
         return
     }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
-        ClubProfile(state,model) { navigation { it() } }
+        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
         return
     }
     if (state.screen == AccountScreen.CATALOG && authenticated) {
@@ -201,7 +225,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")})
+            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")}, onInviteFriends = { invitationOpen = true })
         }
         return
     }

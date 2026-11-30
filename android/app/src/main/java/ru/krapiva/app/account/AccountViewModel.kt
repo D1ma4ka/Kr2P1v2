@@ -40,6 +40,13 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     var socialTargetId: String? = null; private set
     var socialPage = ru.krapiva.app.social.SocialPage.FEED; private set
     fun openFriends() { if (!mutable.value.busy) { socialRequest++; socialTargetId = null; socialPage = ru.krapiva.app.social.SocialPage.FRIENDS; navigate(AccountScreen.SOCIAL) } }
+    fun openFriendSearch() {
+        if (mutable.value.busy) return
+        socialRequest++
+        socialTargetId = null
+        socialPage = ru.krapiva.app.social.SocialPage.SEARCH
+        navigate(AccountScreen.SOCIAL)
+    }
     fun openHome() = navigate(AccountScreen.HOME)
     fun openOwnCheckin(id: String) = openDiary("detail:$id")
     fun openSocial(id: String? = null) { if (!mutable.value.busy) { socialRequest++; socialTargetId = id; socialPage = ru.krapiva.app.social.SocialPage.FEED; navigate(AccountScreen.SOCIAL) } }

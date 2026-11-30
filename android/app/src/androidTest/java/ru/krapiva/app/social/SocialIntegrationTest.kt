@@ -117,6 +117,49 @@ class SocialIntegrationTest {
             runBlocking { api.clear() }
         }
     }
+    @Test fun invitationSurvivesRegistrationAndRequiresAnExplicitFriendRequest() {
+        val inviter = register("P10.9 Приглашающий")
+        val inviterId = inviter.getString("userId")
+        val inviterToken = inviter.getString("accessToken")
+        privacy(inviterToken, "public")
+        val context = instrumentation.targetContext
+        val store = AccountStore(context)
+        store.clear()
+        val links = ProfileQrLinks("")
+        val outgoing = links.link(inviterId)
+        val chooser = ru.krapiva.app.account.friendInvitationIntent(outgoing)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals(android.content.Intent.ACTION_SEND, send.action)
+        assertEquals("text/plain", send.type)
+        assertTrue(send.getStringExtra(android.content.Intent.EXTRA_TEXT)!!.endsWith(outgoing))
+        val target = mutableStateOf(links.target(outgoing))
+        val model = ru.krapiva.app.account.AccountViewModel(context.applicationContext as android.app.Application)
+        val email = "p109-${UUID.randomUUID()}@example.invalid"
+        val handle = "invite_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        try {
+            compose.setContent {
+                KraPivaTheme {
+                    ru.krapiva.app.account.AccountApp(model, profileLink = target.value, consumeProfileLink = { target.value = null })
+                }
+            }
+            compose.waitUntil(20_000) { model.state.value.screen == ru.krapiva.app.account.AccountScreen.WELCOME && !model.state.value.busy }
+            compose.runOnIdle { model.register(email, "P10.9 Synthetic!", handle, true) }
+            compose.waitUntil(25_000) { model.state.value.screen == ru.krapiva.app.account.AccountScreen.VERIFY && !model.state.value.busy }
+            val messages = JSONObject(URL("http://10.0.2.2:58025/api/v1/search?query=to:$email").readText()).getJSONArray("messages")
+            val mail = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/${messages.getJSONObject(0).getString("ID")}").readText())
+            val code = Regex("Код подтверждения: ([0-9]{6})").find(mail.getString("Text"))!!.groupValues[1]
+            compose.runOnIdle { model.verifyCode(email, code) }
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("Открыть профиль").fetchSemanticsNodes().isNotEmpty() }
+            TestEvidence.screenshot("p109-invitation-after-registration.png")
+            assertEquals(0, request("v1/friend-requests", inviterToken).getJSONArray("items").length())
+            compose.onNodeWithText("Открыть профиль").performClick()
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("Добавить в друзья").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(0, request("v1/friend-requests", inviterToken).getJSONArray("items").length())
+        } finally {
+            runBlocking { model.api.clear() }
+        }
+    }
     @Test fun twoRegisteredAccountsFriendshipFeedPhotosReactionsCommentsPrivacyAndOffline() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val a = register("P6 Android A");val b = register("P6 Android B")

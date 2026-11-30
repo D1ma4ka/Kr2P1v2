@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     private var profileLink by mutableStateOf<String?>(null)
     private fun readProfileLink(value: Intent?) {
         if (value?.action == Intent.ACTION_VIEW) {
-            profileLink = value.dataString?.let(ProfileQrLinks(BuildConfig.PROFILE_LINK_HOST)::target)
+            value.dataString?.let(ProfileQrLinks(BuildConfig.PROFILE_LINK_HOST)::target)?.let { profileLink = it }
         }
     }
     private var reminderRequest by mutableStateOf<Pair<String,String>?>(null)
@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         readReminder(intent)
-        readProfileLink(intent)
+        if (savedInstanceState == null) readProfileLink(intent)
+        else profileLink = savedInstanceState.getString("pending_profile_link")
         val appearance = ThemePreference(this)
         val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
@@ -53,6 +54,11 @@ class MainActivity : ComponentActivity() {
                 reminderRequest=null;intent.removeExtra("reminderOwner");intent.removeExtra("reminderPage")
             }, profileLink = profileLink, consumeProfileLink = { profileLink = null; intent.data = null }) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pending_profile_link", profileLink)
+        super.onSaveInstanceState(outState)
     }
 
     private fun updateSystemBars(dark: Boolean) {
