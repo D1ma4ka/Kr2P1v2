@@ -106,13 +106,15 @@ export function organizationReview(ui,{field,form,lookup}) {
   try {
    const {items}=await api('/business/proposals');
    const states={pending:'На рассмотрении',approved:'Одобрено',rejected:'Отклонено'};
+   const rewards={medal:'Памятная медаль',pet_shirt:'Футболка питомца',glass:'Коллекционный бокал',
+    mascot:'Фигурка маскота',poster:'Постер',decoration:'Предмет интерьера'};
    panel.replaceChildren(...items.map(item=>layout('stack-sm',
     element('h3',{text:item.title+' · '+item.organization}),
     message((item.kind==='event'?'Мероприятие':'Партнёрская награда')+' · '+states[item.state]),message(item.description),
     item.kind==='event'&&message([item.specification.organizer,item.specification.address,
      new Date(item.specification.startsAt).toLocaleString('ru-RU'),new Date(item.specification.endsAt).toLocaleString('ru-RU'),
      item.specification.minimumAge&&item.specification.minimumAge+'+'].filter(Boolean).join(' · ')),
-    item.kind==='reward'&&message('Условие: участие в мероприятии'),
+    item.kind==='reward'&&message(rewards[item.specification.kind]+' · За участие в мероприятии'),
     item.decision&&message(item.decision),
     item.state==='pending'&&canDecide()&&button('Рассмотреть',()=>reviewProposal(item),'primary'))));
    if(!items.length) panel.append(message('Предложений пока нет.'));

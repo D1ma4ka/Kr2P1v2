@@ -81,7 +81,12 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  assert.equal(proposal.proposedData.breweryId,brewery);
  assert.equal(proposal.status,'pending');
  await req('POST',breweryPath+'/assortment/'+randomUUID()+'/correction',403,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
- await req('POST',breweryPath+'/assortment/'+position+'/correction',200,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
+ const correctionId=randomUUID();
+ const description='Обновлённое описание производителя';
+ await req('POST',breweryPath+'/assortment/'+position+'/correction',200,owner,{requestId:correctionId,field:'description',value:description,comment:'Синтетика'});
+ assert.notEqual((await req('GET','/v1/positions/'+position,200,'',undefined,bearer)).json().description,description);
+ await req('POST','/admin/api/work/corrections/'+correctionId,200,admin,{version:1,action:'accepted',reason:'Проверено'});
+ assert.equal((await req('GET','/v1/positions/'+position,200,'',undefined,bearer)).json().description,description);
  const postId=randomUUID();
  const news={id:postId,kind:'news',title:'Тестовая новость',body:'Открываем зал для синтетической проверки',imageId:null,publish:true};
  await req('POST',base+'/publications',200,owner,news);

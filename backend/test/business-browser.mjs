@@ -93,7 +93,8 @@ try {
  await page.getByRole('heading',{name:'Бар «Северный сад»'}).waitFor();
  await page.screenshot({path:screenshots+'/venue.png',fullPage:true});
  if(process.env.BUSINESS_FULL_BROWSER==='1') {
-  await page.getByRole('button',{name:'Обновить меню'}).click();
+  await page.getByRole('button',{name:'Добавить позицию',exact:true}).click();
+  assert.equal(await page.locator('#position-search').evaluate(node=>node===document.activeElement),true);
   await page.getByLabel('Название раздела').fill('Краны');
   await page.getByRole('button',{name:'Добавить раздел'}).click();
   await page.getByLabel('Название, пивоварня или штрихкод').fill('Synthetic position');

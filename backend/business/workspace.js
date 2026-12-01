@@ -60,7 +60,7 @@ export function workspacePages(ui) {
     const list=stack(), preview=card(heading('Предпросмотр')), results=stack();
     preview.hidden=true;
     const sectionName=input({maxLength:120});
-    const q=input({maxLength:120});
+    const q=input({maxLength:120,id:'position-search'});
     const group=choice({});
     const bulk=choice({available:'В наличии',unavailable:'Нет в наличии',hide:'Скрыть',show:'Показать'},'available');
     const searchPanel=card(heading('Добавить позицию'),row(field('Название, пивоварня или штрихкод',q),field('Раздел',group),
@@ -159,7 +159,7 @@ export function workspacePages(ui) {
   async function assortment() {
     const org=state.org;
     const {items}=await api(url(org,'/assortment'));
-    const fields={name:input({required:true,maxLength:200}),styleName:input({maxLength:120}),
+    const fields={name:input({required:true,maxLength:200,id:'position-name'}),styleName:input({maxLength:120}),
       packaging:input({maxLength:80}),volumeMl:input({type:'number',min:1,max:100000}),abv:input({type:'number',min:0,max:100,step:.01}),
       ibu:input({type:'number',min:0,max:1000,step:.01}),gtin:input({maxLength:14,inputMode:'numeric'}),
       source:input({required:true,maxLength:2000}),description:el('textarea',{maxLength:5000})};
@@ -167,8 +167,9 @@ export function workspacePages(ui) {
       ibu:'Горечь, IBU',gtin:'Штрихкод',source:'Источник данных',description:'Описание'};
     const requestId=crypto.randomUUID();
     function correction(item) {
-      const key=choice({name:'Название',style:'Стиль',abv:'Крепость',barcode:'Штрихкод',packaging:'Упаковка',volume:'Объём',other:'Описание или другое'},'name');
-      const value=input({required:true,maxLength:250});
+      const key=choice({name:'Название',description:'Описание',style:'Стиль',abv:'Крепость',ibu:'Горечь',
+        barcode:'Штрихкод',packaging:'Упаковка',volume:'Объём'},'name');
+      const value=el('textarea',{required:true,maxLength:1000});
       const note=el('textarea',{required:true,maxLength:1000});
       const id=crypto.randomUUID();
       return el('details',{},el('summary',{text:'Предложить исправление'}),form(

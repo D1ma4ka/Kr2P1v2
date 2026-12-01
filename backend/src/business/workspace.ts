@@ -159,7 +159,7 @@ export function workspaceRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boole
  });
  app.post<{Params:Identity&{positionId:string};Body:{requestId:string;field:string;value:string;comment:string}}>(
   path+'/assortment/:positionId/correction',{schema:{hide:true,params:s.object({...params,positionId:s.uuid}),body:s.object({
-   requestId:s.uuid,field:{type:'string',enum:['name','style','abv','barcode','packaging','volume','other']},value:text(250),comment:text(1000),
+   requestId:s.uuid,field:{type:'string',enum:['name','style','abv','ibu','description','barcode','packaging','volume']},value:text(1000),comment:text(1000),
   })}},async req=>{
   requireKind(req.params,'brewery');
   const user=await current(req);

@@ -8,6 +8,7 @@ const ownCheckins = 'SELECT id FROM checkins WHERE user_id=$1';
 const ownMedia = 'SELECT id FROM media_assets WHERE owner_id=$1';
 const removedSubjects = `SELECT $1::uuid UNION ${ownCheckins} UNION ${ownMedia}
   UNION SELECT id FROM comments WHERE author_user_id=$1 OR checkin_id IN (${ownCheckins})
+  UNION SELECT id FROM business_post_comments WHERE user_id=$1
   UNION SELECT id FROM reports WHERE reporter_id=$1
   UNION SELECT id FROM position_proposals WHERE submitter_id=$1`;
 

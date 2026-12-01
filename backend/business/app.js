@@ -121,8 +121,9 @@ async function refresh(preferred=state.org) {
   state.signedIn=true;
   render();
 }
-function navigate(page) {
+function navigate(page,focus) {
   state.page=page;
+  state.focus=focus;
   render();
 }
 const pagesUI={el,row,stack,card,text,title,heading,button,choice,input,field,api,action,form,notify,render,state,orgUrl};
@@ -157,7 +158,12 @@ function render() {
   }));
   view.replaceChildren(text('Загружаем…','muted'));
   Promise.resolve().then(()=>pages[state.page][1]()).then(content=>{
-    if(revision===renderNumber) view.replaceChildren(content);
+    if(revision!==renderNumber) return;
+    view.replaceChildren(content);
+    if(state.focus) {
+      view.querySelector(state.focus)?.focus();
+      state.focus=null;
+    }
   }).catch(error=>{
     if(revision!==renderNumber) return;
     if(error.status===401) { state.signedIn=false; render(); return; }
@@ -182,6 +188,8 @@ async function home() {
   const org=state.org;
   const quick=card(heading('Быстрые действия'),row(
     button(org.kind==='venue'?'Обновить меню':'Открыть ассортимент',()=>navigate(org.kind==='venue'?'menu':'assortment'),'primary'),
+    (org.kind==='venue'||org.role!=='editor')&&button('Добавить позицию',()=>navigate(
+      org.kind==='venue'?'menu':'assortment',org.kind==='venue'?'#position-search':'#position-name')),
     button('Создать публикацию',()=>navigate('publications')),button('Создать мероприятие',()=>navigate('events')),
     button('Посмотреть аналитику',()=>navigate('analytics')),
     button('Редактировать профиль',()=>navigate('profile')),button('Открыть команду',()=>navigate('staff'))));

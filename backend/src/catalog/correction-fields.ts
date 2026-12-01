@@ -4,7 +4,7 @@ import {ApiError,notFound} from '../http/errors.js';
 import {normalizeGtin} from './gtin.js';
 
 export const correctionFields = {
- position:['name','brewery','style','abv','barcode','image','packaging','volume','duplicate','other'],
+ position:['name','brewery','style','abv','ibu','description','barcode','image','packaging','volume','duplicate','other'],
  brewery:['name','country','city','address','website','logo','duplicate'],
  venue:['name','address','location','hours','closed','contacts','menu','duplicate'],
  menu:['outdated'],
@@ -18,7 +18,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = (message:string) => new ApiError(422,'INVALID_CORRECTION_VALUE',message);
 
 const columns = {
- name:['name'],brewery:['brewery_id'],style:['style_id'],abv:['abv'],image:['image_asset_id','image_source'],
+ name:['name'],brewery:['brewery_id'],style:['style_id'],abv:['abv'],ibu:['ibu'],description:['description'],image:['image_asset_id','image_source'],
  packaging:['packaging'],volume:['volume_ml'],duplicate:['duplicate_of'],other:['community_note'],
  country:['country'],city:['city'],address:['address'],website:['website'],logo:['image_asset_id','image_source'],
  location:['latitude','longitude','coordinates_verified_at','coordinates_source'],hours:['opening_hours'],closed:['status'],
@@ -71,7 +71,7 @@ export async function target(db:pg.PoolClient,type:CorrectionType,key:string,fie
    return {key:id,label:String(release.name),value:{mappings},table,id};
   }
   const keys=columns[field as keyof typeof columns];
-  const releaseField=['name','brewery','style','abv'].includes(field);
+  const releaseField=['name','brewery','style','abv','ibu','description'].includes(field);
   return {key:id,label:String(release.name),value:pick(releaseField?release:row,keys),
     table:releaseField?'beer_releases' as const:table,id:releaseField?String(row.release_id):id};
  }
@@ -140,6 +140,12 @@ export async function changesFor(
    }
    after=field==='abv'?{abv:number}:{volume_ml:number};break;
   }
+  case 'ibu':{
+   const number=Number(proposed.replace(',','.'));
+   if(!proposed||!Number.isFinite(number)||number<0||number>1000) throw invalid('Укажите горечь от 0 до 1000 IBU');
+   after={ibu:number};break;
+  }
+  case 'description':after={description:plain(proposed,1000)};break;
   case 'location':{
    const parts=proposed.split(',').map(v=>v.trim());
    const [latitude,longitude]=parts.map(Number);
