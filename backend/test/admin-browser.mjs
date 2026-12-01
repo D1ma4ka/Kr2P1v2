@@ -494,6 +494,8 @@ try {
   await dialog.getByLabel('Новые покупки в магазине питомцев',{exact:true}).uncheck();
   await dialog.getByRole('button',{name:'Продолжить',exact:true}).click();
   await dialog.getByText('Настройки вступят в силу',{exact:false}).waitFor();
+  assert.ok(await dialog.getByRole('heading',{name:'Применить настройки',exact:true})
+    .evaluate(node=>node===document.activeElement),'Keyboard focus must announce the confirmation step');
   await dialog.getByText('Будут приостановлены следующие действия: Новые покупки в магазине питомцев.',{exact:false}).waitFor();
   await screenshot('platform-settings');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();

@@ -549,10 +549,12 @@ function listing(container, target, id, latest, signal) {
 }
 
 function showAction(title, build) {
-  $('#action-title').textContent = title;
+  const heading = $('#action-title');
+  heading.textContent = title;
   const panel = $('#action-content');
   panel.replaceChildren(build());
   if (!actionDialog.open) actionDialog.showModal();
+  heading.focus();
 }
 
 function proofForm(description, submitLabel, send) {
