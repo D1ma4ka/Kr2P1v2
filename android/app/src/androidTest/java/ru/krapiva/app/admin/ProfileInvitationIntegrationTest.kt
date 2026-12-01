@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.krapiva.app.MainActivity
 import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.account.friendInvitationIntent
 import java.net.URL
 
 @RunWith(AndroidJUnit4::class)
@@ -33,7 +34,14 @@ class ProfileInvitationIntegrationTest {
         val store = AccountStore(context)
         store.clear()
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fixture.getString("invitationUrl")), context, MainActivity::class.java)
+            val invitationUrl = fixture.getString("invitationUrl")
+            val legacy = invitationUrl.substringBefore('?')
+            val chooser = friendInvitationIntent(invitationUrl, legacy)
+            @Suppress("DEPRECATION")
+            val share = checkNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+            val links = checkNotNull(share.getStringExtra(Intent.EXTRA_TEXT)).lines().filter { it.startsWith("krapiva://") }
+            org.junit.Assert.assertEquals(listOf(invitationUrl, legacy), links)
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(invitationUrl), context, MainActivity::class.java)
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
                 awaitText("Создать аккаунт")
                 scenario.recreate()

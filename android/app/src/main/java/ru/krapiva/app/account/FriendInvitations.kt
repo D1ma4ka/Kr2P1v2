@@ -13,10 +13,11 @@ import kotlinx.coroutines.launch
 import ru.krapiva.app.BuildConfig
 import ru.krapiva.app.catalog.text
 
-internal fun friendInvitationIntent(link: String): Intent = Intent.createChooser(
+internal fun friendInvitationIntent(link: String, fallback: String? = null): Intent = Intent.createChooser(
     Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "Найдите меня в KraPiva\n$link")
+        val legacy = fallback?.let { "\n\nПрофиль для ранних версий KraPiva\n$it" }.orEmpty()
+        putExtra(Intent.EXTRA_TEXT, "Найдите меня в KraPiva\n$link$legacy")
     },
     "Поделиться ссылкой",
 )
@@ -38,6 +39,7 @@ internal fun InviteFriends(api: AccountApi, profileId: String, dismiss: () -> Un
                     shareUnavailable = false
                     scope.launch {
                         try {
+                            val profile = links.link(profileId)
                             val link = try {
                                 val issued = api.json("v1/me/profile-invitations", "POST")
                                 links.invitation(profileId, issued.getString("id"))
@@ -45,10 +47,10 @@ internal fun InviteFriends(api: AccountApi, profileId: String, dismiss: () -> Un
                                 throw e
                             } catch (_: Exception) {
                                 // The original profile link remains shareable offline and with older servers.
-                                links.link(profileId)
+                                profile
                             }
                             if (api.ownerId() == profileId) {
-                                context.startActivity(friendInvitationIntent(link))
+                                context.startActivity(friendInvitationIntent(link, profile.takeIf { it != link }))
                                 dismiss()
                             }
                         } catch (_: ActivityNotFoundException) {
