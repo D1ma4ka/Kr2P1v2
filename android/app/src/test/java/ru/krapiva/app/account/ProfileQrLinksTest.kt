@@ -26,4 +26,17 @@ class ProfileQrLinksTest {
             "krapiva://profiles/$id#frag", "krapiva://profiles/invalid", "krapiva://profiles", "krapiva:profiles/$id",
         )) assertNull(raw, web.target(raw))
     }
+
+    @Test fun invitationsRetainTheirIdentifierAcrossBothSupportedTransports() {
+        val invite = "a657c373-fb2b-45d2-8b2a-0f03090525a2"
+        val custom = local.invitation(id, invite)
+        val https = web.invitation(id, invite)
+        assertEquals(ProfileLink(id, invite), web.parse(custom))
+        assertEquals(ProfileLink(id, invite), web.parse(https))
+        assertEquals(ProfileLink(id), web.parse(web.link(id)))
+        assertNull(local.parse(https))
+        assertNull(web.parse("$https&invite=$invite"))
+        assertNull(web.parse("$https#extra"))
+        assertNull(web.parse("${web.link(id)}?invite=%2f$invite"))
+    }
 }

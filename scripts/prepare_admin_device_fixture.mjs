@@ -1,5 +1,5 @@
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {setTimeout} from 'node:timers/promises';
 import {fixtures} from '../backend/dist/src/operations/synthetic.js';
@@ -36,7 +36,15 @@ async function write(path,body,method='PUT') {
  return response.json();
 }
 
-try {
+if(process.argv[2]==='--verify-invitation') {
+ try {
+  const {invitedEmail}=JSON.parse(await readFile('work/admin-device/fixture.json','utf8'));
+  const {rowCount}=await pool.query(`SELECT 1 FROM users WHERE email=$1
+   AND registered_via_profile_invitation AND email_verified_at IS NOT NULL`,[invitedEmail]);
+  if(rowCount!==1) throw new Error('Android invitation did not produce one confirmed attributed registration');
+  console.log('Android invitation: one confirmed attributed registration in PostgreSQL.');
+ } finally {await pool.end();}
+} else try {
  const f=await fixtures(pool,'admindevice');
  const login='device-owner';
  await bootstrapAdmin(pool,key,login,password,factor);
@@ -125,10 +133,14 @@ try {
  if(report.status!==200) throw new Error('Synthetic report failed ('+report.status+')');
  const question='Какой фрагмент фотографии требует проверки?';
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
+ const profileInvitation=await fetch(origin+'/v1/me/profile-invitations',{method:'POST',headers:authorHeaders});
+ if(profileInvitation.status!==201) throw new Error('Synthetic profile invitation was not issued');
+ const invitationUrl='krapiva://profiles/'+f.b.id+'?invite='+(await profileInvitation.json()).id;
+ const invitedEmail='device-invite-'+randomUUID()+'@example.invalid';
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
   ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,photoIds,
-  photoId:photo.id,question,publicCheckin,existingComment,userId:f.a.id,accessToken:f.a.token,
+  photoId:photo.id,question,publicCheckin,existingComment,userId:f.a.id,accessToken:f.a.token,invitationUrl,invitedEmail,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {

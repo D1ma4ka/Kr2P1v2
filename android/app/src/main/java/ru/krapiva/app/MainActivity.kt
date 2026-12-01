@@ -21,13 +21,14 @@ import ru.krapiva.app.designsystem.Dark
 import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.Light
 import ru.krapiva.app.account.AccountApp
+import ru.krapiva.app.account.ProfileLink
 import ru.krapiva.app.account.ProfileQrLinks
 
 class MainActivity : ComponentActivity() {
-    private var profileLink by mutableStateOf<String?>(null)
+    private var profileLink by mutableStateOf<ProfileLink?>(null)
     private fun readProfileLink(value: Intent?) {
         if (value?.action == Intent.ACTION_VIEW) {
-            value.dataString?.let(ProfileQrLinks(BuildConfig.PROFILE_LINK_HOST)::target)?.let { profileLink = it }
+            value.dataString?.let(ProfileQrLinks(BuildConfig.PROFILE_LINK_HOST)::parse)?.let { profileLink = it }
         }
     }
     private var reminderRequest by mutableStateOf<Pair<String,String>?>(null)
@@ -41,7 +42,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         readReminder(intent)
         if (savedInstanceState == null) readProfileLink(intent)
-        else profileLink = savedInstanceState.getString("pending_profile_link")
+        else profileLink = savedInstanceState.getString("pending_profile_link")?.let {
+            ProfileLink(it, savedInstanceState.getString("pending_profile_invitation"))
+        }
         val appearance = ThemePreference(this)
         val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
@@ -52,12 +55,14 @@ class MainActivity : ComponentActivity() {
             SideEffect { updateSystemBars(dark) }
             KraPivaTheme(mode, appearance::select) { AccountApp(reminderRequest=reminderRequest,consumeReminder={
                 reminderRequest=null;intent.removeExtra("reminderOwner");intent.removeExtra("reminderPage")
-            }, profileLink = profileLink, consumeProfileLink = { profileLink = null; intent.data = null }) }
+            }, profileLink = profileLink?.profileId, invitationId = profileLink?.invitationId,
+                consumeProfileLink = { profileLink = null; intent.data = null }) }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("pending_profile_link", profileLink)
+        outState.putString("pending_profile_link", profileLink?.profileId)
+        outState.putString("pending_profile_invitation", profileLink?.invitationId)
         super.onSaveInstanceState(outState)
     }
 

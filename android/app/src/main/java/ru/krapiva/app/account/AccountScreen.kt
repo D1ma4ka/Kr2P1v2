@@ -65,7 +65,7 @@ import ru.krapiva.app.places.NearbyRadiusDialog
 import ru.krapiva.app.places.hasLocationPermission
 
 @Composable
-fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}) {
+fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = state.profile?.optString("userId")
     var documentsOpen by remember(owner) { mutableStateOf(false) }
@@ -116,7 +116,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
             consumeProfileLink()
         }
     }
-    if (owner != null && invitationOpen) InviteFriends(owner, { invitationOpen = false }, {
+    if (owner != null && invitationOpen) InviteFriends(model.api, owner, { invitationOpen = false }, {
         invitationOpen = false
         qrFromInvitation = state.screen.name
         model.navigate(AccountScreen.PROFILE_QR)
@@ -289,7 +289,8 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                                 ClearLocalAction("Очистить локальную сессию",true,model::clearLocally) } }
                         AccountScreen.WELCOME -> Welcome(state, model)
                         AccountScreen.LOGIN, AccountScreen.REGISTER, AccountScreen.VERIFY,
-                        AccountScreen.FORGOT, AccountScreen.RESET -> AuthForm(state, model)
+                        AccountScreen.FORGOT, AccountScreen.RESET -> AuthForm(state, model,
+                            profileLink?.let { ProfileLink(it, invitationId) })
                         AccountScreen.PROFILE -> Profile(state, model)
                         AccountScreen.EDIT -> ProfileEditor(state, model)
                         AccountScreen.SETTINGS -> Settings(state, model) {
@@ -371,7 +372,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
             autoCorrectEnabled = !password && autofill == null && keyboard == KeyboardType.Text),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
 }
-@Composable private fun AuthForm(state: AccountState, model: AccountViewModel) {
+@Composable private fun AuthForm(state: AccountState, model: AccountViewModel, link: ProfileLink?) {
     var email by rememberSaveable { mutableStateOf(state.authEmail) }; var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }; var name by rememberSaveable { mutableStateOf("") }
     var token by remember { mutableStateOf("") }; var adult by rememberSaveable { mutableStateOf(false) }
@@ -438,7 +439,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                     focus.clearFocus()
                     // Defer saving to Credential Manager until the email is verified.
                     autofillManager?.cancel()
-                    model.register(email, password, name, adult)
+                    model.register(email, password, name, adult, link)
                 }
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 enabled = enabled && AuthValidation.registrationReady(email, name, password, confirm, adult),

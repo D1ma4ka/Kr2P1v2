@@ -74,8 +74,9 @@ jobs:
           adb push work/admin-device/fixture.json /data/local/tmp/krapiva-admin-fixture.json
           adb install -t android/app/build/intermediates/apk/debug/app-debug.apk
           adb install -t android/app/build/intermediates/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e class ru.krapiva.app.admin.AdminPlatformIntegrationTest             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/admin-device/result.txt
-          grep -F 'OK (1 test)' work/admin-device/result.txt
+          adb shell am instrument -w -r -e class ru.krapiva.app.admin.AdminPlatformIntegrationTest,ru.krapiva.app.admin.ProfileInvitationIntegrationTest +            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/admin-device/result.txt
+          grep -F 'OK (2 tests)' work/admin-device/result.txt
+          node --env-file=.env scripts/prepare_admin_device_fixture.mjs --verify-invitation | tee -a work/admin-device/result.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

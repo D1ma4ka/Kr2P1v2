@@ -195,10 +195,14 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         mutable.value = mutable.value.copy(avatar = avatar, cover = cover)
     }
     fun refresh() = task { loadProfile() }
-    fun register(email: String, password: String, name: String, adult: Boolean) = task {
+    internal fun register(email: String, password: String, name: String, adult: Boolean, link: ProfileLink? = null) = task {
         val address = email.trim()
-        api.json("v1/auth/register", "POST", JSONObject().put("email", address).put("password", password)
-            .put("displayName", UserHandle.normalize(name)).put("handle", UserHandle.normalize(name)).put("adultConfirmed", adult), false)
+        val body = JSONObject().put("email", address).put("password", password)
+            .put("displayName", UserHandle.normalize(name)).put("handle", UserHandle.normalize(name)).put("adultConfirmed", adult)
+        link?.invitationId?.let {
+            body.put("profileInvitation", JSONObject().put("id", it).put("profileId", link.profileId))
+        }
+        api.json("v1/auth/register", "POST", body, false)
         // Kept in memory only until confirmation so Android can offer to save it.
         registrationCredentials = address to password
         mutable.value = mutable.value.copy(authEmail = address, screen = AccountScreen.VERIFY,
