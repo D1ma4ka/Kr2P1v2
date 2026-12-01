@@ -7,6 +7,7 @@ import {hashPassword,checkPassword} from './passwords.js';
 import type {AccountMailer} from '../mail/accounts.js';
 import {normalizeHandle,handleConflict} from './handles.js';
 const invalid=()=>new ApiError(401,'INVALID_CREDENTIALS','Неверные данные входа или код');
+export type ProfileInvitation={id:string;profileId:string};
 export class Accounts {
  constructor(private pool:pg.Pool,private mail:AccountMailer) {}
  async budget(ip:string,identity:string,operation:string) {
@@ -17,13 +18,18 @@ export class Accounts {
    if(result.rows[0].count>limit) throw new ApiError(429,'RATE_LIMITED','Слишком много попыток; повторите позже');
   }
  }
- async signup(email:string,password:string,displayName:string,adult:boolean,rawHandle?:string) {
+ async signup(email:string,password:string,displayName:string,adult:boolean,rawHandle?:string,invitation?:ProfileInvitation) {
   const handle=rawHandle===undefined?null:normalizeHandle(rawHandle);
   if(!adult) throw new ApiError(422,'ADULT_REQUIRED','KraPiva доступна только с 18 лет');
   const hash=await hashPassword(password);
   await transaction(this.pool,async client=>{
-   const result=await client.query(`INSERT INTO users(email,password_hash,display_name,adult_confirmed_at,handle) VALUES($1,$2,$3,now(),$4)
-    ON CONFLICT(email) DO NOTHING RETURNING id`,[email.toLowerCase(),hash,displayName.trim(),handle]);
+   const result=await client.query(`INSERT INTO users(email,password_hash,display_name,adult_confirmed_at,handle,registered_via_profile_invitation)
+    VALUES($1,$2,$3,now(),$4,EXISTS(
+      SELECT 1 FROM profile_invitations i JOIN users inviter ON inviter.id=i.inviter_id
+      WHERE i.id=$5 AND i.inviter_id=$6 AND inviter.status='active'
+      AND (inviter.access_restricted_until IS NULL OR inviter.access_restricted_until<=now())))
+    ON CONFLICT(email) DO NOTHING RETURNING id`,
+    [email.toLowerCase(),hash,displayName.trim(),handle,invitation?.id??null,invitation?.profileId??null]);
    if(!result.rows[0]) return;
    const id=result.rows[0].id;
    await client.query('INSERT INTO user_profiles(user_id) VALUES($1)',[id]);

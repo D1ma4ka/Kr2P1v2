@@ -2,7 +2,7 @@ import {requestDeletion} from './deletion.js';
 import {deletionPage} from './deletion-page.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
-import {Accounts} from './accounts.js';
+import {Accounts,type ProfileInvitation} from './accounts.js';
 import type {AccountMailer} from '../mail/accounts.js';
 import * as s from '../http/schemas.js';
 import {normalizeHandle} from './handles.js';
@@ -21,10 +21,13 @@ export async function accountRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accoun
   return reply.code(202).send(await requestDeletion(pool,{email:req.body.email},req.body.password));
  });
  const generic={message:'Если данные подходят, письмо отправлено. Проверьте почту.'};
- app.post<{Body:{email:string;password:string;displayName:string;adultConfirmed:boolean;handle?:string}}>('/v1/auth/register',{
-  schema:{body:s.object({email,password,displayName:{type:'string',minLength:1,maxLength:80,pattern:'\\S'},adultConfirmed:{type:'boolean'},handle:{type:'string',minLength:3,maxLength:24}},['email','password','displayName','adultConfirmed']),response:{...s.errors,202:accepted}}},async(req,reply)=>{
+ app.post<{Body:{email:string;password:string;displayName:string;adultConfirmed:boolean;handle?:string;profileInvitation?:ProfileInvitation}}>('/v1/auth/register',{
+  schema:{body:s.object({email,password,displayName:{type:'string',minLength:1,maxLength:80,pattern:'\\S'},adultConfirmed:{type:'boolean'},
+   handle:{type:'string',minLength:3,maxLength:24},profileInvitation:s.object({id:s.uuid,profileId:s.uuid})},
+   ['email','password','displayName','adultConfirmed']),response:{...s.errors,202:accepted}}},async(req,reply)=>{
   await accounts.budget(req.ip,req.body.email,'register');
-  await accounts.signup(req.body.email,req.body.password,req.body.displayName,req.body.adultConfirmed,req.body.handle);return reply.code(202).send(generic);
+  await accounts.signup(req.body.email,req.body.password,req.body.displayName,req.body.adultConfirmed,
+   req.body.handle,req.body.profileInvitation);return reply.code(202).send(generic);
  });
  app.get<{Params:{handle:string}}>('/v1/auth/handles/:handle',{
   schema:{params:s.object({handle:{type:'string',minLength:3,maxLength:24}}),response:{...s.errors,200:s.object({available:{type:'boolean'}})}}},async req=>{

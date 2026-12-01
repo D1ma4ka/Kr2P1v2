@@ -60,7 +60,8 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  assert.equal(analytics.catalog.missingImages,1);
  assert.equal(analytics.catalog.duplicateCandidates,0);
  assert.equal(analytics.accounts.erased,null);
- assert.equal(analytics.social.invited,null);
+ assert.equal(analytics.social.invitations,0);
+ assert.equal(analytics.social.invited,0);
  assert.equal(analytics.moderation.meanHours,1);
  assert.equal(analytics.pets.active,1);
  assert.equal(analytics.pets.characters.length,5);

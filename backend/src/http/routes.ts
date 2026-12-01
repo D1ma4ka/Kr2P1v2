@@ -45,6 +45,12 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   });
   app.get<{Params:{id:string}}>("/v1/users/:id",{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.profileSchema}}},
     request=>profile(pool,request.params.id,request.userId));
+  app.post('/v1/me/profile-invitations',{schema:{...secure,response:{...s.errors,
+    201:s.object({id:s.uuid})}}},async(req,reply)=>{
+    const {rows:[invitation]}=await pool.query<{id:string}>(
+      'INSERT INTO profile_invitations(inviter_id) VALUES($1) RETURNING id',[req.userId]);
+    return reply.header('Cache-Control','no-store').code(201).send(invitation);
+  });
   app.patch<{ Body: ProfileUpdate }>("/v1/me/profile", { schema: { ...secure,
     body:s.object({...s.profileFields,...s.extraProfileFields,version:s.version,handle:s.handleInput},[...Object.keys(s.profileFields),'version']),
     response:{...s.errors,200:s.profileSchema} } },request=>updateProfile(pool,request.userId,request.body));

@@ -54,7 +54,9 @@ export async function operationalAnalytics(pool:pg.Pool,timezone:string,range:Ra
     'publishedCheckins',(SELECT count(*) FROM checkins c WHERE c.visibility='public' AND c.hidden_at IS NULL
       AND c.deleted_at IS NULL AND c.created_at>=b.start_at AND c.created_at<b.end_at),
     'friendships',(SELECT count(*) FROM friendships f WHERE f.accepted_at>=b.start_at AND f.accepted_at<b.end_at),
-    'invited',NULL::integer),
+    'invitations',(SELECT count(*) FROM profile_invitations i WHERE i.created_at>=b.start_at AND i.created_at<b.end_at),
+    'invited',(SELECT count(*) FROM users u WHERE u.registered_via_profile_invitation
+      AND u.email_verified_at>=b.start_at AND u.email_verified_at<b.end_at)),
    'pets',jsonb_build_object(
     'characters',(SELECT jsonb_agg(x ORDER BY x.value DESC,x.name) FROM (
       SELECT d.name,count(p.id) AS value FROM kra_pet_definitions d LEFT JOIN kra_pets p
