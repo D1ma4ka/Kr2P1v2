@@ -22,3 +22,13 @@ Focused access regression after the final role assertions:
 Chromium: owner journey PASS, 20 section screenshots after the wallet fix.
 Import: real request PASS, 0 matching rows before send and 1 persisted after the response.
 npm audit --audit-level=high: found 0 vulnerabilities.
+
+Final backend run after social rate-limited measurements, same server source at 77e0a01:
+ℹ tests 76
+ℹ suites 0
+ℹ pass 76
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 121204.767928
