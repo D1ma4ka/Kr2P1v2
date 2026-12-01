@@ -25,7 +25,7 @@ export async function announcementHistory(pool:pg.Pool,id:string) {
   LEFT JOIN LATERAL (SELECT count(*)::integer AS count FROM platform_announcement_deliveries d
    WHERE d.announcement_id=e.entity_id AND d.version=(e.after_value->>'version')::integer HAVING count(*)>0) delivered ON true
   WHERE e.entity_type='announcement' AND e.entity_id=$1 AND e.admin_result='success'
-  ORDER BY e.id DESC LIMIT 25`,[id]);
+  ORDER BY version DESC NULLS LAST,e.created_at DESC,e.id LIMIT 25`,[id]);
  return {items:rows};
 }
 
