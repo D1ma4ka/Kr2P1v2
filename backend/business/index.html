@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>KraPiva for Business</title>
+  <link rel="stylesheet" href="/business/style.css">
+  <script type="module" src="/business/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/business/"><span class="mark" aria-hidden="true">K</span><span>KraPiva <small>for Business</small></span></a>
+    <div id="account-controls"></div>
+  </header>
+  <div class="shell" id="shell">
+    <aside id="sidebar" hidden aria-label="Навигация кабинета">
+      <div id="organization"></div>
+      <nav id="navigation"></nav>
+    </aside>
+    <main id="main" aria-busy="true">
+      <div id="view"><p>Загружаем кабинет…</p></div>
+    </main>
+  </div>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

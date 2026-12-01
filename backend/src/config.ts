@@ -8,6 +8,7 @@ export interface Config {
   logLevel: LogLevel;
   approvedLegalVersion?: string;
   admin?: AdminConfig;
+  businessOrigin?: string;
 }
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const host = env.HOST ?? "127.0.0.1";
@@ -23,5 +24,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const logLevel = env.LOG_LEVEL ?? "info";
   if (!levels.includes(logLevel as LogLevel)) throw new Error("LOG_LEVEL is invalid");
   const admin = readAdminConfig(env, environment === "production");
-  return { host, port, environment, ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
+  const businessOrigin=env.KRAPIVA_BUSINESS_ORIGIN;
+  if(businessOrigin) {
+    const url=new URL(businessOrigin);
+    if(url.origin!==businessOrigin || (url.protocol!=='https:' &&
+      (environment==='production'||url.protocol!=='http:'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))))
+      throw new Error('Business requires an HTTPS origin or a local loopback');
+  }
+  return { host, port, environment, ...(businessOrigin?{businessOrigin}:{}), ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
 }

@@ -1,3 +1,4 @@
+import {businessRoutes} from './business/routes.js';
 import {adminRoutes} from './admin/routes.js';
 import {guardClient,platformState} from './admin/platform-settings.js';
 import {clientSettingsRoutes} from './admin/platform-routes.js';
@@ -85,6 +86,8 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
     if(!mail) app.addHook('onClose',async()=>sender.close());
     const admin = config.admin;
     if (admin) app.register(async panel => adminRoutes(panel,admin,pool,sender,media,config.environment!=='production',measurements.flush));
+    const businessOrigin=config.businessOrigin;
+    if(businessOrigin) app.register(async web=>businessRoutes(web,pool,sender,businessOrigin,config.environment!=='production'));
     app.register(async auth=>accountRoutes(auth,pool,sender));
     app.register(async api => {
       api.get("/health/ready",{schema:{response:{...errors,200:object({status:{type:'string',enum:['ready']}})}}},async()=>{

@@ -19,6 +19,7 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node legal ./legal
 COPY --chown=node:node admin ./admin
+COPY --chown=node:node business ./business
 RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 EXPOSE 3000

@@ -709,6 +709,7 @@ export function platformWorkflows(ui) {
       const details=editors[section];
       if (!details || !mayEdit(section)) return undefined;
       return layout('toolbar',button(details.add,()=>create(section),'primary'),
+        ['venues','breweries'].includes(section)&&business.canSee()&&button('Заявки бизнеса',business.claims),
         section==='catalog' && button('Загрузить каталог',importer.show));
     },
     openDetail,

@@ -114,7 +114,18 @@ export class Accounts {
   await client.query("INSERT INTO refresh_tokens(token_hash,user_id,session_id,expires_at) VALUES($1,$2,$3,now()+interval '30 days')",[tokenHash(refreshToken),userId,row.id]);
   return {userId,accessToken,refreshToken,expiresAt:row.expires_at};
  }
- async login(identity:string,password:string) {
+ login(identity:string,password:string) {
+  return this.loginWith(identity,password,(client,user)=>this.pair(client,user));
+ }
+ businessLogin(identity:string,password:string) {
+  return this.loginWith(identity,password,async(client,user)=>{
+   const token=randomBytes(32).toString('base64url');
+   await client.query("INSERT INTO sessions(user_id,token_hash,expires_at,audience) VALUES($1,$2,now()+interval '8 hours','business')",
+    [user,tokenHash(token)]);
+   return token;
+  });
+ }
+ private async loginWith<T>(identity:string,password:string,issue:(db:pg.PoolClient,user:string)=>Promise<T>) {
   const normalized=identity.toLowerCase();
   const byEmail=normalized.includes('@')&&!normalized.startsWith('@');
   const candidate=(await this.pool.query(`SELECT id,password_hash FROM users WHERE ${byEmail?'email':'handle'}=$1`,[byEmail?normalized:normalized.replace(/^@/,'')])).rows[0];
@@ -124,7 +135,7 @@ export class Accounts {
      FROM users WHERE id=$1 AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE`,[candidate.id])).rows[0];
    if(!user||user.password_hash!==candidate.password_hash) throw invalid();
    if(user.access_limited) throw new ApiError(403,'ACCESS_RESTRICTED','Доступ к аккаунту временно ограничен');
-   return this.pair(client,user.id);
+   return issue(client,user.id);
   });
  }
  async refresh(token:string) {

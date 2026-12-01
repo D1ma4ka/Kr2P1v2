@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import {audit} from '../business/access.js';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import type {AdminPrincipal} from './access.js';
@@ -44,7 +45,7 @@ export function changeBusinessReview(pool:pg.Pool,actor:AdminPrincipal,kind:Orga
  return transaction(pool,async db=>{
   await authorizeOperator(db,actor,kind);
   await organization(db,kind,id,allowTest);
-  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220035))',[kind+':'+id]);
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220035))',[kind+':'+id.toLowerCase()]);
   const column=typeColumn[kind];
   const before=(await db.query(`SELECT ${reviewFields} FROM business_verification_reviews WHERE ${column}=$1 FOR UPDATE`,[id])).rows[0];
   if ((before?.version??0)!==input.version) throw conflict();
@@ -53,6 +54,10 @@ export function changeBusinessReview(pool:pg.Pool,actor:AdminPrincipal,kind:Orga
     version=business_verification_reviews.version+1,updated_at=now() RETURNING ${reviewFields}`,
   [id,input.state,input.source.trim(),input.note.trim()]);
   const after=rows[0];
+  if(before?.state==='verified'&&input.state!=='verified') {
+   await db.query('UPDATE business_invitations SET resolved_at=now() WHERE business_id=$1 AND resolved_at IS NULL',[after.id]);
+   await db.query('DELETE FROM business_transfers WHERE business_id=$1',[after.id]);
+  }
   await auditOperator(db,actor,{action:'business.review',type:kind==='venues'?'venue':'brewery',id,reason:input.note.trim(),
    ...(before?{before:{state:before.state,version:before.version}}:{}),after:{state:after.state,version:after.version}});
   return after;
@@ -65,7 +70,7 @@ export function changeRepresentative(pool:pg.Pool,actor:AdminPrincipal,kind:Orga
  return transaction(pool,async db=>{
   await authorizeOperator(db,actor,kind);
   await organization(db,kind,id,allowTest);
-  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220035))',[kind+':'+id]);
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220035))',[kind+':'+id.toLowerCase()]);
   const review=(await db.query<{id:string;state:string}>(`SELECT id,state FROM business_verification_reviews
    WHERE ${typeColumn[kind]}=$1 FOR SHARE`,[id])).rows[0];
   if (!review || input.state==='confirmed'&&review.state!=='verified')
@@ -78,6 +83,15 @@ export function changeRepresentative(pool:pg.Pool,actor:AdminPrincipal,kind:Orga
    VALUES($1,$2,$3,$4,$5) ON CONFLICT(business_id,user_id) DO UPDATE SET proposed_role=excluded.proposed_role,
      state=excluded.state,reason=excluded.reason,version=business_representative_reviews.version+1,updated_at=now()
    RETURNING version,state`,[review.id,user,input.proposedRole,input.state,input.reason.trim()]);
+  if(input.state==='revoked') {
+   const revoked=await db.query('UPDATE business_members SET revoked_at=now(),version=version+1 WHERE business_id=$1 AND user_id=$2 AND revoked_at IS NULL',
+    [review.id,user]);
+   if(revoked.rowCount) {
+    await db.query('UPDATE business_invitations SET resolved_at=now() WHERE business_id=$1 AND inviter_id=$2 AND resolved_at IS NULL',[review.id,user]);
+    await db.query('DELETE FROM business_transfers WHERE business_id=$1 AND (owner_id=$2 OR recipient_id=$2)',[review.id,user]);
+    await audit(db,review.id,null,'staff.revoked_by_platform',{},actor.id);
+   }
+  }
   await auditOperator(db,actor,{action:'business.representative_review',type:kind==='venues'?'venue':'brewery',id,reason:input.reason.trim(),
    ...(before?{before:{state:before.state,role:before.proposed_role}}:{}),
    after:{user,state:input.state,role:input.proposedRole,version:rows[0].version}});

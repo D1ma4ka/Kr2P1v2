@@ -1,3 +1,5 @@
+import {adminClaims,decideClaim,type Decision} from '../business/claims.js';
+import {nullable} from '../business/routes.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import * as s from '../http/schemas.js';
@@ -22,6 +24,15 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
   await confirmAdmin(pool,key,req.ip,actor,body);
   return actor;
  }
+ app.get(path+'/business/claims',{schema:{hide:true}},async req=>{
+  const actor=await current(req);
+  if(!['super_admin','administrator'].includes(actor.role))
+   throw new ApiError(403,'FORBIDDEN','Заявки доступны администраторам');
+  return adminClaims(pool);
+ });
+ app.put<{Params:{id:string};Body:Decision&Credentials}>(path+'/business/claims/:id',{
+  schema:{hide:true,params:s.idParams,body:s.object({...proofFields,approve:{type:'boolean'},organizationId:nullable(s.uuid),reason:text(1500)})},
+ },async req=>decideClaim(pool,await owner(req,req.body),req.params.id,req.body,allowTest));
  app.get<{Params:Identity}>(base,{schema},async req=>{
   const actor=await current(req);
   requireSection(actor,req.params.kind);

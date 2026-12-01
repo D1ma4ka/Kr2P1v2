@@ -64,5 +64,35 @@ export function organizationReview(ui,{field,form,lookup}) {
     }
    } catch(error) {content.replaceChildren(message(error.message,'notice error','alert'));}
  }
- return {canSee,inspect};
+ async function claims() {
+   const content=layout('stack-sm',message('Загружаем заявки…'));
+   showAction('Заявки KraPiva for Business',()=>content);
+   try {
+    const {items}=await api('/business/claims');
+    const status={pending:'На рассмотрении',approved:'Одобрена',rejected:'Отклонена'};
+    content.replaceChildren(...items.map(item=>layout('stack-sm',
+      element('h3',{text:item.name+' · '+item.city}),
+      message(status[item.state]+' · '+item.applicant),
+      message('Контакт: '+item.contact),message(item.evidence),
+      item.decision&&message(item.decision),
+      item.state==='pending'&&canDecide()&&button('Рассмотреть',()=>decide(item),'primary'))));
+    if(!items.length) content.append(message('Заявок пока нет.'));
+   } catch(error) {content.replaceChildren(message(error.message,'notice error','alert'));}
+ }
+ function decide(item) {
+   const choice=field(['state','Решение','select',{approved:'Одобрить',rejected:'Отклонить'}],'rejected');
+   const reason=field(['reason','Основание решения','memoRequired']);
+   const target=item.organizationId?null:field(['organizationId','UUID действующей карточки для одобрения','text']);
+   showAction('Рассмотреть заявку',()=>form([choice.node,target?.node,reason.node],async()=>{
+    const approve=choice.get()==='approved';
+    const organizationId=approve?(item.organizationId??target.get()):null;
+    showAction('Подтвердить решение',()=>proofForm('При одобрении заявитель получает роль владельца действующей карточки.',
+     'Подтвердить',async proof=>{
+      await api('/business/claims/'+item.id,{method:'PUT',body:{...proof,approve,organizationId,reason:reason.get()}});
+      await claims();
+     }));
+   },'Продолжить'));
+ }
+ return {canSee,inspect,claims};
+
 }

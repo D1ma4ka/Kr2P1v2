@@ -1,0 +1,99 @@
+:root {
+  color-scheme: light;
+  --bg: #f3f5ef;
+  --surface: #fff;
+  --muted-bg: #edf2e8;
+  --ink: #1c2a22;
+  --muted: #516056;
+  --line: #cdd8cc;
+  --green: #245c41;
+  --on-green: #fff;
+  --active: #e5eee4;
+  --danger: #a52e38;
+  --shadow: 0 15px 44px #152f2312;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #18211c;
+  --surface: #202c24;
+  --muted-bg: #29382e;
+  --ink: #eff5ed;
+  --muted: #b6c8ba;
+  --line: #485e50;
+  --green: #a5e0b6;
+  --on-green: #172a1f;
+  --active: #304b39;
+  --danger: #ffabae;
+  --shadow: 0 15px 44px #0004;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #18211c;
+    --surface: #202c24;
+    --muted-bg: #29382e;
+    --ink: #eff5ed;
+    --muted: #b6c8ba;
+    --line: #485e50;
+    --green: #a5e0b6;
+    --on-green: #172a1f;
+    --active: #304b39;
+    --danger: #ffabae;
+    --shadow: 0 15px 44px #0004;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink) }
+a { color: var(--green) }
+h1, h2, h3, p { margin: 0 }
+h1 { font-size: clamp(1.7rem, 3.2vw, 2.45rem); line-height: 1.15; letter-spacing: -.035em }
+h2 { font-size: 1.2rem }
+h3 { font-size: 1.03rem }
+button, select, input, textarea { font: inherit; color: inherit }
+button, select, input, textarea, .link-button { min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface) }
+button, .link-button { cursor: pointer; padding: 8px 14px; font-weight: 650; text-decoration: none }
+button:disabled { opacity: .65; cursor: wait }
+button:hover, .link-button:hover { border-color: var(--green) }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 3px }
+input, textarea, select { width: 100%; padding: 8px 11px }
+input[type=checkbox] { width: 1.3rem; min-height: auto; height: 1.3rem; accent-color: var(--green) }
+textarea { min-height: 108px; resize: vertical }
+label { display: grid; gap: 5px; font-weight: 620; min-width: 0 }
+label > span { font-size: .88rem }
+.topbar { min-height: 70px; padding: 12px clamp(16px, 4vw, 55px); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border-bottom: 1px solid var(--line) }
+.brand { display: inline-flex; gap: 11px; align-items: center; color: var(--ink); text-decoration: none; font-size: 1.13rem; font-weight: 800; white-space: nowrap }
+.brand small { font-size: .77rem; font-weight: 650; color: var(--muted) }
+.mark { display: grid; width: 33px; height: 33px; place-content: center; background: var(--green); color: var(--on-green); border-radius: 8px 8px 3px 8px }
+#account-controls { display: flex; gap: 8px }
+.shell { max-width: 1440px; margin: auto; display: grid; grid-template-columns: minmax(0, 245px) minmax(0, 1fr); min-height: calc(100dvh - 70px) }
+.shell:has(aside[hidden]) { display: block }
+aside { border-right: 1px solid var(--line); padding: 28px 17px; background: var(--surface) }
+#navigation { display: grid; gap: 5px; margin-top: 21px }
+#navigation button { text-align: left; border-color: transparent; background: transparent }
+#navigation button:hover, #navigation [aria-current] { background: var(--active); color: var(--green) }
+main { min-width: 0; padding: clamp(18px, 4vw, 46px) }
+.stack { display: grid; gap: 16px }
+.stack > *, .card > * { min-width: 0 }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.row > label { flex: 1 1 145px }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr)); gap: 15px }
+.card { display: grid; align-content: start; gap: 12px; padding: clamp(15px, 2.4vw, 25px); background: var(--surface); border: 1px solid var(--line); border-radius: 13px; overflow-wrap: anywhere }
+.auth { max-width: 460px; margin: clamp(20px, 6vw, 75px) auto; box-shadow: var(--shadow) }
+.primary { background: var(--green); border-color: var(--green); color: var(--on-green) }
+.danger, .error { color: var(--danger) }
+.muted { color: var(--muted) }
+.badge { display: inline-flex; align-items: center; border-radius: 100px; padding: 3px 10px; background: var(--active); color: var(--green); font-size: .82rem; font-weight: 700 }
+.compact { padding: 13px 15px }
+.metric { font-weight: 760; font-size: 1.65rem; line-height: 1.25 }
+#notice { position: fixed; bottom: 18px; right: 18px; max-width: min(460px,calc(100vw - 36px)); box-shadow: var(--shadow); z-index: 1 }
+@media (max-width: 740px) {
+  .shell { display: block }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px }
+  #navigation { display: flex; overflow: auto; margin: 9px 0 0; padding: 3px }
+  #navigation button { white-space: nowrap }
+  .brand { gap: 7px }
+  .brand small { display: block }
+  #account-controls button { padding: 6px 9px }
+}
