@@ -1,3 +1,6 @@
+import {adminPlans,assignTestPlan,savePlan} from '../business/plans.js';
+import {organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
+import {notFound} from '../http/errors.js';
 import {transaction} from '../db/pool.js';
 import {authorizeOperator,auditOperator} from './operator.js';
 import {adminProposals,decideProposal,type ProposalDecision} from '../business/communications.js';
@@ -19,7 +22,7 @@ const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\
 type Identity={kind:OrganizationType;id:string};
 
 export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
- current:(request:FastifyRequest)=>Promise<AdminPrincipal>) {
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>,enableTestPlans:boolean) {
  const base=path+'/organizations/:kind/:id/review';
  const schema={hide:true,params:s.object({kind,id:s.uuid})};
  async function owner(req:FastifyRequest,body:Credentials) {
@@ -60,6 +63,37 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    await auditOperator(db,actor,{action:'business.communication_policy',type:'business_policy',id:policyId,reason,after:clean});
    return clean;
   });
+ });
+ const planCode={type:'string',pattern:'^[a-z][a-z0-9_]{1,39}$'};
+ const businessParams=s.object({kind:{type:'string',enum:['venue','brewery']},id:s.uuid});
+ app.get(path+'/business/plans',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'settings');
+  return {...await adminPlans(pool),testAssignments:enableTestPlans};
+ });
+ app.put<{Body:Omit<Parameters<typeof savePlan>[2],'code'>&Credentials&{reason:string;planCode:string}}>(path+'/business/plans',{
+  schema:{hide:true,body:s.object({...proofFields,planCode,version,name:text(80),publications:{type:'boolean'},analyticsExport:{type:'boolean'},
+   postsPerDay:{type:'integer',minimum:0,maximum:100},pendingProposals:{type:'integer',minimum:0,maximum:100},reason:text(1500)})},
+ },async req=>{
+  const actor=await owner(req,req.body);
+  const {planCode:code,version,name,publications,analyticsExport,postsPerDay,pendingProposals,reason}=req.body;
+  return savePlan(pool,actor,{code,version,name,publications,analyticsExport,postsPerDay,pendingProposals},reason.trim());
+ });
+ app.put<{Params:BusinessIdentity;Body:Credentials&{planCode:string;version:number;endsAt:string;reason:string} }>(path+'/business/:kind/:id/plan',{
+  schema:{hide:true,params:businessParams,body:s.object({...proofFields,planCode,version:s.version,endsAt:s.timestamp,reason:text(1500)})},
+ },async req=>{
+  if(!enableTestPlans) throw notFound();
+  const actor=await owner(req,req.body);
+  const {planCode:code,version,endsAt,reason}=req.body;
+  return assignTestPlan(pool,actor,req.params,{code,version,endsAt},reason.trim());
+ });
+ app.get<{Params:BusinessIdentity}>(path+'/business/:kind/:id/history',{schema:{hide:true,params:businessParams}},async req=>{
+  const actor=await current(req),org=req.params,{key,admin}=organizationFields[org.kind];
+  requireSection(actor,admin);
+  if(!['super_admin','administrator'].includes(actor.role))
+   throw new ApiError(403,'FORBIDDEN','Журнал бизнеса доступен администраторам');
+  const {rows}=await pool.query(`SELECT a.action,a.details,a.created_at AS "createdAt" FROM business_audit a
+   JOIN business_verification_reviews b ON b.id=a.business_id WHERE b.${key}=$1 ORDER BY a.id DESC LIMIT 100`,[org.id]);
+  return {items:rows};
  });
  app.get<{Params:Identity}>(base,{schema},async req=>{
   const actor=await current(req);

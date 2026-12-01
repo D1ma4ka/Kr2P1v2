@@ -104,3 +104,8 @@ main { min-width: 0; padding: clamp(18px, 4vw, 46px) }
 .photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--muted-bg) }
 .public-menu { max-width: 760px; margin-inline: auto }
 summary { cursor: pointer; padding: 7px 0; font-weight: 650 }
+
+.table-wrap { overflow-x: auto }
+table { width: 100%; border-collapse: collapse }
+th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left }
+th[scope=row] { font-weight: 560 }

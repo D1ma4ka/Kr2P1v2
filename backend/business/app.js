@@ -1,3 +1,4 @@
+import {analyticsPages} from '/business/analytics.js';
 import {communicationPages} from '/business/communications.js';
 import {workspacePages} from '/business/workspace.js';
 const $ = selector => document.querySelector(selector);
@@ -30,7 +31,10 @@ const button = (label,action,className='') => el('button',{type:'button',text:la
 const choice = (values,selected) => el('select',{},Object.entries(values).map(([value,label]) =>
   el('option',{value,text:label,selected:value===selected})));
 const input = (props={}) => el('input',props);
-const field = (label,control) => el('label',{},el('span',{text:label}),control);
+const field = (label,control) => {
+  control.setAttribute('aria-label',label);
+  return el('label',{},el('span',{text:label}),control);
+};
 const equalsOrg = (one,two) => one?.id===two?.id && one?.kind===two?.kind;
 const orgUrl = (org,suffix) => '/organizations/'+org.kind+'/'+org.id+suffix;
 
@@ -124,8 +128,9 @@ function navigate(page) {
 const pagesUI={el,row,stack,card,text,title,heading,button,choice,input,field,api,action,form,notify,render,state,orgUrl};
 const workspace=workspacePages(pagesUI);
 const communications=communicationPages(pagesUI,workspace.upload);
+const stats=analyticsPages(pagesUI);
 const pages = {home:['Главная',home],menu:['Меню',workspace.menus,'venue'],assortment:['Ассортимент',workspace.assortment,'brewery'],
-  publications:['Публикации',communications.publications,'all'],events:['Мероприятия',communications.events,'all'],profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
+  analytics:['Аналитика',stats.analytics,'all'],publications:['Публикации',communications.publications,'all'],events:['Мероприятия',communications.events,'all'],profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
 let renderNumber=0;
 function render() {
   const revision=++renderNumber;
@@ -169,18 +174,18 @@ function invitationCard(initial='') {
     notify('Доступ к организации открыт');
   }));
 }
-function home() {
+async function home() {
   const invitation=location.hash&&pendingInvite;
   if(!state.org) return stack(title('Ваши организации'),card(heading('Добавьте организацию'),
     text('Выберите карточку заведения или пивоварни и отправьте заявку на проверку.','muted'),
     row(button('Подать заявку',()=>navigate('claims'),'primary'))),invitationCard(invitation||''));
   const org=state.org;
-  return stack(row(title(org.name),el('span',{className:'badge',text:'✓ Подтверждена'})),
-    text(kinds[org.kind]+' · '+roles[org.role],'muted'),
-    card(heading('Быстрые действия'),row(
-      button(org.kind==='venue'?'Обновить меню':'Открыть ассортимент',()=>navigate(org.kind==='venue'?'menu':'assortment'),'primary'),
-      button('Создать публикацию',()=>navigate('publications')),button('Создать мероприятие',()=>navigate('events')),
-      button('Редактировать профиль',()=>navigate('profile')),button('Открыть команду',()=>navigate('staff')))),invitationCard(invitation||''));
+  const quick=card(heading('Быстрые действия'),row(
+    button(org.kind==='venue'?'Обновить меню':'Открыть ассортимент',()=>navigate(org.kind==='venue'?'menu':'assortment'),'primary'),
+    button('Создать публикацию',()=>navigate('publications')),button('Создать мероприятие',()=>navigate('events')),
+    button('Посмотреть аналитику',()=>navigate('analytics')),
+    button('Редактировать профиль',()=>navigate('profile')),button('Открыть команду',()=>navigate('staff'))));
+  return stack(await stats.overview(org,quick),invitationCard(invitation||''));
 }
 async function claims() {
   const {items}=await api('/claims');

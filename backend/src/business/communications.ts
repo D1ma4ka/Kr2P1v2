@@ -1,3 +1,4 @@
+import {activePlan,requirePlanFeature} from './plans.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import {randomUUID} from 'node:crypto';
@@ -29,7 +30,8 @@ async function verifyImage(db:pg.PoolClient,business:string,image:string|null) {
  if(image&&!(await db.query(`SELECT 1 FROM media_assets WHERE business_owner_id=$1 AND id=$2 AND deleted_at IS NULL
   AND moderation_status<>'hidden' FOR SHARE`,[business,image])).rowCount) throw notFound();
 }
-async function checkPostPolicy(db:pg.PoolClient,kind:PostKind,user:string) {
+async function checkPostPolicy(db:pg.PoolClient,business:string,kind:PostKind,user:string) {
+ requirePlanFeature(await activePlan(db,business),'publications');
  await requirePublishing(db,user);
  const {rows:[policy]}=await db.query('SELECT news,marketing FROM business_communication_policy WHERE singleton FOR SHARE');
  if(!(kind==='news'?policy.news:policy.marketing))
@@ -44,9 +46,9 @@ async function createPost(db:pg.PoolClient,business:string,org:Identity,user:str
    return previous;
   throw conflict();
  }
- if(input.publish) await checkPostPolicy(db,input.kind,user);
+ if(input.publish) await checkPostPolicy(db,business,input.kind,user);
  const recent=await db.query("SELECT count(*)::int AS n FROM business_posts WHERE business_id=$1 AND created_at>=now()-interval '24 hours'",[business]);
- if(recent.rows[0].n>=20) throw new ApiError(429,'POST_LIMIT','Дневной лимит публикаций исчерпан');
+ if(recent.rows[0].n>=(await activePlan(db,business)).postsPerDay) throw new ApiError(429,'POST_LIMIT','Дневной лимит публикаций исчерпан');
  const {rows:[post]}=await db.query(`INSERT INTO business_posts(id,business_id,author_id,kind,title,body,image_id,state,published_at)
   VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $8 THEN 'published' ELSE 'draft' END,CASE WHEN $8 THEN now() END)
   ON CONFLICT DO NOTHING RETURNING ${postColumns}`,[input.id,business,user,input.kind,input.title.trim(),input.body.trim(),input.imageId,input.publish]);
@@ -61,7 +63,7 @@ async function changePost(db:pg.PoolClient,business:string,user:string,id:string
  if(!previous) throw notFound();
  if(previous.version!==input.version||previous.hiddenAt||previous.state!==(input.publish?'draft':'published')) throw conflict();
  if(input.publish) {
-  await checkPostPolicy(db,previous.kind,user);
+  await checkPostPolicy(db,business,previous.kind,user);
   await verifyImage(db,business,previous.imageId);
   if(previous.imageId) await db.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1 AND moderation_status='pending'",[previous.imageId]);
  }
@@ -75,7 +77,7 @@ async function addProposal(db:pg.PoolClient,business:string,user:string,kind:'ev
  input:{id:string;title:string;description:string;imageId:string|null;specification:object}) {
  await verifyImage(db,business,input.imageId);
  const budget=await db.query("SELECT count(*)::int AS n FROM business_proposals WHERE business_id=$1 AND state='pending'",[business]);
- if(budget.rows[0].n>=24) throw new ApiError(429,'PROPOSALS_LIMIT','Слишком много предложений на рассмотрении');
+ if(budget.rows[0].n>=(await activePlan(db,business)).pendingProposals) throw new ApiError(429,'PROPOSALS_LIMIT','Слишком много предложений на рассмотрении');
  const {rows:[row]}=await db.query(`INSERT INTO business_proposals(id,business_id,kind,title,description,specification,image_id)
   VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING ${proposalColumns}`,
  [input.id,business,kind,input.title.trim(),input.description.trim(),input.specification,input.imageId]);

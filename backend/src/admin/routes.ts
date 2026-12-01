@@ -38,7 +38,7 @@ const maintenanceActions = ['enable','disable','rollback'] as const;
 type ListQuery = {q?:string;record?:string;page?:string;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string};
 
 export async function adminRoutes(app: FastifyInstance, config: AdminConfig, pool: pg.Pool, mail: AccountMailer,
-  media: MediaService | undefined, allowTest: boolean, flushMeasurements:()=>Promise<void>) {
+  media: MediaService | undefined, allowTest: boolean, flushMeasurements:()=>Promise<void>,enableTestPlans=false) {
   const secure = config.current.origin.startsWith('https:');
   const cookieName = (secure ? '__Host-' : '') + 'KraPivaAdmin-' + config.current.id;
   const cookiePath = secure ? '/' : '/admin';
@@ -164,7 +164,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
   platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates,flushMeasurements);
-  businessRoutes(app,path,pool,config.totpKey,allowTest,current);
+  businessRoutes(app,path,pool,config.totpKey,allowTest,current,enableTestPlans);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

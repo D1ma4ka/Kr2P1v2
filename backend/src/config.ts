@@ -9,6 +9,7 @@ export interface Config {
   approvedLegalVersion?: string;
   admin?: AdminConfig;
   businessOrigin?: string;
+  businessTestPlans?: boolean;
 }
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const host = env.HOST ?? "127.0.0.1";
@@ -31,5 +32,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
       (environment==='production'||url.protocol!=='http:'||!['localhost','127.0.0.1','[::1]'].includes(url.hostname))))
       throw new Error('Business requires an HTTPS origin or a local loopback');
   }
-  return { host, port, environment, ...(businessOrigin?{businessOrigin}:{}), ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
+  const businessTestPlans=env.KRAPIVA_BUSINESS_TEST_PLANS==='1' && environment!=='production' && admin?.current.stage!=='production';
+  return { host, port, environment, ...(businessTestPlans?{businessTestPlans}:{}), ...(businessOrigin?{businessOrigin}:{}), ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
 }

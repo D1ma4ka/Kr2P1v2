@@ -21,7 +21,7 @@ test('business claim, employee invitation, transfer and revocation preserve the 
   VALUES('Бар Альфа','bar','Тестоград','Синтетика','verified'),
   ('Бар Бета','bar','Тестоград','Синтетика','verified') RETURNING id`);
  const key=randomBytes(32),factor=randomBytes(20),origin='http://127.0.0.1:53000';
- const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_BUSINESS_ORIGIN:origin,
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_BUSINESS_ORIGIN:origin,KRAPIVA_BUSINESS_TEST_PLANS:'1',
   KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
  t.after(async()=>{await app.close();await db.close();});
  await bootstrapAdmin(db.pool,key,'owner',password,factor);
@@ -116,6 +116,34 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  const reward=await req('POST',base+'/rewards',200,owner,{id:randomUUID(),title:'Тестовый постер',description:'За участие',
   kind:'poster',eventId:event.eventId});
  assert.equal(reward.json().specification.eligibility,'event_attendance');
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format();
+ const params='?from='+today+'&to='+today;
+ await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[b.id]);
+ await db.pool.query(`INSERT INTO checkins(user_id,position_id,venue_id,rating_quarters,body,visibility,occurred_at)
+  VALUES($1,$2,$3,16,'Публичный обзор','public',now()),($1,$2,$3,4,'Приватная запись','private',now())`,[b.id,position,venue.id]);
+ const summary=(await req('GET',base+'/analytics'+params,200,owner)).json();
+ assert.equal(summary.followers,1);
+ assert.equal(summary.followerChange,1);
+ assert.equal(summary.rating,4);
+ assert.equal(summary.checkins,1);
+ assert.equal(summary.views,null);
+ assert.equal(summary.popular[0].name,'Synthetic position');
+ const brewerySummary=(await req('GET',breweryPath+'/analytics'+params,200,owner)).json();
+ assert.equal(brewerySummary.checkins,1);
+ assert.equal(brewerySummary.reviews,1);
+ const csv=await req('GET',base+'/analytics.csv'+params,200,owner);
+ assert.match(csv.body,/Публичные записи;1;0/);
+ assert.doesNotMatch(csv.body,/example\.invalid|Приватная запись/);
+ await req('GET',base+'/analytics?from=2026-02-31&to='+today,422,owner);
+ await req('GET','/business/api/organizations/venue/'+other.id+'/analytics'+params,403,owner);
+ const plan={planCode:'isolated',version:0,name:'Синтетический',publications:false,analyticsExport:false,postsPerDay:1,pendingProposals:1,reason:'Стенд'};
+ await req('PUT','/admin/api/business/plans',200,admin,{...proof(),...plan});
+ const endsAt=new Date(time+86_400_000).toISOString();
+ await req('PUT','/admin/api/business/venue/'+venue.id+'/plan',200,admin,{...proof(),planCode:plan.planCode,version:1,endsAt,reason:'Стенд'});
+ await req('GET',base+'/analytics.csv'+params,403,owner);
+ await req('POST',base+'/publications',403,owner,{...news,id:randomUUID()});
+ assert.equal((await req('GET',base+'/analytics'+params,200,owner)).json().plan.code,'isolated');
+ assert.ok((await req('GET','/admin/api/business/venue/'+venue.id+'/history',200,admin)).json().items.length);
  const invite=async(email:string,role:string)=> (await req('POST',base+'/invitations',200,owner,{email,role})).json().token;
  const managerToken=await invite('beta@example.invalid','manager');
  const editorToken=await invite('alphastaff@example.invalid','editor');

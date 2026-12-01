@@ -85,7 +85,7 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
     const sender=mail??accountMailer({...process.env,NODE_ENV:config.environment});
     if(!mail) app.addHook('onClose',async()=>sender.close());
     const admin = config.admin;
-    if (admin) app.register(async panel => adminRoutes(panel,admin,pool,sender,media,config.environment!=='production',measurements.flush));
+    if (admin) app.register(async panel => adminRoutes(panel,admin,pool,sender,media,config.environment!=='production',measurements.flush,config.businessTestPlans===true));
     const businessOrigin=config.businessOrigin;
     if(businessOrigin) app.register(async web=>businessRoutes(web,pool,sender,businessOrigin,config.environment!=='production',media));
     app.register(async auth=>accountRoutes(auth,pool,sender));

@@ -27,7 +27,12 @@ export function organizationReview(ui,{field,form,lookup}) {
       ...(review?[message('Источник: '+review.source)]:[]),
       canDecide()?layout('toolbar',button('Рассмотреть организацию',edit,'primary'),
         review&&button('Добавить представителя',()=>personEditor())):layout(''),
-      people);
+      people,rowHistory());
+    function rowHistory() {
+      const type=section==='venues'?'venue':'brewery';
+      return layout('toolbar',button('Журнал бизнеса',()=>history(type,id)),
+        canDecide()&&button('Тарифы бизнеса',()=>plans({kind:type,id})));
+    }
     function edit() {
       const fields=[
         ['state','Статус проверки','select',states],
@@ -142,7 +147,63 @@ export function organizationReview(ui,{field,form,lookup}) {
    },'Продолжить'));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
  }
- return {canSee,inspect,claims,proposals,policy};
+ async function history(kind,id) {
+  const panel=layout('stack-sm',message('Загружаем историю…'));
+  showAction('Журнал действий бизнеса',()=>panel);
+  try {
+   const {items}=await api('/business/'+kind+'/'+id+'/history');
+   const labels={'ownership.granted':'Выдано владение','ownership.transferred':'Передано владение',
+    'staff.invited':'Приглашён сотрудник','staff.accepted':'Принято приглашение','staff.revoked':'Отозван доступ',
+    'menu.saved':'Сохранён черновик меню','menu.published':'Опубликовано меню','post.published':'Опубликована запись',
+    'profile.updated':'Обновлён профиль','plan.assigned':'Назначен тестовый тариф'};
+   panel.replaceChildren(...items.map(item=>layout('toolbar',message(labels[item.action]??item.action),
+    message(new Date(item.createdAt).toLocaleString('ru-RU'),'muted'))));
+   if(!items.length) panel.append(message('Записей пока нет.'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+ }
+ async function plans(target) {
+  const panel=layout('stack-sm',message('Загружаем тарифы…'));
+  showAction('Тарифы бизнеса',()=>panel);
+  try {
+   const {items,testAssignments}=await api('/business/plans');
+   panel.replaceChildren(button('Добавить тариф',()=>editPlan(null,target),'primary'),
+    ...items.map(plan=>layout('stack-sm',element('h3',{text:plan.name}),
+     message('Версия '+plan.version+' · Публикаций в день: '+plan.postsPerDay+
+      ' · Предложений на проверке: '+plan.pendingProposals+' · Экспорт: '+(plan.analyticsExport?'доступен':'отключён')),
+     layout('toolbar',button('Изменить',()=>editPlan(plan,target)),
+      testAssignments&&target&&button('Назначить на тестовом стенде',()=>assignPlan(plan,target))))));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+ }
+ function editPlan(plan,target) {
+  const inputs=[
+   ['code','Код тарифа','required'],['name','Название','required'],['publications','Публикации','checkbox'],
+   ['analyticsExport','Экспорт аналитики','checkbox'],['postsPerDay','Публикаций в день','number'],
+   ['pendingProposals','Предложений на проверке','number'],['reason','Основание','memoRequired'],
+  ].map(item=>[item[0],field(item,plan?.[item[0]]??(['postsPerDay','pendingProposals'].includes(item[0])?0:null))]);
+  if(plan) inputs[0][1].node.querySelector('input').readOnly=true;
+  showAction('Изменить тариф',()=>form(inputs.map(([,input])=>input.node),async()=>{
+   const {code:planCode,...values}=Object.fromEntries(inputs.map(([key,input])=>[key,input.get()]));
+   showAction('Подтвердите тариф',()=>proofForm('Изменения сохранятся отдельной версией.',
+    'Подтвердить',async proof=>{
+     await api('/business/plans',{method:'PUT',body:{...proof,...values,planCode,version:plan?.version??0}});
+     await plans(target);
+    }));
+  },'Продолжить'));
+ }
+ function assignPlan(plan,target) {
+  const endsAt=field(['endsAt','Действует до','datetimeRequired']);
+  const reason=field(['reason','Основание','memoRequired']);
+  showAction('Назначить тестовый тариф',()=>form([endsAt.node,reason.node],async()=>{
+   showAction('Подтвердите назначение',()=>proofForm('Назначение действует только на изолированном стенде.',
+    'Подтвердить',async proof=>{
+     await api('/business/'+target.kind+'/'+target.id+'/plan',{method:'PUT',body:{...proof,
+      planCode:plan.code,version:plan.version,endsAt:endsAt.get(),reason:reason.get()}});
+     await plans(target);
+    }));
+  },'Продолжить'));
+ }
+ return {canSee,inspect,claims,proposals,policy,plans};
+
 
 
 }

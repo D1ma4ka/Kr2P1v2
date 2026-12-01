@@ -69,7 +69,7 @@ jobs:
       - name: KraPiva for Business browser acceptance
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
-          BUSINESS_FULL_BROWSER=1 BUSINESS_COMMUNICATION_BROWSER=1 node --env-file=../.env test/business-browser.mjs
+          BUSINESS_FULL_BROWSER=1 BUSINESS_COMMUNICATION_BROWSER=1 BUSINESS_ANALYTICS_BROWSER=1 node --env-file=../.env test/business-browser.mjs
       - name: KraPiva Admin HTTPS environment switch
         run: node --env-file=../.env test/admin-environment-browser.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

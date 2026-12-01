@@ -84,6 +84,13 @@ try {
   await page.getByRole('heading',{name:'Новое мероприятие'}).waitFor();
   await page.screenshot({path:screenshots+'/events.png',fullPage:true});
  }
+ if(process.env.BUSINESS_ANALYTICS_BROWSER==='1') {
+  await page.getByRole('button',{name:'Аналитика',exact:true}).click();
+  await page.getByRole('heading',{name:'Сравнение периодов'}).waitFor();
+  await page.getByLabel('Период',{exact:true}).selectOption({label:'Сегодня'});
+  await page.getByRole('link',{name:'Скачать CSV'}).waitFor();
+  await page.screenshot({path:screenshots+'/analytics.png',fullPage:true});
+ }
  await page.getByRole('button',{name:'Команда',exact:true}).click();
  await page.getByRole('heading',{name:'Пригласить сотрудника'}).waitFor();
  await page.getByLabel('Почта аккаунта KraPiva').fill('beta@example.invalid');
