@@ -6,7 +6,8 @@ export async function operationalAnalytics(pool:pg.Pool,timezone:string,range:Ra
  const {rows}=await pool.query(`
   WITH bounds AS (
    SELECT coalesce($2::date::timestamp AT TIME ZONE $1,'-infinity') AS start_at,
-    least(($3::date+1)::timestamp AT TIME ZONE $1,now()) AS end_at
+    least(($3::date+1)::timestamp AT TIME ZONE $1,now()) AS end_at,
+    (SELECT applied_at FROM schema_migrations WHERE name='051_profile_invitations.sql') AS invitation_tracking_since
   ), positions AS MATERIALIZED (
    SELECT p.*,r.name,r.brewery_id,r.style_id,r.abv FROM beer_positions p
     JOIN beer_releases r ON r.id=p.release_id
@@ -54,9 +55,12 @@ export async function operationalAnalytics(pool:pg.Pool,timezone:string,range:Ra
     'publishedCheckins',(SELECT count(*) FROM checkins c WHERE c.visibility='public' AND c.hidden_at IS NULL
       AND c.deleted_at IS NULL AND c.created_at>=b.start_at AND c.created_at<b.end_at),
     'friendships',(SELECT count(*) FROM friendships f WHERE f.accepted_at>=b.start_at AND f.accepted_at<b.end_at),
-    'invitations',(SELECT count(*) FROM profile_invitations i WHERE i.created_at>=b.start_at AND i.created_at<b.end_at),
-    'invited',(SELECT count(*) FROM users u WHERE u.registered_via_profile_invitation
-      AND u.email_verified_at>=b.start_at AND u.email_verified_at<b.end_at)),
+    'invitationTrackingSince',b.invitation_tracking_since,
+    'invitations',CASE WHEN b.end_at>b.invitation_tracking_since THEN
+      (SELECT count(*) FROM profile_invitations i WHERE i.created_at>=b.start_at AND i.created_at<b.end_at) END,
+    'invited',CASE WHEN b.end_at>b.invitation_tracking_since THEN
+      (SELECT count(*) FROM users u WHERE u.registered_via_profile_invitation
+        AND u.email_verified_at>=b.start_at AND u.email_verified_at<b.end_at) END),
    'pets',jsonb_build_object(
     'characters',(SELECT jsonb_agg(x ORDER BY x.value DESC,x.name) FROM (
       SELECT d.name,count(p.id) AS value FROM kra_pet_definitions d LEFT JOIN kra_pets p

@@ -630,7 +630,9 @@ function status(container, latest, signal) {
       const checks=values=>layout('checks',values.map(([label,value])=>layout('check-row',
         element('span',{text:label}),element('strong',{text:value}))));
       body.append(card('Версии',undefined,checks([
-        ['Сервер',data.serverVersion],['Минимальный номер сборки приложения',data.minimum||'Не задан'],
+        ['Сервер',data.serverVersion],['Дистрибутив Android',data.androidRelease
+          ? data.androidRelease.version+' (сборка '+data.androidRelease.build+')' : 'Нет сведений о дистрибутиве'],
+        ['Минимальный номер сборки приложения',data.minimum||'Не задан'],
         ['Рекомендуемый номер сборки приложения',data.recommended||'Не задан'],
       ])),card('Фоновые задачи',undefined,checks([
         ['Удаление аккаунтов по запросу',diagnostics?.job?(

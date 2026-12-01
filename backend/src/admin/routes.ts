@@ -160,7 +160,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
       await flushMeasurements();
       [diagnostics,state]=await Promise.all([platformDiagnostics(pool),platformState(pool)]);
     }
-    return {checks,maintenance:state?.maintenance??null,serverVersion,
+    return {checks,maintenance:state?.maintenance??null,serverVersion,androidRelease:config.androidRelease,
       minimum:state?.minimum??null,recommended:state?.recommended??null,diagnostics};
   });
 

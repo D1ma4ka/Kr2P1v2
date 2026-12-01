@@ -5,6 +5,7 @@ export type AdminConfig = {
   environments: AdminEnvironment[];
   totpKey: Buffer;
   timezone: string;
+  androidRelease: {version: string; build: number} | null;
 };
 
 function environment(value: unknown): AdminEnvironment {
@@ -40,5 +41,10 @@ export function readAdminConfig(env: NodeJS.ProcessEnv, production: boolean): Ad
     throw new Error('Duplicate admin environment');
   const timezone = env.KRAPIVA_ADMIN_TIMEZONE ?? 'Europe/Moscow';
   new Intl.DateTimeFormat('ru', {timeZone: timezone});
-  return {current, environments, timezone, totpKey: Buffer.from(env.KRAPIVA_ADMIN_TOTP_KEY!, 'hex')};
+  const version=env.KRAPIVA_ANDROID_RELEASE_VERSION ?? '';
+  const build=env.KRAPIVA_ANDROID_RELEASE_BUILD ?? '';
+  if ((version || build) && (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(version) || !/^[1-9][0-9]{0,8}$/.test(build)))
+    throw new Error('Android release version and build must describe the same distributed APK');
+  const androidRelease=version ? {version,build:Number(build)} : null;
+  return {current, environments, timezone, androidRelease, totpKey: Buffer.from(env.KRAPIVA_ADMIN_TOTP_KEY!, 'hex')};
 }

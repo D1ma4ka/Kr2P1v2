@@ -69,5 +69,5 @@ test('profile invitation statistics count issued links and only confirmed new re
  await signup('former-inviter@example.invalid',profileInvitation);
  await verify('former-inviter@example.invalid');
  assert.deepEqual(await metrics(),{invitations:1,invited:1});
- assert.deepEqual(await metrics('yesterday'),{invitations:0,invited:0});
+ assert.deepEqual(await metrics('yesterday'),{invitations:null,invited:null});
 });

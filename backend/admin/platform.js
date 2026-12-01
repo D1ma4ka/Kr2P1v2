@@ -186,7 +186,8 @@ export function platformTools(ui,{field,form}) {
         ...(home?Object.entries(analyticsLabels).slice(4).map(([key,label])=>[label,data[key]]):[]),
         ['Публичные чекины',social.publishedCheckins],['Сохранившиеся новые дружбы',social.friendships],
         ...invitationRows(social),[socialRateLabel,measurements.social_rate_limited?.events],
-      ]),message('Срабатывания лимита помогают заметить автоматизированную активность. Причина превышения требует проверки.','muted small')),
+      ]),social.invitationTrackingSince&&message('Учёт приглашений с '+timestamp(social.invitationTrackingSince)+'.','muted small'),
+      message('Срабатывания лимита помогают заметить автоматизированную активность. Причина превышения требует проверки.','muted small')),
       card('Модерация',undefined,rows([
         ['Новые жалобы',moderation.reports],['Новые исправления',moderation.corrections],
         ['Необработанные обращения сейчас',moderation.pending],['Рассмотрено за период',moderation.reviewed],

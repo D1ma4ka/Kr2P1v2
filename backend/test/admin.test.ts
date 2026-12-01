@@ -32,6 +32,7 @@ test('admin protects data, searches permitted records, computes dates and safely
   const key = randomBytes(32);
   const config = readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,
     KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex'),KRAPIVA_ADMIN_TIMEZONE:'Europe/Istanbul',
+    KRAPIVA_ANDROID_RELEASE_VERSION:'0.1.0-p10.10',KRAPIVA_ANDROID_RELEASE_BUILD:'3',
     KRAPIVA_ADMIN_ENVIRONMENTS:JSON.stringify([
       {id:'work',label:'Рабочее',stage:'production',origin:targetOrigin},
       {id:'stage',label:'Проверка',stage:'test',origin:'https://admin-test.example.invalid'},
@@ -106,7 +107,13 @@ test('admin protects data, searches permitted records, computes dates and safely
     assert.equal(metrics.statusCode,200,metrics.body);
     assert.equal(metrics.json().period,period);
   }
-  assert.equal((await get('/status')).json().checks.mail,'ready');
+  const status=(await get('/status')).json();
+  assert.equal(status.checks.mail,'ready');
+  assert.match(status.serverVersion,/^[0-9]+\.[0-9]+\.[0-9]+$/);
+  assert.deepEqual(status.androidRelease,{version:'0.1.0-p10.10',build:3});
+  assert.equal((await get('/status','')).statusCode,401);
+  assert.throws(()=>readConfig({KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex'),
+    KRAPIVA_ANDROID_RELEASE_VERSION:'0.1.0'}),/Android release version and build/);
 
   assert.equal((await post('/environments/check',{id:'work'})).statusCode,403);
   assert.equal(stub.mock.callCount(),0);
