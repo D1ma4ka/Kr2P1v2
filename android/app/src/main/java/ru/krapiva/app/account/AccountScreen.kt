@@ -228,7 +228,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         return
     }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
-        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
+        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }, onBrewery = model::openBrewery) { navigation { it() } }
         return
     }
     if (state.screen == AccountScreen.CATALOG && authenticated) {
@@ -245,7 +245,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")}, onInviteFriends = { invitationOpen = true })
+            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")}, onInviteFriends = { invitationOpen = true }, onBrewery = model::openBrewery)
         }
         return
     }

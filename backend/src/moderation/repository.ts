@@ -1,3 +1,4 @@
+import {visiblePost} from '../business/social.js';
 import {authorizeOperator,auditOperator,type PlatformOperator} from '../admin/operator.js';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
@@ -10,7 +11,7 @@ import {decodeCursor,encodeCursor} from '../http/pagination.js';
 import {detail as venue} from '../venues/repository.js';
 import {moderationNotice} from './notices.js';
 import {verifyCompanionReport} from './companion-reports.js';
-export const reportSubjects=['user','checkin','comment','venue','position','photo','companion'] as const;
+export const reportSubjects=['user','checkin','comment','venue','position','photo','companion','business_post','business_comment'] as const;
 export type Subject=typeof reportSubjects[number];
 export interface ReportInput {subjectType:Subject;subjectId:string;reason:string;}
 const reportCols=`id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,
@@ -26,6 +27,14 @@ async function visible(pool:pg.Pool,db:pg.PoolClient,user:string,input:ReportInp
   case 'venue': await venue(pool,user,input.subjectId,allowTest);return;
   case 'position': await position(pool,input.subjectId);return;
   case 'companion': await verifyCompanionReport(db,user,input.subjectId);return;
+  case 'business_post': await visiblePost(db,input.subjectId,allowTest,true);return;
+  case 'business_comment': {
+   const {rows:[row]}=await db.query(`SELECT c.post_id FROM business_post_comments c JOIN users u ON u.id=c.user_id
+    WHERE c.id=$1 AND c.deleted_at IS NULL AND c.hidden_at IS NULL AND u.status='active'
+    AND NOT users_blocked(c.user_id,$2)`,[input.subjectId,user]);
+   if(!row) throw notFound();
+   await visiblePost(db,row.post_id,allowTest,true);return;
+  }
   case 'photo': {
    const {rowCount}=await pool.query(`SELECT 1 FROM media_assets m
     JOIN checkin_media cm ON cm.media_id=m.id JOIN checkins c ON c.id=cm.checkin_id
@@ -82,6 +91,8 @@ const subjects:Record<Subject,{table:string;state:string;visible:readonly string
  checkin:{table:'checkins',state:'hidden_at',visible:['visible'],hidden:'hidden'},
  comment:{table:'comments',state:'hidden_at',visible:['visible'],hidden:'hidden'},
  photo:{table:'media_assets',state:'moderation_status',visible:['pending','approved'],hidden:'hidden'},
+ business_post:{table:'business_posts',state:'hidden_at',visible:['visible'],hidden:'hidden'},
+ business_comment:{table:'business_post_comments',state:'hidden_at',visible:['visible'],hidden:'hidden'},
  companion:{table:'checkin_companions',state:'hidden_at',visible:['visible'],hidden:'hidden'},
 };
 async function change(db:pg.PoolClient,actor:PlatformOperator,type:Subject,id:string,action:'hide'|'restore',expectedStatus?:string) {

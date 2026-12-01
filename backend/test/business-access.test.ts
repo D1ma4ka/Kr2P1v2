@@ -81,6 +81,41 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  assert.equal(proposal.status,'pending');
  await req('POST',breweryPath+'/assortment/'+randomUUID()+'/correction',403,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
  await req('POST',breweryPath+'/assortment/'+position+'/correction',200,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
+ const postId=randomUUID();
+ const news={id:postId,kind:'news',title:'Тестовая новость',body:'Открываем зал для синтетической проверки',imageId:null,publish:true};
+ await req('POST',base+'/publications',200,owner,news);
+ await req('POST',base+'/publications',200,owner,news);
+ await req('POST',base+'/publications',403,owner,{...news,id:randomUUID(),kind:'menu_update'});
+ const feed='/v1/feed/activity?scope=subscriptions';
+ const hasPost=(response:{json():{items:{publication?:{id:string}}[]}})=>response.json().items.some(row=>row.publication?.id===postId);
+ assert.ok(hasPost(await req('GET',feed,200,'',undefined,bearer)));
+ const inbox='/v1/me/organization-notifications';
+ assert.ok((await req('GET',inbox,200,'',undefined,bearer)).json().items.some((item:{id:string})=>item.id===postId));
+ await req('PUT',subscription+'/preferences',200,'',{news:false,events:true,updates:true},bearer);
+ assert.ok(!(await req('GET',inbox,200,'',undefined,bearer)).json().items.some((item:{id:string})=>item.id===postId));
+ const discussion='/v1/social/organization-publications/'+postId;
+ await req('PUT',discussion+'/reaction',200,'',{kind:'like'},bearer);
+ await req('PUT',discussion+'/comments/'+randomUUID(),200,'',{body:'Синтетический комментарий'},bearer);
+ assert.equal((await req('GET',discussion,200,'',undefined,bearer)).json().likes,1);
+ const reportId=randomUUID();
+ await req('PUT','/v1/reports/'+reportId,200,'',{subjectType:'business_post',subjectId:postId,reason:'Синтетическая жалоба'},bearer);
+ const report='/admin/api/work/reports/'+reportId;
+ assert.equal((await req('GET',report,200,admin)).json().preview.title,news.title);
+ await req('POST',report,200,admin,{...proof(),version:1,action:'hide',reason:'Синтетическое решение'});
+ assert.ok(!hasPost(await req('GET',feed,200,'',undefined,bearer)));
+ await req('GET',discussion,404,'',undefined,bearer);
+ const eventId=randomUUID();
+ const proposed=await req('POST',base+'/events',200,owner,{
+  id:eventId,title:'Тестовая встреча',description:'Синтетическое мероприятие',imageId:null,organizer:'Тестовый организатор',
+  address:'Тестовая улица 1',minimumAge:18,startsAt:new Date(time+86_400_000).toISOString(),endsAt:new Date(time+90_000_000).toISOString(),
+ });
+ assert.equal(proposed.json().state,'pending');
+ const event=(await req('PUT','/admin/api/business/proposals/'+eventId,200,admin,{...proof(),approve:true,
+  reason:'Проверено',campaignId:null})).json();
+ assert.equal((await db.pool.query('SELECT published FROM discovery_events WHERE id=$1',[event.eventId])).rows[0].published,true);
+ const reward=await req('POST',base+'/rewards',200,owner,{id:randomUUID(),title:'Тестовый постер',description:'За участие',
+  kind:'poster',eventId:event.eventId});
+ assert.equal(reward.json().specification.eligibility,'event_attendance');
  const invite=async(email:string,role:string)=> (await req('POST',base+'/invitations',200,owner,{email,role})).json().token;
  const managerToken=await invite('beta@example.invalid','manager');
  const editorToken=await invite('alphastaff@example.invalid','editor');

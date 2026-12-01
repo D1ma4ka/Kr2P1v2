@@ -23,6 +23,7 @@ const sources = {
   reports: `SELECT r.id::text, CASE subject_type WHEN 'user' THEN 'Жалоба на профиль'
     WHEN 'checkin' THEN 'Жалоба на чекин' WHEN 'comment' THEN 'Жалоба на комментарий'
     WHEN 'photo' THEN 'Жалоба на фото' WHEN 'companion' THEN 'Жалоба на отметку'
+    WHEN 'business_post' THEN 'Жалоба на публикацию организации' WHEN 'business_comment' THEN 'Жалоба на комментарий к публикации'
     WHEN 'venue' THEN 'Жалоба на заведение' ELSE 'Жалоба на карточку пива' END AS title,
     subject_id::text AS detail, CASE WHEN r.status='pending' AND EXISTS (
       SELECT 1 FROM report_questions q WHERE q.report_id=r.id AND q.answered_at IS NULL

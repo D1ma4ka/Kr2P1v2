@@ -1,3 +1,4 @@
+import {businessSocialRoutes} from '../business/social.js';
 import {clientAnnouncementRoutes} from '../admin/platform-routes.js';
 import {activitySections} from '../admin/measurements.js';
 import {accountDocuments} from '../legal/documents.js';
@@ -74,6 +75,7 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   await petRoutes(app,pool,environment!=='production');
   await diaryRoutes(app,pool,environment!=='production');
   await socialRoutes(app,pool,environment!=='production');
+  await businessSocialRoutes(app,pool,environment!=='production');
   await organizationRoutes(app,pool,environment!=='production');
   await venueRoutes(app,pool,environment!=='production');
   await menuRoutes(app,pool,environment!=='production');

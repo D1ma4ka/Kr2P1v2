@@ -1,3 +1,4 @@
+import {businessPostJoins,businessPostVisible} from '../business/visibility.js';
 import {authorizeOperator,auditOperator} from '../admin/operator.js';
 import type {AdminPrincipal} from '../admin/access.js';
 import {visible,active} from '../checkins/queries.js';
@@ -155,6 +156,10 @@ export class MediaService {
        OR EXISTS(SELECT 1 FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id LEFT JOIN breweries b ON b.id=e.brewery_id
         WHERE e.image_asset_id=a.id AND ${publishedEvent}
          AND ((v.id IS NULL AND b.verification_status='verified') OR (v.status='verified' AND NOT v.is_test)))
+       OR EXISTS(SELECT 1 FROM business_brewery_photos g JOIN breweries br ON br.id=g.brewery_id
+        WHERE g.media_id=a.id AND br.verification_status='verified' AND br.duplicate_of IS NULL)
+       OR EXISTS(SELECT 1 FROM business_posts bpst ${businessPostJoins}
+        WHERE bpst.image_id=a.id AND ${businessPostVisible('false')})
        OR EXISTS(SELECT 1 FROM badge_rules b WHERE b.image_asset_id=a.id AND (
          (b.active AND NOT b.editor_rule) OR (b.editor_rule AND
           ((b.active AND NOT b.hidden AND b.starts_at<=now() AND b.ends_at>now())

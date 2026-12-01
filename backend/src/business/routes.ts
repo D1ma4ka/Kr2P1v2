@@ -1,3 +1,4 @@
+import {communicationRoutes} from './communications.js';
 import {publicMenus} from './public-menu.js';
 import type {MediaService} from '../media/service.js';
 import {imageRoutes} from './images.js';
@@ -41,6 +42,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
  workspaceRoutes(app,pool,allowTest,current,orgPath);
  imageRoutes(app,pool,allowTest,current,orgPath,media);
  publicMenus(app,pool,allowTest,origin);
+ communicationRoutes(app,pool,allowTest,current,orgPath);
  app.addHook('onRequest',async(req,reply)=>{
   reply.header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   reply.header('Cross-Origin-Resource-Policy','same-origin');
@@ -52,6 +54,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   ['/business/','index.html','text/html'],
   ['/business/app.js','app.js','text/javascript'],
   ['/business/workspace.js','workspace.js','text/javascript'],
+  ['/business/communications.js','communications.js','text/javascript'],
   ['/business/style.css','style.css','text/css'],
  ] as const) {
   const bytes=await readFile(new URL(file,assetRoot));

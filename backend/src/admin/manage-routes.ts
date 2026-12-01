@@ -74,6 +74,8 @@ const subjectPreview = {
   position:`SELECT r.name AS title,p.packaging AS detail FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1`,
   photo:`SELECT 'Фотография в чекине' AS title,NULL AS detail FROM media_assets
     WHERE id=$1 AND owner_id IS NOT NULL AND deleted_at IS NULL`,
+  business_post:"SELECT title,left(body,1000) AS detail FROM business_posts WHERE id=$1",
+  business_comment:"SELECT 'Комментарий к публикации' AS title,left(body,1000) AS detail FROM business_post_comments WHERE id=$1 AND deleted_at IS NULL",
   companion:`SELECT 'Отметка в чекине' AS title,'Автор: '||u.display_name||' · Отмечен: '||tagged.display_name AS detail
     FROM checkin_companions t JOIN checkins c ON c.id=t.checkin_id JOIN users u ON u.id=c.user_id
     JOIN users tagged ON tagged.id=t.user_id WHERE t.id=$1 AND c.deleted_at IS NULL`,

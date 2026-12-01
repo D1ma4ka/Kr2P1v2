@@ -63,6 +63,11 @@ internal fun FollowOrganization(api: AccountApi, kind: OrganizationKind, id: Str
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
+    if (current.optBoolean("verifiedOrganization")) Text(
+        "✓ Подтверждённая организация",
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+    )
     val following = current.getBoolean("following")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton({
@@ -220,21 +225,48 @@ internal fun SubscriptionsScreen(
 }
 
 @Composable
-internal fun OrganizationPublication(row: JSONObject, openVenue: (String) -> Unit, openPosition: (String) -> Unit) {
+internal fun OrganizationPublication(
+    api: AccountApi,
+    row: JSONObject,
+    openVenue: (String) -> Unit,
+    openPosition: (String) -> Unit,
+    expired: () -> Unit = {},
+    openBrewery: ((String) -> Unit)? = null,
+) {
+    val type = row.getString("type")
+    val label = when (type) {
+        "event" -> "Мероприятие"
+        "menu", "menu_update" -> "Обновление меню"
+        "news" -> "Новость"
+        "position_update" -> "Обновление ассортимента"
+        else -> "Новая позиция"
+    }
+    val businessPost = type in setOf("news", "position_update", "menu_update")
     ClubCard(Modifier.fillMaxWidth()) {
-        val label = when (row.getString("type")) {
-            "event" -> "Мероприятие"
-            "menu" -> "Меню"
-            else -> "Новая позиция"
+        val organization = row.getString("organizationName")
+        if (row.optBoolean("verifiedOrganization")) {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = ClubTokens.ControlShape) {
+                Text("✓ $organization", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+            }
+            Text(label, color = KraPivaColors.Muted)
+        } else {
+            Text("$organization · $label", color = KraPivaColors.Muted)
         }
-        Text("${row.getString("organizationName")} · $label", color = KraPivaColors.Muted)
         Text(row.getString("title"), style = MaterialTheme.typography.titleMedium)
+        row.text("imageAssetId")?.let { id ->
+            ClubPhoto(api, id, "Фотография публикации", Modifier.fillMaxWidth().height(180.dp))
+        }
         row.text("startsAt")?.let { Text(DiaryDates.display(it)) }
-        row.text("description")?.let { Text(it, maxLines = 4) }
-        TextButton({
-            if (row.getString("type") == "position") openPosition(row.getString("id"))
-            else openVenue(row.getString("organizationId"))
-        }) { Text(if (row.getString("type") == "position") "Открыть позицию" else "Открыть заведение") }
+        row.text("description")?.let { Text(it, maxLines = if (businessPost) 18 else 4) }
+        when {
+            type == "position" -> TextButton({ openPosition(row.getString("id")) }) { Text("Открыть позицию") }
+            row.getString("kind") == "venue" ->
+                TextButton({ openVenue(row.getString("organizationId")) }) { Text("Открыть заведение") }
+            openBrewery != null ->
+                TextButton({ openBrewery(row.getString("organizationId")) }) { Text("Открыть пивоварню") }
+        }
+        if (businessPost) BusinessDiscussion(api, row.getString("id"), expired)
     }
 }
 
@@ -274,5 +306,5 @@ internal fun OrganizationNotifications(api: AccountApi, openVenue: (String) -> U
         Text(if (error) "Повторить" else "Обновить подписки")
     }
     if (enabled == true && !busy && !error && rows.isEmpty()) Text("Пока нет новых публикаций.")
-    rows.forEach { OrganizationPublication(it, openVenue, openPosition) }
+    rows.forEach { OrganizationPublication(api, it, openVenue, openPosition) }
 }

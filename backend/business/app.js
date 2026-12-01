@@ -1,3 +1,4 @@
+import {communicationPages} from '/business/communications.js';
 import {workspacePages} from '/business/workspace.js';
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
@@ -122,8 +123,9 @@ function navigate(page) {
 }
 const pagesUI={el,row,stack,card,text,title,heading,button,choice,input,field,api,action,form,notify,render,state,orgUrl};
 const workspace=workspacePages(pagesUI);
+const communications=communicationPages(pagesUI,workspace.upload);
 const pages = {home:['Главная',home],menu:['Меню',workspace.menus,'venue'],assortment:['Ассортимент',workspace.assortment,'brewery'],
-  profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
+  publications:['Публикации',communications.publications,'all'],events:['Мероприятия',communications.events,'all'],profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
 let renderNumber=0;
 function render() {
   const revision=++renderNumber;
@@ -177,6 +179,7 @@ function home() {
     text(kinds[org.kind]+' · '+roles[org.role],'muted'),
     card(heading('Быстрые действия'),row(
       button(org.kind==='venue'?'Обновить меню':'Открыть ассортимент',()=>navigate(org.kind==='venue'?'menu':'assortment'),'primary'),
+      button('Создать публикацию',()=>navigate('publications')),button('Создать мероприятие',()=>navigate('events')),
       button('Редактировать профиль',()=>navigate('profile')),button('Открыть команду',()=>navigate('staff')))),invitationCard(invitation||''));
 }
 async function claims() {

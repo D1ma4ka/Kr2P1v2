@@ -1,3 +1,4 @@
+import {businessPostJoins,businessPostVisible} from '../business/visibility.js';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {notFound, ApiError} from '../http/errors.js';
@@ -24,6 +25,7 @@ async function status(db: Db, user: string, kind: Kind, id: string, allowTest: b
  const {rows} = await db.query(`SELECT (SELECT count(*)::int FROM organization_subscriptions f
   JOIN users u ON u.id=f.user_id AND u.status='active' WHERE f.${key}=o.id) AS "followerCount",
   f.user_id IS NOT NULL AS following,
+  EXISTS(SELECT 1 FROM business_verification_reviews r WHERE r.${key}=o.id AND r.state='verified') AS "verifiedOrganization",
   CASE WHEN f.user_id IS NOT NULL THEN json_build_object('news',f.news,'events',f.events,'updates',f.updates) END AS preferences
   FROM (SELECT ${alias}.id FROM ${table} WHERE ${alias}.id=$2 AND ${visible}) o
   LEFT JOIN organization_subscriptions f ON f.${key}=o.id AND f.user_id=$1`, [user,id,allowTest]);
@@ -85,27 +87,49 @@ export async function subscriptions(pool: pg.Pool, user: string, q: Organization
 export function publications(notifications: boolean, allowTest: string) {
  return `
  SELECT 1 AS rank,e.id,coalesce(e.published_at,e.starts_at) AS at,'venue' AS kind,v.id AS org_id,
-  v.name AS org_name,e.title, e.description,e.starts_at AS starts_at
+  v.name AS org_name,e.title, e.description,e.starts_at AS starts_at,NULL::uuid AS image_id,
+  EXISTS(SELECT 1 FROM business_verification_reviews r WHERE r.venue_id=v.id AND r.state='verified') AS verified
  FROM organization_subscriptions f JOIN venues v ON v.id=f.venue_id JOIN discovery_events e ON e.venue_id=v.id
  WHERE f.user_id=$1 AND ${venueVisible} AND (NOT v.is_test OR ${allowTest}) AND ${publishedEvent}
  ${notifications ? 'AND f.events AND e.published_at>=f.followed_at' : ''}
  UNION ALL
- SELECT 2,v.id,m.updated_at,'venue',v.id,v.name,'Обновилось меню',NULL,NULL
+ SELECT 2,v.id,m.updated_at,'venue',v.id,v.name,'Обновилось меню',NULL,NULL,NULL,
+  EXISTS(SELECT 1 FROM business_verification_reviews r WHERE r.venue_id=v.id AND r.state='verified')
  FROM organization_subscriptions f JOIN venues v ON v.id=f.venue_id JOIN venue_menus m ON m.venue_id=v.id AND m.state='published'
  WHERE f.user_id=$1 AND ${venueVisible} AND (NOT v.is_test OR ${allowTest})
  ${notifications ? 'AND f.updates AND m.updated_at>=f.followed_at' : ''}
  UNION ALL
- SELECT 3,bp.id,bp.verified_at,'brewery',b.id,b.name,r.name,NULL,NULL
+ SELECT 3,bp.id,bp.verified_at,'brewery',b.id,b.name,r.name,NULL,NULL,NULL,
+  EXISTS(SELECT 1 FROM business_verification_reviews x WHERE x.brewery_id=b.id AND x.state='verified')
  FROM organization_subscriptions f JOIN breweries b ON b.id=f.brewery_id JOIN beer_releases r ON r.brewery_id=b.id
  JOIN beer_positions bp ON bp.release_id=r.id
  WHERE f.user_id=$1 AND ${breweryVisible} AND bp.status='verified' AND bp.duplicate_of IS NULL
  AND bp.verified_at BETWEEN now()-interval '90 days' AND now()
- ${notifications ? 'AND f.updates AND bp.verified_at>=f.followed_at' : ''}`;
+ ${notifications ? 'AND f.updates AND bp.verified_at>=f.followed_at' : ''}
+ UNION ALL
+ SELECT CASE bpst.kind WHEN 'news' THEN 4 WHEN 'position_update' THEN 5 ELSE 6 END,bpst.id,bpst.published_at,
+  CASE WHEN ow.venue_id IS NULL THEN 'brewery' ELSE 'venue' END,coalesce(ow.venue_id,ow.brewery_id),
+  coalesce(bv.name,bb.name),bpst.title,bpst.body,NULL,ma.id,true
+ FROM business_posts bpst ${businessPostJoins}
+ JOIN organization_subscriptions f ON f.venue_id=ow.venue_id OR f.brewery_id=ow.brewery_id
+ LEFT JOIN media_assets ma ON ma.id=bpst.image_id AND ma.deleted_at IS NULL AND ma.moderation_status='approved'
+ WHERE f.user_id=$1 AND ${businessPostVisible(allowTest)}
+ ${notifications ? "AND bpst.published_at>=f.followed_at AND CASE WHEN bpst.kind='news' THEN f.news ELSE f.updates END" : ''}
+ UNION ALL
+ SELECT 7,e.id,coalesce(e.published_at,e.starts_at),'brewery',b.id,b.name,e.title,e.description,e.starts_at,NULL,
+  EXISTS(SELECT 1 FROM business_verification_reviews r WHERE r.brewery_id=b.id AND r.state='verified')
+ FROM organization_subscriptions f JOIN breweries b ON b.id=f.brewery_id JOIN discovery_events e ON e.brewery_id=b.id
+ LEFT JOIN venues v ON v.id=e.venue_id
+ WHERE f.user_id=$1 AND ${breweryVisible} AND ${publishedEvent}
+ AND (v.id IS NULL OR (${venueVisible} AND (NOT v.is_test OR ${allowTest})))
+ ${notifications ? 'AND f.events AND e.published_at>=f.followed_at' : ''}`;
 }
 
 export const publicationJson = (row: string) => `jsonb_build_object(
  'id',${row}.id,'kind',${row}.kind,'organizationId',${row}.org_id,'organizationName',${row}.org_name,
- 'type',CASE ${row}.rank WHEN 1 THEN 'event' WHEN 2 THEN 'menu' ELSE 'position' END,
+ 'type',CASE ${row}.rank WHEN 1 THEN 'event' WHEN 2 THEN 'menu' WHEN 3 THEN 'position' WHEN 4 THEN 'news'
+  WHEN 5 THEN 'position_update' WHEN 6 THEN 'menu_update' ELSE 'event' END,
+ 'imageAssetId',${row}.image_id,'verifiedOrganization',${row}.verified,
  'title',${row}.title,'description',${row}.description,'startsAt',${row}.starts_at,'createdAt',${row}.at)`;
 
 export async function inbox(pool: pg.Pool, user: string, allowTest: boolean) {

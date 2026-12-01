@@ -156,12 +156,12 @@ export interface ActivityQuery extends PageQuery {scope?: 'all'|'friends'|'subsc
 export async function activity(pool:pg.Pool,user:string,q:ActivityQuery,allowTest:boolean) {
  const scope=q.scope??'all',limit=Number(q.limit??20),hash=d.fingerprint({},`activity:${user}:${scope}`);
  const rank=q.cursor ? Number(q.cursor[0]) : null;
- if(q.cursor && (!/^[0-3]_/.test(q.cursor) || q.cursor.length<3))
+ if(q.cursor && (!/^[0-7]_/.test(q.cursor) || q.cursor.length<3))
   throw new ApiError(400,'INVALID_CURSOR','Некорректный курсор');
  const after=d.cursor(q.cursor?.slice(2),hash,'date');
  const {rows}=await pool.query(`WITH sources AS (
    SELECT 0 AS rank,c.id,c.created_at AS at,NULL::text AS kind,NULL::uuid AS org_id,
-    NULL::text AS org_name,NULL::text AS title,NULL::text AS description,NULL::timestamptz AS starts_at
+    NULL::text AS org_name,NULL::text AS title,NULL::text AS description,NULL::timestamptz AS starts_at,NULL::uuid AS image_id,NULL::boolean AS verified
    ${accessFrom} WHERE $6<>'subscriptions' AND ${socialVisible} AND ${friends}
    UNION ALL
    SELECT * FROM (${publications(false,'$7')}) org WHERE $6<>'friends'

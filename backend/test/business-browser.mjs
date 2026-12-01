@@ -73,6 +73,17 @@ try {
   await page.screenshot({path:screenshots+'/brewery.png',fullPage:true});
   await page.getByLabel('Организация').selectOption({label:'Бар «Северный сад»'});
  }
+ if(process.env.BUSINESS_COMMUNICATION_BROWSER==='1') {
+  await page.getByRole('button',{name:'Создать публикацию'}).click();
+  await page.getByLabel('Заголовок').fill('Новая выставка');
+  await page.getByLabel('Текст публикации').fill('Синтетическая новость для проверки подписок.');
+  await page.getByRole('button',{name:'Сохранить публикацию'}).click();
+  await page.getByRole('heading',{name:'Новая выставка'}).waitFor();
+  await page.screenshot({path:screenshots+'/publications.png',fullPage:true});
+  await page.getByRole('button',{name:'Мероприятия',exact:true}).click();
+  await page.getByRole('heading',{name:'Новое мероприятие'}).waitFor();
+  await page.screenshot({path:screenshots+'/events.png',fullPage:true});
+ }
  await page.getByRole('button',{name:'Команда',exact:true}).click();
  await page.getByRole('heading',{name:'Пригласить сотрудника'}).waitFor();
  await page.getByLabel('Почта аккаунта KraPiva').fill('beta@example.invalid');

@@ -710,6 +710,8 @@ export function platformWorkflows(ui) {
       if (!details || !mayEdit(section)) return undefined;
       return layout('toolbar',button(details.add,()=>create(section),'primary'),
         ['venues','breweries'].includes(section)&&business.canSee()&&button('Заявки бизнеса',business.claims),
+        section==='events'&&button('Предложения бизнеса',business.proposals),
+        section==='events'&&session().role==='super_admin'&&button('Настройки публикаций бизнеса',business.policy),
         section==='catalog' && button('Загрузить каталог',importer.show));
     },
     openDetail,

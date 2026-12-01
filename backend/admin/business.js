@@ -93,6 +93,56 @@ export function organizationReview(ui,{field,form,lookup}) {
      }));
    },'Продолжить'));
  }
- return {canSee,inspect,claims};
+ async function proposals() {
+  const panel=layout('stack-sm',message('Загружаем предложения…'));
+  showAction('Предложения бизнеса',()=>panel);
+  try {
+   const {items}=await api('/business/proposals');
+   const states={pending:'На рассмотрении',approved:'Одобрено',rejected:'Отклонено'};
+   panel.replaceChildren(...items.map(item=>layout('stack-sm',
+    element('h3',{text:item.title+' · '+item.organization}),
+    message((item.kind==='event'?'Мероприятие':'Партнёрская награда')+' · '+states[item.state]),message(item.description),
+    item.kind==='event'&&message([item.specification.organizer,item.specification.address,
+     new Date(item.specification.startsAt).toLocaleString('ru-RU'),new Date(item.specification.endsAt).toLocaleString('ru-RU'),
+     item.specification.minimumAge&&item.specification.minimumAge+'+'].filter(Boolean).join(' · ')),
+    item.kind==='reward'&&message('Условие: участие в мероприятии'),
+    item.decision&&message(item.decision),
+    item.state==='pending'&&canDecide()&&button('Рассмотреть',()=>reviewProposal(item),'primary'))));
+   if(!items.length) panel.append(message('Предложений пока нет.'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+ }
+ function reviewProposal(item) {
+  const decision=field(['state','Решение','select',{rejected:'Отклонить',approved:'Одобрить'}],'rejected');
+  const reason=field(['reason','Основание решения','memoRequired']);
+  const campaign=item.kind==='reward'?field(['campaign','UUID кампании из конструктора наград','text']):null;
+  showAction('Рассмотреть предложение',()=>form([decision.node,campaign?.node,reason.node].filter(Boolean),async()=>{
+   const approve=decision.get()==='approved';
+   showAction('Подтвердите решение',()=>proofForm('Решение появится в кабинете организации. Одобренное мероприятие появится в KraPiva.',
+    'Подтвердить',async proof=>{
+     await api('/business/proposals/'+item.id,{method:'PUT',body:{...proof,approve,reason:reason.get(),campaignId:campaign?.get()||null}});
+     await proposals();
+    }));
+  },'Продолжить'));
+ }
+ async function policy() {
+  const panel=layout('stack-sm',message('Загружаем настройки…'));
+  showAction('Публикации организаций',()=>panel);
+  try {
+   const current=await api('/business/policy');
+   const switches={yes:'Разрешены',no:'Остановлены'};
+   const news=field(['news','Новости','select',switches],current.news?'yes':'no');
+   const marketing=field(['marketing','Обновления меню и ассортимента','select',switches],current.marketing?'yes':'no');
+   const reason=field(['reason','Основание изменения','memoRequired']);
+   panel.replaceChildren(form([news.node,marketing.node,reason.node],async()=>{
+    showAction('Подтвердите настройки публикаций',()=>proofForm('Настройки действуют в ленте подписок и уведомлениях.',
+     'Подтвердить',async proof=>{
+      await api('/business/policy',{method:'PUT',body:{...proof,news:news.get()==='yes',marketing:marketing.get()==='yes',reason:reason.get()}});
+      await policy();
+     }));
+   },'Продолжить'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+ }
+ return {canSee,inspect,claims,proposals,policy};
+
 
 }

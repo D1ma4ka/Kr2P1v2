@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontStyle
 import ru.krapiva.app.diary.*
 
 @Composable
-fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null) {
+fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null) {
     val model = providedModel ?: viewModel<SocialViewModel>(key = "social-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = SocialViewModel(api,expired) as T
     })
@@ -128,7 +128,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 items(state.items,key = { it.optString("type") + ":" + it.optString("id",it.optString("userId")) }) { item ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> if (item.has("organizationId")) {
-                            ru.krapiva.app.organizations.OrganizationPublication(item, onVenue, onPosition)
+                            ru.krapiva.app.organizations.OrganizationPublication(api, item, onVenue, onPosition, expired, onBrewery)
                         } else SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{ model.react(item.getString("id"), it) }, { model.open(SocialPage.PROFILE, it) })
                         SocialPage.DETAIL -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium)

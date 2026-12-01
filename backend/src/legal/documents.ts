@@ -23,6 +23,7 @@ export function publicDocuments(app:FastifyInstance,approval?:string) {
 
 const ugcRoutes=new Set([
   '/v1/checkins','/v1/checkins/:id','/v1/checkins/:id/media','/v1/media',
+  '/v1/social/organization-publications/:id/comments/:commentId','/v1/social/organization-publications/:id/reaction',
   '/v1/social/checkins/:id/comments/:commentId','/v1/position-proposals','/v1/position-proposals/:id',
   '/v1/me/profile','/v1/me/handle','/v1/venues/:id/menu/draft','/v1/venues/:id/menu/draft/items/:positionId','/v1/venues/:id/menu/publish'
 ]);

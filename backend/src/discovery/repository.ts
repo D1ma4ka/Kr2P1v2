@@ -80,7 +80,10 @@ export async function nearbyDiscovery(pool:pg.Pool,q:NearbyQuery,allowTest:boole
 }
 
 export async function saveEvent(pool:pg.Pool,actor:PlatformOperator,id:string,input:EventInput,allowTest:boolean) {
-  return transaction(pool,async db=>{
+  return transaction(pool,db=>saveEventIn(db,actor,id,input,allowTest));
+}
+
+export async function saveEventIn(db:pg.PoolClient,actor:PlatformOperator,id:string,input:EventInput,allowTest:boolean) {
     await authorizeOperator(db,actor,'events');
     verifyWindow(input.startsAt,input.endsAt);
     if(input.venueId) await verifyVenue(db,input.venueId,allowTest);
@@ -120,7 +123,6 @@ export async function saveEvent(pool:pg.Pool,actor:PlatformOperator,id:string,in
       ...(previous?{before:{version:previous.version,published:previous.published,state:previous.admin_state}}:{}),
       after:{version:result.rows[0].version,published:input.published,state:input.adminState??null}});
     return result.rows[0];
-  });
 }
 
 export async function saveBadge(pool:pg.Pool,actor:PlatformOperator,id:string,input:BadgeInput,allowTest:boolean) {

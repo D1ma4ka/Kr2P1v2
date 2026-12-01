@@ -6,7 +6,7 @@ import * as r from './repository.js';
 const kind = {type:'string',enum:r.kinds};
 const preferences = s.object({news:{type:'boolean'},events:{type:'boolean'},updates:{type:'boolean'}});
 const status = s.object({
- followerCount:{type:'integer',minimum:0},following:{type:'boolean'},preferences:{anyOf:[preferences,{type:'null'}]},
+ followerCount:{type:'integer',minimum:0},verifiedOrganization:{type:'boolean'},following:{type:'boolean'},preferences:{anyOf:[preferences,{type:'null'}]},
 });
 const subscription = s.object({
  id:s.uuid,name:{type:'string'},city:s.nullableText(120),type:{type:'string'},description:s.nullableText(4000),
@@ -14,7 +14,8 @@ const subscription = s.object({
 });
 export const publication = s.object({
  id:s.uuid,kind,organizationId:s.uuid,organizationName:{type:'string'},
- type:{type:'string',enum:['event','menu','position']},title:{type:'string'},description:s.nullableText(4000),
+ type:{type:'string',enum:['event','menu','position','news','position_update','menu_update']},title:{type:'string'},description:s.nullableText(4000),
+ imageAssetId:{anyOf:[s.uuid,{type:'null'}]},verifiedOrganization:{type:'boolean'},
  startsAt:{anyOf:[s.timestamp,{type:'null'}]},createdAt:s.timestamp,
 });
 export async function organizationRoutes(app: FastifyInstance,pool: pg.Pool,allowTest: boolean) {

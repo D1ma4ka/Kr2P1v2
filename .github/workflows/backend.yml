@@ -1,7 +1,7 @@
 name: Backend foundation
 on:
   push:
-    branches: [p10/admin-panel]
+    branches: [p10/admin-panel, p10/krapiva-for-business]
     paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
   pull_request:
     paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
@@ -66,6 +66,10 @@ jobs:
         run: node --env-file=../.env --test --test-concurrency=1 dist/test/*.test.js
       - name: KraPiva Admin browser acceptance
         run: node --env-file=../.env test/admin-browser.mjs
+      - name: KraPiva for Business browser acceptance
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          BUSINESS_FULL_BROWSER=1 BUSINESS_COMMUNICATION_BROWSER=1 node --env-file=../.env test/business-browser.mjs
       - name: KraPiva Admin HTTPS environment switch
         run: node --env-file=../.env test/admin-environment-browser.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

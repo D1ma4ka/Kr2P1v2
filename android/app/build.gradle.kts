@@ -55,12 +55,12 @@ android {
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["class"] = "ru.krapiva.app.P3AcceptanceSuite"
-        versionCode = 3
+        versionCode = 4
         versionName = "0.1.0"
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"; versionNameSuffix = "-p10.10"
+            applicationIdSuffix = ".debug"; versionNameSuffix = "-p10.11"
             buildConfigField("String", "API_BASE_URL", quoted(devApi))
             buildConfigField("String", "API_ENVIRONMENT", quoted("development"))
             buildConfigField("boolean", "ALLOW_LOCAL_HTTP", "true")
