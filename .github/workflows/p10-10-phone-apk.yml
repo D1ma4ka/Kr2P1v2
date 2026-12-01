@@ -1,0 +1,56 @@
+name: KraPiva P10.10 phone debug APK
+on:
+  push:
+    branches: [p10/admin-panel]
+    paths: [.github/workflows/p10-10-phone-apk.yml]
+permissions:
+  contents: read
+jobs:
+  approved-phone-apk:
+    if: github.event.head_commit.message == 'Build the authorized P10.10 phone APK'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ea73b1734fec6e0ba4da2eb1c94905464906d5dc
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Build phone debug APK
+        working-directory: android
+        env:
+          KRAPIVA_DEV_API_BASE_URL: http://127.0.0.1:53000/
+        run: |
+          echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          ./gradlew :app:assembleDebug
+          grep -F 'API_BASE_URL = "http://127.0.0.1:53000/"' app/build/generated/source/buildConfig/debug/ru/krapiva/app/BuildConfig.java
+      - name: Check APK and record provenance
+        run: |
+          set -o pipefail
+          mkdir phone-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk phone-apk/KraPiva-P10.10-phone-debug.apk
+          cd phone-apk
+          apk=KraPiva-P10.10-phone-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" | sed -n '1p' | tee APK-METADATA.txt
+          grep -F "package: name='ru.krapiva.app.debug' versionCode='3' versionName='0.1.0-p10.10'" APK-METADATA.txt
+          sha256sum "$apk" | tee SHA256SUMS.txt
+          git -C .. rev-parse HEAD > source-commit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KraPiva-P10.10-phone-debug
+          path: phone-apk/
+          if-no-files-found: error
+          retention-days: 7
