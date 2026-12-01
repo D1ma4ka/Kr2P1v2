@@ -3,6 +3,7 @@ import {platformTools} from './platform.js';
 import {petShop} from './pet-shop.js';
 import {catalogImporter} from './catalog-import.js';
 import {badgeRuleTools} from './badge-rules.js';
+import {partnerCampaigns} from './partner-campaigns.js';
 const catalogFields = [
   ['name','Название','required'],['breweryId','Пивоварня','lookup','breweries'],['styleName','Стиль'],
   ['abv','Крепость, %','decimal'],['ibu','Горечь, IBU','decimal'],['description','Описание','memo'],
@@ -73,6 +74,7 @@ export function platformWorkflows(ui) {
   const platform = platformTools(ui,{field,form});
   const business = organizationReview(ui,{field,form,lookup});
   const badgeRules=badgeRuleTools(ui,{field,form});
+  const campaigns=partnerCampaigns(ui,{field,form,lookup});
   const mayEdit = section => session().editable.includes(section);
   const route = (section,id) => '/work/'+section+'/'+id;
 
@@ -122,11 +124,11 @@ export function platformWorkflows(ui) {
       const q = control.value.trim();
       try {
         const path=section==='pet-partners'?'/work/pets/partners':
-          ['event-items','badge-rewards'].includes(section)?'/work/'+section:'/sections/'+section;
+          ['event-items','badge-rewards','campaign-items'].includes(section)?'/work/'+section:'/sections/'+section;
         const data = await api(path+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
         const allowed=section==='events'?['published','scheduled','draft']:
-          ['users','event-items','badge-rewards','pet-partners'].includes(section)?['active']:['verified'];
+          ['users','event-items','badge-rewards','pet-partners','campaign-items'].includes(section)?['active']:['verified'];
         const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;
@@ -454,6 +456,7 @@ export function platformWorkflows(ui) {
       if (mayEdit(section) && data.published) actions.push(button('Добавить другую упаковку',()=>editor(section,data,data.id)));
     }
     if (section==='venues' && data.verified) actions.push(button('Меню заведения',()=>menu(data)));
+    if(section==='events'&&session().role==='super_admin') actions.push(button('Кампании партнёров',()=>campaigns.open(data)));
     if(section==='events'&&data.venueId&&mayEdit('badges'))
       actions.push(button('Добавить памятную медаль',()=>editor('badges',{
         venueId:data.venueId,venueName:data.venueName,eventId:data.id,eventName:data.title,

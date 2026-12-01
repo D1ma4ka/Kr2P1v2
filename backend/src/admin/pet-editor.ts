@@ -23,7 +23,9 @@ const fields = `id,xmin::text AS version,name,admin_description AS description,c
  available_from AS "availableFrom",available_until AS "availableUntil",asset_hash AS "assetHash",
  asset_version AS "assetVersion",partner_id AS "partnerId",render,fits,compatible_pets AS "compatiblePets",
  event_id AS "eventId",required_client_build AS "requiredClientBuild",archived_at AS "archivedAt",
- (SELECT title FROM discovery_events WHERE id=kra_item_definitions.event_id) AS "eventName"`;
+ (SELECT title FROM discovery_events WHERE id=kra_item_definitions.event_id) AS "eventName",
+ coalesce((SELECT name FROM breweries WHERE id::text=kra_item_definitions.partner_id),
+  (SELECT name FROM venues WHERE id::text=kra_item_definitions.partner_id)) AS "partnerName"`;
 export async function petItem(db:pg.Pool|pg.PoolClient,id:string,lock=false) {
  const {rows}=await db.query(`SELECT ${fields} FROM kra_item_definitions WHERE id=$1${lock?' FOR UPDATE':''}`,[id]);
  if(!rows[0]) throw notFound();
@@ -66,6 +68,9 @@ export async function savePetItem(pool:pg.Pool,actor:AdminPrincipal,id:string,in
   const event=input.eventId===undefined?(before?.eventId??null):input.eventId;
   if(event&&!(await db.query(`SELECT e.id FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id
     WHERE e.id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2) FOR SHARE OF e`,[event,allowTest])).rowCount) throw notFound();
+  if(input.partnerId&&input.partnerId!==before?.partnerId&&!(await db.query(`SELECT 1 FROM breweries
+    WHERE id::text=$1 AND verification_status='verified' UNION ALL SELECT 1 FROM venues WHERE id::text=$1 AND status='verified' AND (NOT is_test OR $2)
+    UNION ALL SELECT 1 FROM kra_partner_rewards WHERE partner_id=$1 AND (NOT test_only OR $2) LIMIT 1`,[input.partnerId,allowTest])).rowCount) throw notFound();
   if (!input.name.trim()) throw new ApiError(422,'ITEM_NAME','Укажите название предмета');
   const allowed=input.kind==='wear'?wearSlots:input.kind==='decor'?decorSlots:[];
   if (input.slots.some(slot=>!allowed.includes(slot))||input.kind!=='food'&&!input.slots.length)

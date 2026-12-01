@@ -11,6 +11,7 @@ import {adjustWallet,artwork,decorSlots,history,wearSlots} from '../pets/reposit
 import {archivePetItem,petItem,savePetItem,saveStarterPet,shopList,type ItemInput,type PetDefinitionInput} from './pet-editor.js';
 import {badgeCategories,badgeConditions,badgeRarities,previewBadgeRule,saveBadgeRule,type BadgeRuleInput} from './badge-editor.js';
 import {rewardSources,updateRewardSources,walletReview,type RewardSources} from './wallet-controls.js';
+import {changeCampaign,confirmAttendance,createCampaign,listCampaigns,type CampaignChange,type CampaignInput} from './partner-campaigns.js';
 
 const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
@@ -63,16 +64,55 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
     WHERE enabled AND strpos(lower(name),lower($1))>0 ORDER BY lower(name),id LIMIT 8`,[req.query.q?.trim()??'']);
   return {items:rows};
  });
+ const campaignActor=async(req:FastifyRequest)=>{
+  const actor=await current(req);
+  if(actor.role!=='super_admin') throw new ApiError(403,'FORBIDDEN','Требуются полномочия владельца панели');
+  return actor;
+ };
+ const campaignBase=base+'/events/:id/campaigns';
+ const campaignParams=s.object({id:s.uuid,campaign:s.uuid});
+ app.get<{Params:{id:string}}>(campaignBase,{schema:reportSchema},async req=>{
+  await campaignActor(req);
+  return listCampaigns(pool,req.params.id,allowTest);
+ });
+ app.get<{Querystring:{q?:string}}>(base+'/campaign-items',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
+  await campaignActor(req);
+  return {items:(await pool.query(`SELECT id,name AS title,'active' AS state FROM kra_item_definitions WHERE enabled
+   AND archived_at IS NULL AND collectible AND asset_hash IS NOT NULL AND strpos(lower(name),lower($1))>0
+   ORDER BY lower(name),id LIMIT 8`,[req.query.q?.trim()??''])).rows};
+ });
+ app.post<{Params:{id:string};Body:CampaignInput&Credentials}>(campaignBase,{schema:{...reportSchema,body:s.object({
+  ...proofFields,id:s.uuid,partnerType:{type:'string',enum:['brewery','venue']},partnerId:s.uuid,title:text(120),
+  itemId:{type:'string',pattern:'^[a-z][a-z0-9_]{2,63}$'},reason:text(1000),startsAt:s.timestamp,endsAt:s.timestamp,
+  supply:{type:'integer',minimum:1,maximum:100000},
+ })}},async req=>{
+  const actor=await campaignActor(req);
+  await confirm(req,actor,req.body);
+  return createCampaign(pool,actor,req.params.id,req.body,allowTest);
+ });
+ app.put<{Params:{id:string;campaign:string};Body:CampaignChange&Credentials}>(campaignBase+'/:campaign',{schema:{...schema,params:campaignParams,
+  body:s.object({...proofFields,version:s.version,action:{type:'string',enum:['pause','resume','new_code']},reason:text(1000)})}},async req=>{
+  const actor=await campaignActor(req);
+  await confirm(req,actor,req.body);
+  return changeCampaign(pool,actor,req.params.id,req.params.campaign,req.body,allowTest);
+ });
+ app.put<{Params:{id:string;campaign:string};Body:Credentials&{userId:string;reason:string}}>(campaignBase+'/:campaign/attendance',{
+  schema:{...schema,params:campaignParams,body:s.object({...proofFields,userId:s.uuid,reason:text(1000)})}},async req=>{
+  const actor=await campaignActor(req);
+  await confirm(req,actor,req.body);
+  return confirmAttendance(pool,actor,req.params.id,req.params.campaign,req.body.userId,req.body.reason,allowTest);
+ });
  app.get<{Params:{id:string}}>(base+'/badges/:id',{schema:reportSchema},async req=>{
   requireSection(await current(req),'badges');
   const {rows}=await pool.query(`SELECT b.id,b.version,b.title,b.description,b.active,b.metric,b.metric AS condition,b.target,
     b.editor_rule AS "editorRule",b.hidden,b.category,b.rarity,b.image_asset_id AS "imageAssetId",b.image_source AS "imageSource",
-    b.partner_reward_id AS "partnerRewardId",reward.campaign_id AS "partnerRewardName",
+    b.partner_reward_id AS "partnerRewardId",coalesce(campaign.title,reward.campaign_id) AS "partnerRewardName",
     coalesce(b.starts_at,t.starts_at) AS "startsAt",coalesce(b.ends_at,t.ends_at) AS "endsAt",
     v.id AS "venueId",v.name AS "venueName",e.id AS "eventId",e.title AS "eventName"
     FROM badge_rules b LEFT JOIN local_badge_targets t ON t.rule_id=b.id
     LEFT JOIN venues v ON v.id=t.venue_id LEFT JOIN discovery_events e ON e.id=t.event_id
     LEFT JOIN kra_partner_rewards reward ON reward.id=b.partner_reward_id
+    LEFT JOIN admin_partner_campaigns campaign ON campaign.reward_id=reward.id
     WHERE b.id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2)`,[req.params.id,allowTest]);
   if(!rows[0]) throw notFound();
   const versions=rows[0].editorRule?(await pool.query(`SELECT version,created_at AS "createdAt"
@@ -90,9 +130,13 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
  });
  app.get<{Querystring:{q?:string}}>(base+'/badge-rewards',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
   requireSection(await current(req),'badges');
-  const {rows}=await pool.query(`SELECT id,campaign_id AS title,'active' AS state,partner_id AS detail FROM kra_partner_rewards
-   WHERE (NOT test_only OR $2) AND strpos(lower(campaign_id||' '||partner_id),lower($1))>0
-   ORDER BY starts_at DESC,id LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
+  const {rows}=await pool.query(`SELECT r.id,coalesce(c.title,r.campaign_id) AS title,'active' AS state,
+    coalesce(b.name,v.name,r.partner_id) AS detail FROM kra_partner_rewards r
+   LEFT JOIN admin_partner_campaigns c ON c.reward_id=r.id LEFT JOIN breweries b ON b.id=c.brewery_id
+   LEFT JOIN venues v ON v.id=c.venue_id LEFT JOIN discovery_events e ON e.id=c.event_id LEFT JOIN venues source_venue ON source_venue.id=e.venue_id
+   WHERE ($2 OR NOT r.test_only AND NOT coalesce(v.is_test,false) AND NOT coalesce(source_venue.is_test,false))
+    AND strpos(lower(coalesce(c.title,r.campaign_id)||' '||coalesce(b.name,v.name,r.partner_id)),lower($1))>0
+   ORDER BY r.starts_at DESC,r.id LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
   return {items:rows};
  });
  app.post<{Body:{rule:BadgeRuleInput;count:number;at:string}}>(base+'/badges/preview',{
@@ -120,7 +164,7 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
   kind:{type:'string',enum:['wear','food','decor']},rarity:{type:'string',enum:['common','uncommon','rare','epic','legendary','exclusive']},
   price:nullable({type:'integer',minimum:0,maximum:100000}),
   slots:{type:'array',maxItems:20,uniqueItems:true,items:{type:'string',enum:[...wearSlots,...decorSlots]}},
-  enabled:{type:'boolean'},availableFrom:nullable(s.timestamp),availableUntil:nullable(s.timestamp),partnerId:nullable(petId),
+  enabled:{type:'boolean'},availableFrom:nullable(s.timestamp),availableUntil:nullable(s.timestamp),partnerId:nullable({anyOf:[petId,s.uuid]}),
  };
  app.get(base+'/pets/shop',{schema},async req=>{requireSection(await current(req),'pets');return shopList(pool);});
  app.get<{Params:{hash:string}}>(base+'/pets/art/:hash',{schema:{...schema,params:s.object({hash})}},async (req,reply)=>{
@@ -133,8 +177,12 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
  });
  app.get<{Querystring:{q?:string}}>(base+'/pets/partners',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
   requireSection(await current(req),'pets');
-  const {rows}=await pool.query(`SELECT DISTINCT partner_id AS id,partner_id AS title,'active' AS state FROM kra_partner_rewards
-    WHERE (NOT test_only OR $2) AND strpos(lower(partner_id),lower($1))>0 ORDER BY title LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
+  const {rows}=await pool.query(`SELECT id,title,detail,'active' AS state FROM (
+     SELECT id::text,name AS title,'Пивоварня' AS detail FROM breweries WHERE verification_status='verified'
+     UNION ALL SELECT id::text,name,'Заведение' FROM venues WHERE status='verified' AND (NOT is_test OR $2)
+     UNION ALL SELECT DISTINCT partner_id,partner_id,'Партнёр прежней программы' FROM kra_partner_rewards
+      WHERE partner_id ~ '^[a-z][a-z0-9_]{2,63}$' AND (NOT test_only OR $2)
+    ) partners WHERE strpos(lower(title),lower($1))>0 ORDER BY lower(title),id LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
   return {items:rows};
  });
  app.put<{Params:{id:string};Body:ItemInput&Credentials}>(base+'/pets/shop/:id',{

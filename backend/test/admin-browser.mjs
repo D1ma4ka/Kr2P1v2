@@ -31,6 +31,10 @@ const config = readConfig({
 let browser, app, lastStep = -1;
 async function freshCode() {
   const getStep = () => Math.floor(Date.now()/30_000);
+  if(lastStep===-1) {
+    lastStep=getStep();
+    return factorCode(factor,lastStep);
+  }
   let step = Math.max(getStep()-1,lastStep+1);
   if (step > getStep()+1) {
     await setTimeout((step-1)*30_000-Date.now()+100);
@@ -88,7 +92,10 @@ try {
   await page.getByLabel('Логин',{exact:true}).fill('review-owner');
   await page.getByLabel('Пароль',{exact:true}).fill(password);
   await page.getByLabel('Код из приложения',{exact:true}).fill(await freshCode());
+  const signedIn=page.waitForResponse(response=>response.url().endsWith('/admin/api/login')&&response.request().method()==='POST');
   await page.getByRole('button',{name:'Войти',exact:true}).click();
+  const loginResult=await signedIn;
+  if(loginResult.status()!==204) assert.fail(await loginResult.text());
   await heading('Главная').waitFor();
   await page.getByText('Новые регистрации',{exact:true}).waitFor();
   await page.getByText('Работает',{exact:true}).first().waitFor();
@@ -308,11 +315,28 @@ try {
   await dialog.getByLabel('Начало (время браузера)',{exact:true}).fill('2027-01-10T18:00');
   await dialog.getByLabel('Окончание (время браузера)',{exact:true}).fill('2027-01-10T21:00');
   await dialog.getByLabel('Источник сведений',{exact:true}).fill('Синтетический источник');
+  await dialog.getByLabel('Состояние',{exact:true}).selectOption('published');
   await screenshot('event-editor');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Браузерное мероприятие').waitFor();
   await page.getByText('Адрес с афиши',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Добавить памятную медаль',exact:true}).waitFor();
+  const campaignArt=await sharp(sourceImage).webp().toBuffer();
+  const campaignHash=createHash('sha256').update(campaignArt).digest('hex');
+  await db.pool.query('INSERT INTO kra_art(hash,bytes) VALUES($1,$2)',[campaignHash,campaignArt]);
+  await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,slots,render,asset_hash,collectible)
+    VALUES('browser_campaign_figure','Фигурка участников','decor','partner','rare',ARRAY['shelf_slot_01'],'{}',$1,true)`,[campaignHash]);
+  await page.getByRole('button',{name:'Кампании партнёров',exact:true}).click();
+  await dialog.getByRole('button',{name:'Создать кампанию',exact:true}).click();
+  await dialog.getByLabel('Название кампании',{exact:true}).fill('Коллекция участников');
+  await dialog.getByLabel('Коллекционный предмет',{exact:true}).fill('Фигурка');
+  await dialog.getByRole('button',{name:'Фигурка участников',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Заведение-партнёр',{exact:true}).inputValue(),'Место для браузерной проверки');
+  await dialog.getByLabel('Основание',{exact:true}).fill('Синтетический список участников');
+  await screenshot('partner-campaign');
+  await dialog.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await dialog.getByText('Каждому подтверждённому участнику доступна одна награда',{exact:false}).waitFor();
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Достижения',exact:true}).click();
   await page.getByRole('button',{name:'Добавить медаль',exact:true}).click();
   await dialog.getByRole('button',{name:'По условию',exact:true}).click();

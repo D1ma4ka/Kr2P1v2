@@ -158,7 +158,7 @@ export async function catalog(pool:pg.Pool,allowTest=false) {
     r.event_id AS "eventId",r.campaign_id AS "campaignId",greatest(min(r.starts_at),d.available_from) AS "availableFrom",
     least(max(r.ends_at),d.available_until) AS "availableUntil",'confirmed_attendance' AS requirement,
     CASE
-      WHEN NOT bool_or(r.enabled AND d.enabled AND d.archived_at IS NULL) THEN 'disabled'
+      WHEN NOT bool_or(r.enabled AND d.enabled AND d.archived_at IS NULL AND (c.id IS NULL OR e.published)) THEN 'disabled'
       WHEN bool_or(r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND
         (d.available_from IS NULL OR d.available_from<=now()) AND
         (d.available_until IS NULL OR d.available_until>now())) THEN
@@ -172,9 +172,11 @@ export async function catalog(pool:pg.Pool,allowTest=false) {
         (d.available_until IS NULL OR d.available_until>now()) THEN 'upcoming'
       ELSE 'ended' END AS status
     FROM kra_partner_rewards r JOIN kra_item_definitions d ON d.id=r.item_id
-    WHERE NOT r.test_only
+    LEFT JOIN admin_partner_campaigns c ON c.reward_id=r.id LEFT JOIN discovery_events e ON e.id=c.event_id
+    LEFT JOIN venues event_venue ON event_venue.id=e.venue_id LEFT JOIN venues partner_venue ON partner_venue.id=c.venue_id
+    WHERE NOT r.test_only AND ($1 OR NOT coalesce(event_venue.is_test,false) AND NOT coalesce(partner_venue.is_test,false))
     GROUP BY r.item_id,r.partner_id,r.event_id,r.campaign_id,d.available_from,d.available_until
-    ORDER BY min(r.starts_at),r.item_id,r.campaign_id`);
+    ORDER BY min(r.starts_at),r.item_id,r.campaign_id`,[allowTest]);
   return {items:rows,campaigns,economyVersion:(await config(pool)).version};
 }
 export async function history(pool:pg.Pool,user:string,before?:string) {
@@ -272,9 +274,12 @@ export async function redeem(pool:pg.Pool,user:string,code:string,allowTest:bool
       SELECT r.id,r.item_id,r.supply,r.partner_id,r.event_id,r.campaign_id,r.test_only,
         r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND d.enabled AND d.archived_at IS NULL
         AND (d.available_from IS NULL OR d.available_from<=now())
-        AND (d.available_until IS NULL OR d.available_until>now()) AS active
+        AND (d.available_until IS NULL OR d.available_until>now()) AND (c.id IS NULL OR e.published) AS active
       FROM kra_partner_rewards r JOIN kra_item_definitions d ON d.id=r.item_id
-      WHERE r.code_hash=$1 AND (NOT r.test_only OR $2) FOR SHARE OF d`,[hash,allowTest])).rows[0];
+      LEFT JOIN admin_partner_campaigns c ON c.reward_id=r.id LEFT JOIN discovery_events e ON e.id=c.event_id
+      LEFT JOIN venues event_venue ON event_venue.id=e.venue_id LEFT JOIN venues partner_venue ON partner_venue.id=c.venue_id
+      WHERE r.code_hash=$1 AND ($2 OR NOT r.test_only AND NOT coalesce(event_venue.is_test,false)
+       AND NOT coalesce(partner_venue.is_test,false)) FOR SHARE OF d,r`,[hash,allowTest])).rows[0];
     if(!row) throw notFound();
     const campaign=[row.partner_id,row.event_id,row.campaign_id,row.item_id];
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(campaign)]);

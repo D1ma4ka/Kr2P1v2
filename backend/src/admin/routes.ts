@@ -63,6 +63,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     ['/admin/platform.js', 'platform.js', 'text/javascript; charset=utf-8'],
     ['/admin/pet-shop.js', 'pet-shop.js', 'text/javascript; charset=utf-8'],
     ['/admin/badge-rules.js', 'badge-rules.js', 'text/javascript; charset=utf-8'],
+    ['/admin/partner-campaigns.js', 'partner-campaigns.js', 'text/javascript; charset=utf-8'],
     ['/admin/catalog-import.js', 'catalog-import.js', 'text/javascript; charset=utf-8'],
     ['/admin/workflows.js', 'workflows.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],

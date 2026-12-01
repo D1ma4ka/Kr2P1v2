@@ -150,7 +150,7 @@ export function petShop(ui, controls) {
     currentKind.addEventListener('change',slotOptions);
     const file=element('input',{attrs:{type:'file',accept:'.webp,image/webp','aria-label':'Изображение WebP'}});
     const rights=field(['rightsConfirmed','Я могу использовать это изображение','checkbox'],false);
-    const partner=lookup('partnerId','Партнёрская программа','pet-partners',data.partnerId,data.partnerId,true);
+    const partner=lookup('partnerId','Партнёр','pet-partners',data.partnerId,data.partnerName??data.partnerId,true);
     const event=lookup('eventId','Мероприятие','events',data.eventId,data.eventName,true);
     const build=field(['requiredClientBuild','Номер будущей сборки Android','number'],data.requiredClientBuild);
     const links=element('details',{className:'stack-sm'},element('summary',{text:'Мероприятие, партнёр или будущая версия'}),
