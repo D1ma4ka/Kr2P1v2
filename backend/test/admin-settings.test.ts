@@ -105,3 +105,80 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  await request('PUT',settingsMobile,200,{enabled:false});
  assert.equal((await request('GET',list)).json().items.length,1);
 });
+
+test('individual switches pause new writes while preserving reads, deletions and safe replays',async t=>{
+ const db=await testDatabase();
+ await migrate(db.pool);
+ const {a,b,position}=await fixtures(db.pool);
+ const key=randomBytes(32),factor=randomBytes(20),password=randomBytes(24).toString('base64url'),origin='http://127.0.0.1:53202';
+ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,
+  KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool);
+ t.after(async()=>{await app.close();await db.close();});
+ await bootstrapAdmin(db.pool,key,'owner',password,factor);
+ let clock=Date.now()-30_000;
+ t.mock.method(Date,'now',()=>clock);
+ const proof=()=>({password,code:factorCode(factor,Math.floor((clock+=30_000)/30_000))});
+ let cookie='';
+ async function send(method:'GET'|'POST'|'PUT'|'DELETE',url:string,status:number,body?:object,bearer=a.token) {
+  const headers=url.startsWith('/admin/')?{origin,cookie}:{authorization:'Bearer '+bearer,'idempotency-key':randomUUID()};
+  const response=await app.inject({url,method,headers,...(body?{payload:body}:{})});
+  assert.equal(response.statusCode,status,response.body);
+  if(status===503) assert.equal(response.json().error.code,'FEATURE_UNAVAILABLE');
+  return response;
+ }
+ cookie=String((await send('POST','/admin/api/login',204,{login:'owner',...proof()})).headers['set-cookie']).split(';')[0]!;
+ const brewery=(await db.pool.query('SELECT id,name FROM breweries LIMIT 1')).rows[0];
+ await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[a.id]);
+ const checkin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
+  [a.id,position])).rows[0].id;
+ const comment='/v1/social/checkins/'+checkin+'/comments';
+ const existingComment=comment+'/'+randomUUID();
+ await send('PUT',existingComment,200,{body:'Первый комментарий'},b.token);
+ const follow='/v1/organizations/brewery/'+brewery.id+'/subscription';
+ await send('PUT',follow,200);
+ const proposal={name:'Синтетическое предложение',breweryId:brewery.id,breweryName:brewery.name,source:'Тестовый источник',requestId:randomUUID()};
+ const proposals='/v1/position-proposals';
+ await send('POST',proposals,201,proposal);
+ const correction='/v1/catalog-corrections/',correctionId=randomUUID();
+ const suggested={targetType:'position',targetKey:position,field:'name',proposedValue:'Тестовое исправление'};
+ await send('PUT',correction+correctionId,200,suggested);
+ await send('POST','/v1/pets/adopt',200,{definitionId:'starter_hop',name:'Финик'});
+ const itemId='settings_food';
+ await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,price,slots,render)
+  VALUES($1,'Тестовое лакомство','food','food','common',0,'{}','{}')`,[itemId]);
+ const purchase='/v1/pets/purchase',order={definitionId:itemId,requestId:randomUUID()};
+ const owned=(await send('POST',purchase,200,order)).json().itemId;
+ const client='/v1/client-settings';
+ const configuration='/admin/api/settings';
+ const core={social:true,pets:true,nearby:true,minimum:0,recommended:0};
+ const actions={comments:false,organizationFollows:false,catalogSubmissions:false,shopSales:false,companionInvites:false};
+ const change=(version:number,settings:object)=>send('POST',configuration,200,{version,settings,reason:'Синтетическая проверка',...proof()});
+ await change(1,{...core,...actions});
+ const config=(await send('GET',client,200)).json();
+ for(const name of Object.keys(actions)) assert.equal(config[name],false);
+ await send('GET','/v1/social/checkins/'+checkin,200,undefined,b.token);
+ await send('PUT',existingComment,200,{body:'Первый комментарий'},b.token);
+ await send('PUT',comment+'/'+randomUUID(),503,{body:'Второй комментарий'},b.token);
+ await send('DELETE',existingComment,204,undefined,b.token);
+ await send('PUT',follow,200);
+ await send('PUT',follow,503,undefined,b.token);
+ await send('DELETE',follow,200);
+ await send('GET',follow,200,undefined,b.token);
+ await send('POST',proposals,201,proposal);
+ await send('POST',proposals,503,{...proposal,requestId:randomUUID()});
+ await send('PUT',correction+correctionId,200,suggested);
+ await send('PUT',correction+randomUUID(),503,{...suggested,proposedValue:'Следующее исправление'});
+ assert.equal((await send('POST',purchase,200,order)).json().itemId,owned);
+ await send('POST',purchase,503,{...order,requestId:randomUUID()});
+ const lookup=async()=>(await send('GET','/v1/pets/catalog',200)).json().items.find((item:{id:string})=>item.id===itemId);
+ assert.equal((await lookup()).forSale,false);
+ const input={positionId:position,visibility:'public',body:'',ratingQuarters:null,occurredAt:new Date().toISOString()};
+ await send('POST','/v1/checkins',201,input);
+ await send('POST','/v1/checkins',503,{...input,companionIds:[b.id]});
+ await change(2,{...core,recommended:10});
+ assert.equal((await send('GET',client,200)).json().comments,false);
+ await change(3,{undoTo:1});
+ assert.equal((await lookup()).forSale,true);
+ await send('PUT',follow,200,undefined,b.token);
+ await send('PUT',comment+'/'+randomUUID(),200,{body:'Снова доступно'},b.token);
+});

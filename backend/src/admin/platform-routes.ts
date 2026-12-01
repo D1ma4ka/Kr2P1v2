@@ -14,7 +14,8 @@ const limit={type:'integer',minimum:0,maximum:999999999};
 const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const reason=text(1000);
 const configuration={social:bool,pets:bool,nearby:bool,minimum:limit,recommended:limit};
-export const clientConfiguration=s.object({version:s.version,...configuration,maintenance:bool});
+const specificFeatures={catalogSubmissions:bool,shopSales:bool,comments:bool,companionInvites:bool,organizationFollows:bool};
+export const clientConfiguration=s.object({version:s.version,...configuration,...specificFeatures,maintenance:bool});
 
 export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,timezone:string,allowTest:boolean,
  current:(request:FastifyRequest)=>Promise<AdminPrincipal>,periodSchema:ReturnType<typeof s.object>,flushMeasurements:()=>Promise<void>) {
@@ -31,7 +32,7 @@ export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
  });
  app.post<{Body:Credentials&{version:number;reason:string;settings:ChangeSettings|{undoTo:number}}}>(path+'/settings',{
   schema:{...hidden,body:s.object({...proofFields,version:s.version,reason,
-   settings:{oneOf:[s.object(configuration),s.object({undoTo:s.version})]}})}},async req=>{
+   settings:{oneOf:[s.object({...configuration,...specificFeatures},Object.keys(configuration)),s.object({undoTo:s.version})]}})}},async req=>{
   const actor=await current(req);
   requireSection(actor,'settings');
   await confirmAdmin(pool,key,req.ip,actor,req.body);

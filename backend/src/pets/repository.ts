@@ -4,6 +4,7 @@ import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError, conflict, notFound} from '../http/errors.js';
 import {publishedEvent} from '../discovery/visibility.js';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 
 export const wearSlots = ['head','face','torso_base','torso_outer','neck','wrist','accessory','effect','legs','footwear'];
 export const shelfSlots = ['shelf_slot_01','shelf_slot_02','shelf_slot_03','shelf_slot_04'];
@@ -152,7 +153,8 @@ export async function catalog(pool:pg.Pool,allowTest=false) {
    CASE WHEN enabled THEN fits END AS fits, shop_order AS "shopOrder",
    available_from AS "availableFrom",available_until AS "availableUntil",
    enabled AND archived_at IS NULL AND (available_from IS NULL OR available_from<=now())
-    AND (available_until IS NULL OR available_until>now()) AND price IS NOT NULL AS "forSale"
+    AND (available_until IS NULL OR available_until>now()) AND price IS NOT NULL
+    AND (SELECT shop_sales FROM platform_settings ORDER BY version DESC LIMIT 1) AS "forSale"
    FROM kra_item_definitions ORDER BY kind,shop_order NULLS LAST,price NULLS LAST,id`,[allowTest]);
   const {rows:campaigns}=await pool.query(`SELECT r.item_id AS "itemId",r.partner_id AS "partnerId",
     r.event_id AS "eventId",r.campaign_id AS "campaignId",greatest(min(r.starts_at),d.available_from) AS "availableFrom",
@@ -202,6 +204,7 @@ export async function purchase(pool:pg.Pool,user:string,key:string,definition:st
     const balance=await wallet(db,user);
     const old=await oldAction(db,user,key,'purchase',definition);
     if(old) return {itemId:old};
+    await requirePlatformFeature(db,'shopSales');
     const row=(await db.query<Definition>(`SELECT * FROM kra_item_definitions WHERE id=$1
       AND enabled AND archived_at IS NULL AND price IS NOT NULL AND (available_from IS NULL OR available_from<=now())
       AND (available_until IS NULL OR available_until>now()) FOR SHARE`,[definition])).rows[0];

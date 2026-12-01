@@ -1,4 +1,6 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
+const actionLabels={catalogSubmissions:'Новые предложения и исправления каталога',shopSales:'Новые покупки в магазине питомцев',
+ comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const noticeStates={draft:'Черновик',published:'Опубликовано',cancelled:'Отменено'};
 const noticeKinds={custom:'Своё объявление',maintenance:'Технические работы',release:'Обновление приложения',
@@ -56,12 +58,17 @@ export function platformTools(ui,{field,form}) {
     if (!latest()) return;
     const [current,...history]=items;
     const labels=Object.entries(controlLabels);
+    const optional=Object.entries(actionLabels);
     const desc=layout('checks',labels.map(([name,label])=>layout('check-row',
       element('span',{text:label}),element('strong',{text:current[name]?'Доступно':'Выключено'}))));
     const versions=layout('checks',
       layout('check-row',element('span',{text:'Минимальная версия'}),element('strong',{text:current.minimum||'Любая'})),
       layout('check-row',element('span',{text:'Рекомендуемая версия'}),element('strong',{text:current.recommended||'Не задана'})));
-    container.replaceChildren(card('Доступность функций',button('Изменить настройки',edit,'primary'),desc),
+    const actions=element('details',{className:'stack-sm'},element('summary',{text:'Отдельные действия'}),
+      layout('checks',optional.map(([name,label])=>layout('check-row',message(label),
+        element('strong',{text:current[name]?'Доступно':'Приостановлено'})))));
+    actions.open=optional.some(([key])=>!current[key]);
+    container.replaceChildren(card('Доступность функций',button('Изменить настройки',edit,'primary'),desc,actions),
       card('Версии приложения',undefined,versions),
       card('История настроек',undefined,...(history.length?history.map(entry=>layout('check-row',
         element('span',{text:'Версия '+entry.version+' · '+timestamp(entry.createdAt)}),
@@ -74,10 +81,15 @@ export function platformTools(ui,{field,form}) {
         ...labels.map(([id,title])=>[id,title,'checkbox']),
         ['minimum','Номер минимальной версии','number'],['recommended','Номер рекомендуемой версии','number'],
       ].map(def=>[def[0],field(def,current[def[0]])]);
-      const panel=form(changes.map(([,control])=>control.node),async()=>{
-        const settings=Object.fromEntries(changes.map(([key,control])=>[key,control.get()??0]));
+      const individual=optional.map(([name,title])=>[name,field([name,title,'checkbox'],current[name])]);
+      const controls=element('details',{className:'stack-sm'},element('summary',{text:'Отдельные действия'}),
+        layout('stack-sm',...individual.map(([,control])=>control.node)));
+      const panel=form([...changes.map(([,control])=>control.node),controls],async()=>{
+        const settings=Object.fromEntries([...changes,...individual].map(([key,control])=>[key,control.get()??0]));
+        const paused=optional.filter(([key])=>current[key]&&!settings[key]).map(([,label])=>label).join(', ');
         const description='Настройки вступят в силу в окружении «'+session().environment.label+
-          '». Для установленного минимума более ранние клиенты получат просьбу обновиться.';
+          '». Для установленного минимума более ранние клиенты получат просьбу обновиться.'+
+          (paused?' Будут приостановлены следующие действия: '+paused+'. Уже созданные записи и покупки сохранятся.':'');
         confirmation('Применить настройки',description,
           (proof,reason)=>api('/settings',{method:'POST',body:{...proof,reason,version:current.version,settings}}));
       },'Продолжить');

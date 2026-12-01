@@ -4,20 +4,27 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import type {AdminPrincipal} from './access.js';
 import {authorizeOperator,auditOperator} from './operator.js';
 
-export type PlatformSettings = {version:number;social:boolean;pets:boolean;nearby:boolean;minimum:number;recommended:number};
-export type ChangeSettings = Omit<PlatformSettings,'version'>;
-const columns='version,social,pets,nearby,minimum,recommended';
+const featureColumns={catalogSubmissions:'catalog_submissions',shopSales:'shop_sales',comments:'comments',
+ companionInvites:'companion_invites',organizationFollows:'organization_follows'} as const;
+export type PlatformFeature=keyof typeof featureColumns;
+type FeatureSettings=Record<PlatformFeature,boolean>;
+type CoreSettings={social:boolean;pets:boolean;nearby:boolean;minimum:number;recommended:number};
+export type PlatformSettings=CoreSettings&FeatureSettings&{version:number};
+export type ChangeSettings=CoreSettings&Partial<FeatureSettings>;
+const columns=`s.version,s.social,s.pets,s.nearby,s.minimum,s.recommended,
+ s.catalog_submissions AS "catalogSubmissions",s.shop_sales AS "shopSales",s.comments,
+ s.companion_invites AS "companionInvites",s.organization_follows AS "organizationFollows"`;
 const platformEntity='00000000-0000-4000-8000-000000000001';
 
 export async function platformState(db:pg.Pool|pg.PoolClient) {
- const {rows}=await db.query<PlatformSettings&{maintenance:boolean}>(`SELECT s.version,s.social,s.pets,s.nearby,s.minimum,s.recommended,m.enabled AS maintenance
+ const {rows}=await db.query<PlatformSettings&{maintenance:boolean}>(`SELECT ${columns},m.enabled AS maintenance
   FROM platform_settings s CROSS JOIN platform_maintenance m WHERE m.singleton ORDER BY s.version DESC LIMIT 1`);
  if (!rows[0]) throw new ApiError(503,'UNAVAILABLE','Настройки платформы временно недоступны');
  return rows[0];
 }
 
 export async function configurationHistory(db:pg.Pool) {
- const {rows}=await db.query(`SELECT ${columns},created_at AS "createdAt" FROM platform_settings ORDER BY version DESC LIMIT 20`);
+ const {rows}=await db.query(`SELECT ${columns},s.created_at AS "createdAt" FROM platform_settings s ORDER BY s.version DESC LIMIT 20`);
  return {items:rows};
 }
 
@@ -27,20 +34,29 @@ export function saveSettings(pool:pg.Pool,actor:AdminPrincipal,expected:number,r
   await db.query('SELECT pg_advisory_xact_lock(220034)');
   const {maintenance:ignored,...before}=await platformState(db);
   if (before.version!==expected) throw conflict();
-  const settings='undoTo' in input
-   ? (await db.query<PlatformSettings>(`SELECT ${columns} FROM platform_settings WHERE version=$1`,[input.undoTo])).rows[0] : input;
-  if (!settings) throw notFound();
+  const submitted='undoTo' in input
+   ? (await db.query<PlatformSettings>(`SELECT ${columns} FROM platform_settings s WHERE s.version=$1`,[input.undoTo])).rows[0] : input;
+  if (!submitted) throw notFound();
+  const settings={...before,...submitted};
   if ('undoTo' in input && input.undoTo>=before.version) throw conflict();
   if (settings.recommended<settings.minimum)
    throw new ApiError(422,'VERSION_ORDER','Рекомендуемая версия должна быть не ниже минимальной');
-  const {rows}=await db.query<PlatformSettings>(`INSERT INTO platform_settings(version,social,pets,nearby,minimum,recommended)
-   VALUES($1,$2,$3,$4,$5,$6) RETURNING ${columns}`,
-  [before.version+1,settings.social,settings.pets,settings.nearby,settings.minimum,settings.recommended]);
+  const {rows}=await db.query<PlatformSettings>(`INSERT INTO platform_settings AS s(version,social,pets,nearby,minimum,recommended,
+   catalog_submissions,shop_sales,comments,companion_invites,organization_follows)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${columns}`,
+  [before.version+1,settings.social,settings.pets,settings.nearby,settings.minimum,settings.recommended,
+   settings.catalogSubmissions,settings.shopSales,settings.comments,settings.companionInvites,settings.organizationFollows]);
   const after=rows[0]!;
   await auditOperator(db,actor,{action:'undoTo' in input?'platform.settings.rollback':'platform.settings.save',
    type:'platform',id:platformEntity,reason:reason.trim(),before,after});
   return after;
  });
+}
+
+export async function requirePlatformFeature(db:pg.PoolClient,feature:PlatformFeature) {
+ const column=featureColumns[feature];
+ const {rows:[current]}=await db.query<{enabled:boolean}>(`SELECT ${column} AS enabled FROM platform_settings ORDER BY version DESC LIMIT 1`);
+ if(!current?.enabled) throw new ApiError(503,'FEATURE_UNAVAILABLE','Это действие временно недоступно');
 }
 
 export function guardClient(route:string,header:string|string[]|undefined,state:PlatformSettings) {

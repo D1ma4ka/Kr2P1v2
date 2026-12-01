@@ -1,5 +1,6 @@
 package ru.krapiva.app.admin
 
+import java.util.UUID
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.diary.CheckinTagNotifications
 import ru.krapiva.app.home.RecommendedUpdateNotice
@@ -85,6 +87,12 @@ class AdminPlatformIntegrationTest {
                 assertEquals(fixture.getInt("itemPrice"), item.getInt("price"))
                 assertEquals(fixture.getString("eventId"), item.getString("eventId"))
                 assertTrue(api.bytes("v1/pets/art/${item.getString("assetHash")}").isNotEmpty())
+                val checkin = fixture.getString("publicCheckin")
+                assertEquals(checkin, api.json("v1/social/checkins/$checkin").getString("id"))
+                val pausedComment = runCatching {
+                    api.json("v1/social/checkins/$checkin/comments/${UUID.randomUUID()}", "PUT", JSONObject().put("body", "Проверка настройки"))
+                }.exceptionOrNull() as? ApiFailure
+                assertEquals(503, pausedComment?.status)
             }
             val photoId = fixture.getString("photoId")
             runBlocking { assertTrue(api.bytes("v1/media/$photoId").isNotEmpty()) }

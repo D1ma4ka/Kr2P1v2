@@ -4,6 +4,7 @@ import {notFound, ApiError} from '../http/errors.js';
 import {cursor, encode, fingerprint} from '../checkins/queries.js';
 import type {PageQuery} from '../social/repository.js';
 import {publishedEvent} from '../discovery/visibility.js';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 
 export const kinds = ['venue', 'brewery'] as const;
 export type Kind = typeof kinds[number];
@@ -42,6 +43,9 @@ export async function change(pool: pg.Pool, user: string, kind: Kind, id: string
   const locked = await db.query(`SELECT ${alias}.id FROM ${table} WHERE ${alias}.id=$1 AND ${where.replace('$3','$2')} FOR SHARE`, argumentsForLock);
   if (!locked.rowCount) throw notFound();
   if (action === 'follow') {
+   const existing=await db.query(`SELECT 1 FROM organization_subscriptions WHERE user_id=$1 AND ${key}=$2`,[user,id]);
+   if(existing.rowCount) return status(db,user,kind,id,allowTest);
+   await requirePlatformFeature(db,'organizationFollows');
    await db.query(`INSERT INTO organization_subscriptions(user_id,${key}) VALUES($1,$2)
     ON CONFLICT (user_id,${key}) DO NOTHING`, [user,id]);
   } else if (action === 'unfollow') {

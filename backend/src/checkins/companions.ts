@@ -5,6 +5,7 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import * as s from '../http/schemas.js';
 import {pairLock} from '../social/repository.js';
 import * as d from './queries.js';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 
 type Decision = 'accepted'|'rejected'|'removed';
 type Tagging = 'friends'|'none';
@@ -18,6 +19,7 @@ export async function checkCompanionInvites(
     throw new ApiError(400,'INVALID_COMPANIONS','Выберите до десяти разных друзей');
   }
   if (visibility==='private') throw new ApiError(422,'COMPANION_CHECKIN_PRIVATE','Откройте чекин друзьям, чтобы отметить их');
+  await requirePlatformFeature(client,'companionInvites');
   for (const id of ids) await pairLock(client,author,id);
   const profiles=await client.query(`SELECT p.user_id,p.profile_visibility FROM user_profiles p
     WHERE p.user_id=ANY($1::uuid[]) ORDER BY p.user_id FOR SHARE`,[[author,...ids]]);

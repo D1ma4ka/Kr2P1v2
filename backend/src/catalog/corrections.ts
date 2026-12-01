@@ -1,6 +1,7 @@
 import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 import {isDeepStrictEqual} from 'node:util';
 import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
@@ -60,6 +61,7 @@ async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean
    if(prior.fingerprint!==fingerprint||prior.evidenceId!==evidenceId||prior.comment!==comment||prior.sourceUrl!==source||prior.rightsConfirmed!==!!data.rightsConfirmed) throw conflict();
    return ownerCorrection(prior);
   }
+  await requirePlatformFeature(db,'catalogSubmissions');
   if((await db.query('SELECT 1 FROM catalog_corrections WHERE id=$1',[id])).rowCount) throw conflict();
   const budget=await db.query("SELECT count(*)::int AS n FROM catalog_corrections WHERE submitter_id=$1 AND created_at>now()-interval '24 hours'",[user]);
   if(budget.rows[0].n>=10) throw new ApiError(429,'CORRECTION_BUDGET','Дневной лимит предложений исчерпан');

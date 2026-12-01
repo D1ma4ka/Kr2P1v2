@@ -6,7 +6,7 @@ import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout} from 'node:timers/promises';
-import {chromium} from 'playwright-core';
+import {chromium,webkit} from 'playwright-core';
 import {buildApp} from '../dist/src/app.js';
 import {readConfig} from '../dist/src/config.js';
 import {migrate} from '../dist/src/db/migrate.js';
@@ -17,8 +17,10 @@ import {decryptFactor,factorCode} from '../dist/src/admin/totp.js';
 import {fixtures} from '../dist/test/fixtures.js';
 import {testDatabase} from '../dist/test/database.js';
 
-const executablePath = process.env.CHROME_BIN ?? ['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
-if (!executablePath) throw new Error('Set CHROME_BIN to an installed Chromium executable');
+const engine=process.env.KRAPIVA_ADMIN_BROWSER_ENGINE??'chromium';
+if(!['chromium','webkit'].includes(engine)) throw new Error('Choose chromium or webkit');
+const executablePath=engine==='chromium'?(process.env.CHROME_BIN??['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync)):undefined;
+if(engine==='chromium'&&!executablePath) throw new Error('Set CHROME_BIN to an installed Chromium executable');
 const shots = resolve(process.env.KRAPIVA_ADMIN_EVIDENCE_DIR ?? '../work/admin-browser');
 const mediaRoot = await mkdtemp(join(tmpdir(),'krapiva-admin-media-'));
 const db = await testDatabase();
@@ -78,7 +80,7 @@ try {
     body:JSON.stringify({subjectType:'companion',subjectId:companionTag,reason:'Синтетическая жалоба на отметку'}),
   });
   assert.equal(companionReport.status,200);
-  browser = await chromium.launch({executablePath,headless:true});
+  browser=engine==='webkit'?await webkit.launch({headless:true}):await chromium.launch({executablePath,headless:true});
   const page = await browser.newPage({viewport:{width:1366,height:900},locale:'ru-RU',colorScheme:'light'});
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -108,6 +110,11 @@ try {
   await page.getByText('Работает',{exact:true}).first().waitFor();
   assert.doesNotMatch(await page.locator('main').innerText(),/undefined|\[object /);
   await screenshot('overview');
+  const shortcuts=heading('Быстрые действия').locator('..').locator('..');
+  await shortcuts.getByRole('button',{name:'Добавить',exact:true}).click();
+  await dialog.getByRole('button',{name:'Добавить пиво',exact:true}).click();
+  await dialog.getByLabel('Название',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByText('Показатели по разделам',{exact:true}).click();
   await heading('Качество каталога').waitFor();
   await page.getByText('Среднее время рассмотрения, ч',{exact:true}).waitFor();
@@ -434,8 +441,11 @@ try {
   await page.getByRole('link',{name:'Настройки платформы',exact:true}).click();
   await page.getByRole('button',{name:'Изменить настройки',exact:true}).click();
   await dialog.getByLabel('Питомцы',{exact:true}).uncheck();
+  await dialog.getByText('Отдельные действия',{exact:true}).click();
+  await dialog.getByLabel('Новые покупки в магазине питомцев',{exact:true}).uncheck();
   await dialog.getByRole('button',{name:'Продолжить',exact:true}).click();
   await dialog.getByText('Настройки вступят в силу',{exact:false}).waitFor();
+  await dialog.getByText('Будут приостановлены следующие действия: Новые покупки в магазине питомцев.',{exact:false}).waitFor();
   await screenshot('platform-settings');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Объявления',exact:true}).click();
@@ -464,8 +474,23 @@ try {
   await page.getByText('Новые регистрации',{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Unexpected horizontal scrolling');
   await screenshot('mobile-dark');
+  if(process.env.KRAPIVA_FULL_ADMIN_EVIDENCE==='1') {
+    await page.setViewportSize({width:1366,height:900});
+    await page.getByRole('button',{name:'Светлая тема',exact:true}).click();
+    const main=page.getByRole('main');
+    const sections={overview:'Главная',analytics:'Аналитика',users:'Пользователи',catalog:'Каталог пива',breweries:'Пивоварни',
+      venues:'Заведения',events:'Мероприятия',badges:'Достижения',pets:'Питомцы',wallet:'KrapiCoin',reports:'Жалобы',
+      corrections:'Исправления каталога',proposals:'Предложения пива',announcements:'Объявления',status:'Состояние сервисов',
+      maintenance:'Технические работы',settings:'Настройки платформы',team:'Команда',audit:'Журнал действий',advanced:'Расширенные настройки'};
+    for(const [section,title] of Object.entries(sections)) {
+      await page.goto(url+'/admin/#'+section);
+      await main.getByRole('heading',{name:title,level:1,exact:true}).waitFor();
+      await page.locator('main[aria-busy="false"]').waitFor();
+      await screenshot('section-'+section);
+    }
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS: browser owner journey, desktop and 390px, two themes; screenshots in '+shots);
+  console.log('PASS: '+engine+' owner journey, desktop and 390px, two themes; screenshots in '+shots);
 } finally {
   await browser?.close();
   await app?.close();

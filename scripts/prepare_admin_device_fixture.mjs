@@ -89,7 +89,7 @@ try {
  await write('/announcements/'+randomUUID(),{version:0,title:registry.notice,body:source,kind:'release',required:true,
   audience:'all',state:'published',startsAt:new Date(Date.now()-5_000).toISOString(),endsAt:null,...await proof()});
  const recommendedBuild=999999999;
- await write('/settings',{version:1,reason:source,settings:{social:true,pets:true,nearby:true,minimum:0,recommended:recommendedBuild},...await proof()},'POST');
+ await write('/settings',{version:1,reason:source,settings:{social:true,pets:true,nearby:true,minimum:0,recommended:recommendedBuild,comments:false},...await proof()},'POST');
  const normalizedImage=await sharp({create:{width:24,height:24,channels:3,background:'#74a466'}}).png().toBuffer();
  const authorHeaders={authorization:'Bearer '+f.b.token};
  const upload=await fetch(origin+'/v1/media',{method:'POST',
@@ -111,6 +111,7 @@ try {
    visibility:'public',mediaIds:[photo.id],companionIds:[f.a.id]}),
  });
  if(posted.status!==201) throw new Error('Synthetic check-in for photo report failed ('+posted.status+')');
+ const publicCheckin=(await posted.json()).id;
  const reportId=randomUUID();
  const report=await fetch(origin+'/v1/reports/'+reportId,{method:'PUT',
   headers:{authorization:'Bearer '+f.a.token,'content-type':'application/json'},
@@ -122,7 +123,7 @@ try {
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
   ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,photoIds,
-  photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
+  photoId:photo.id,question,publicCheckin,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {

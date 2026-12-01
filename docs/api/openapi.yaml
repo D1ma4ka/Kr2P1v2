@@ -52674,6 +52674,16 @@ paths:
                     type: integer
                     minimum: 0
                     maximum: 999999999
+                  catalogSubmissions:
+                    type: boolean
+                  shopSales:
+                    type: boolean
+                  comments:
+                    type: boolean
+                  companionInvites:
+                    type: boolean
+                  organizationFollows:
+                    type: boolean
                   maintenance:
                     type: boolean
                 required:
@@ -52683,6 +52693,11 @@ paths:
                   - nearby
                   - minimum
                   - recommended
+                  - catalogSubmissions
+                  - shopSales
+                  - comments
+                  - companionInvites
+                  - organizationFollows
                   - maintenance
         "400":
           description: Default Response

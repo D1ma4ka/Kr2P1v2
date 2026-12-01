@@ -4,6 +4,7 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import {tokenHash} from '../identity/sessions.js';
 import {publications, publicationJson} from '../organizations/repository.js';
 import {requirePublishing} from '../moderation/restrictions.js';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 import * as d from '../checkins/queries.js';
 
 type DB=pg.Pool|pg.PoolClient;
@@ -291,6 +292,7 @@ export async function addComment(pool:pg.Pool,user:string,id:string,commentId:st
  const old=(await client.query('SELECT * FROM comments WHERE id=$1',[commentId])).rows[0];
  if(old){if(old.author_user_id!==user||old.request_hash!==hash||old.deleted_at||old.hidden_at)throw conflict();}
  else {
+  await requirePlatformFeature(client,'comments');
   await requirePublishing(client,user);
   await client.query('INSERT INTO comments(id,author_user_id,checkin_id,body,request_hash)VALUES($1,$2,$3,$4,$5)',[commentId,user,id,trimmed,hash]);
  }

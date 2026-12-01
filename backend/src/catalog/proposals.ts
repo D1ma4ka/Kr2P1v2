@@ -6,6 +6,7 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import {decodeCursor,encodeCursor} from '../http/pagination.js';
 import {normalizeGtin} from './gtin.js';
 import {type Db,position} from './repository.js';
+import {requirePlatformFeature} from '../admin/platform-settings.js';
 export interface ProposalInput {
  name:string;breweryName:string;source:string;breweryId?:string|null;breweryCountry?:string|null;breweryCity?:string|null;brewerySource?:string|null;
  styleName?:string|null;brand?:string|null;abv?:number|null;ibu?:number|null;packaging?:string|null;volumeMl?:number|null;
@@ -53,6 +54,7 @@ export async function propose(pool:pg.Pool,user:string,key:string,data:ProposalI
    if(JSON.stringify(Object.entries(old.rows[0].proposedData).sort())!==JSON.stringify(Object.entries(value).sort())) throw conflict();
    return old.rows[0];
   }
+  await requirePlatformFeature(db,'catalogSubmissions');
   const result=await db.query(`INSERT INTO position_proposals(submitter_id,client_request_id,proposed_data) VALUES($1,$2,$3) RETURNING ${columns}`,[user,key,value]);
   return result.rows[0];
  });
