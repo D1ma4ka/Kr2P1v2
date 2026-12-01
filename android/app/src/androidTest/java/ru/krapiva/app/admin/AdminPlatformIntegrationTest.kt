@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.diary.objects
+import ru.krapiva.app.diary.CheckinTagNotifications
 import ru.krapiva.app.home.RecommendedUpdateNotice
 import ru.krapiva.app.home.rememberRecommendedBuild
 import ru.krapiva.app.moderation.ReportAction
@@ -87,14 +88,18 @@ class AdminPlatformIntegrationTest {
             }
             val photoId = fixture.getString("photoId")
             runBlocking { assertTrue(api.bytes("v1/media/$photoId").isNotEmpty()) }
+            val showTags = mutableStateOf(false)
             compose.setContent {
                 Column {
-                    val build = rememberRecommendedBuild(api)
-                    var dismissed by remember { mutableStateOf(false) }
-                    if (build != null && !dismissed) RecommendedUpdateNotice(build) { dismissed = true }
-                    ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
-                    ReportQuestions(api)
-                    PlatformAnnouncements(api)
+                    if (showTags.value) CheckinTagNotifications(api) { }
+                    else {
+                        val build = rememberRecommendedBuild(api)
+                        var dismissed by remember { mutableStateOf(false) }
+                        if (build != null && !dismissed) RecommendedUpdateNotice(build) { dismissed = true }
+                        ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
+                        ReportQuestions(api)
+                        PlatformAnnouncements(api)
+                    }
                 }
             }
             val update = "Рекомендуем обновить KraPiva"
@@ -119,6 +124,14 @@ class AdminPlatformIntegrationTest {
             compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на фото")
             compose.onNodeWithText("Отправить", ignoreCase = false).performClick()
             val accepted = "Жалоба принята сервером"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(accepted).assertIsDisplayed()
+            compose.runOnIdle { showTags.value = true }
+            val reportTag = "Пожаловаться на отметку"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(reportTag).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(reportTag).performClick()
+            compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на отметку")
+            compose.onNodeWithText("Отправить", ignoreCase = false).performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(accepted).assertIsDisplayed()
         } finally {

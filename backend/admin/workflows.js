@@ -354,8 +354,8 @@ export function platformWorkflows(ui) {
             question=>api(route(section,data.id)+'/questions',{method:'POST',body:{version:data.version,question}}),
             false,{noteLabel:'Вопрос автору жалобы'})));
         actions.push(button('Отклонить жалобу',()=>act('dismiss','Отклонить жалобу')));
-        const hiddenLabel=data.subjectType==='photo'?'Скрыть фотографию':data.subjectType==='user'?'Заблокировать аккаунт':'Скрыть материал';
-        const restoreLabel=data.subjectType==='photo'?'Восстановить фотографию':data.subjectType==='user'?'Снять блокировку':'Восстановить материал';
+        const hiddenLabel={photo:'Скрыть фотографию',user:'Заблокировать аккаунт',companion:'Скрыть отметку'}[data.subjectType]??'Скрыть материал';
+        const restoreLabel={photo:'Восстановить фотографию',user:'Снять блокировку',companion:'Вернуть отметку'}[data.subjectType]??'Восстановить материал';
         if (data.subjectHidden) actions.push(button(restoreLabel,()=>act('restore',restoreLabel,true)));
         else if(data.preview) actions.push(button(hiddenLabel,()=>act('hide',hiddenLabel,true),'primary'));
       } else if (section==='corrections') {
@@ -646,6 +646,34 @@ export function platformWorkflows(ui) {
       button('За участие в событии',()=>editor('badges')),
       button('По условию',()=>badgeRules.edit(),'primary')));
   }
+
+  async function moderationCheckins() {
+    const search=element('input',{attrs:{type:'search',maxlength:'100','aria-label':'Поиск по публичным чекинам'}});
+    const results=layout('stack-sm');
+    let active=0;
+    const controls=form([search],()=>load(1),'Найти');
+    showAction('Публичные чекины',()=>layout('stack-sm',controls,results));
+    await load(1);
+    async function load(page) {
+      const request=++active;
+      results.replaceChildren(message('Загружаем чекины…'));
+      try {
+        const {items,more}=await api('/work/moderation/checkins?'+new URLSearchParams({q:search.value.trim(),page:String(page)}));
+        if(request!==active) return;
+        const rows=items.map(item=>{
+          const report=item.reportId&&link('reports','Открыть жалобу',undefined,item.reportId);
+          report?.addEventListener('click',()=>actionDialog.close());
+          return layout('check-row',layout('stack-sm',element('strong',{text:item.position}),
+            message(item.author+' · '+localTime(item.occurredAt),'muted small'),item.detail&&message(item.detail)),report);
+        });
+        results.replaceChildren(...(rows.length?rows:[message('Публичные чекины не найдены.')]),
+          (page>1||more)?layout('toolbar',page>1&&button('Назад',()=>load(page-1)),message('Страница '+page),
+            more&&button('Дальше',()=>load(page+1))):layout(''));
+      } catch(error) {
+        if(request===active) results.replaceChildren(message(error.message,'notice error','alert'));
+      }
+    }
+  }
   return {
     handles:section=>section in editors || restricted.has(section),
     shop,
@@ -657,6 +685,9 @@ export function platformWorkflows(ui) {
       return choices.length&&button('Добавить',()=>showAction('Что добавить',()=>layout('stack-sm',choices)),'secondary');
     },
     add:(section)=>{
+      if(section==='reports') return layout('toolbar',button('Публичные чекины',moderationCheckins),
+        session().sections.includes('corrections')&&link('corrections','Исправления'),
+        session().sections.includes('proposals')&&link('proposals','Предложения'));
       const details=editors[section];
       if (!details || !mayEdit(section)) return undefined;
       return layout('toolbar',button(details.add,()=>create(section),'primary'),

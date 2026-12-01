@@ -97,10 +97,18 @@ try {
  if(upload.status!==201) throw new Error('Synthetic photo upload failed ('+upload.status+')');
  const photo=await upload.json();
  await pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[f.b.id]);
+ const friendship='/v1/friend-requests/'+randomUUID();
+ const invited=await fetch(origin+friendship,{method:'PUT',
+  headers:{authorization:'Bearer '+f.a.token,'content-type':'application/json'},body:JSON.stringify({userId:f.b.id}),
+ });
+ const joined=await fetch(origin+friendship+'/decision',{method:'PUT',
+  headers:{...authorHeaders,'content-type':'application/json'},body:JSON.stringify({status:'accepted'}),
+ });
+ if(!invited.ok||!joined.ok) throw new Error('Synthetic friendship could not be prepared');
  const posted=await fetch(origin+'/v1/checkins',{method:'POST',
   headers:{...authorHeaders,'content-type':'application/json','idempotency-key':randomUUID()},
   body:JSON.stringify({positionId,ratingQuarters:null,body:source,occurredAt:new Date().toISOString(),
-   visibility:'public',mediaIds:[photo.id]}),
+   visibility:'public',mediaIds:[photo.id],companionIds:[f.a.id]}),
  });
  if(posted.status!==201) throw new Error('Synthetic check-in for photo report failed ('+posted.status+')');
  const reportId=randomUUID();

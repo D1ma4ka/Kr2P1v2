@@ -20782,6 +20782,9 @@ paths:
                       type: object
                       additionalProperties: false
                       properties:
+                        tagId:
+                          type: string
+                          format: uuid
                         checkinId:
                           type: string
                           format: uuid
@@ -20803,6 +20806,7 @@ paths:
                           type: string
                           nullable: true
                       required:
+                        - tagId
                         - checkinId
                         - status
                         - createdAt
@@ -48488,6 +48492,7 @@ paths:
                     - venue
                     - position
                     - photo
+                    - companion
                 subjectId:
                   type: string
                   format: uuid
@@ -48530,6 +48535,7 @@ paths:
                       - venue
                       - position
                       - photo
+                      - companion
                   subjectId:
                     type: string
                     format: uuid
@@ -49361,6 +49367,7 @@ paths:
                             - venue
                             - position
                             - photo
+                            - companion
                         subjectId:
                           type: string
                           format: uuid
@@ -49682,6 +49689,7 @@ paths:
                       - venue
                       - position
                       - photo
+                      - companion
                   subjectId:
                     type: string
                     format: uuid

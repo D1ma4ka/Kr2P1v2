@@ -38,10 +38,10 @@ async function inbox(pool:pg.Pool,user:string,limit:number,cursor?:string) {
   const hash=d.fingerprint({},`checkin-tags:${user}`);
   const after=d.cursor(cursor,hash,'date');
   const visible=`(${d.active} AND ${d.visible})`;
-  const rows=(await pool.query(`SELECT t.checkin_id AS "checkinId",t.status,${timestamp} AS "createdAt",
+  const rows=(await pool.query(`SELECT t.id AS "tagId",t.checkin_id AS "checkinId",t.status,${timestamp} AS "createdAt",
     ${visible} AS "sourceVisible",CASE WHEN ${visible} THEN u.display_name END AS "displayName",
     CASE WHEN ${visible} THEN u.handle END AS handle ${from}
-    WHERE t.user_id=$1 AND u.status='active' AND NOT users_blocked(c.user_id,$1)
+    WHERE t.user_id=$1 AND t.hidden_at IS NULL AND u.status='active' AND NOT users_blocked(c.user_id,$1)
     AND (t.status='accepted' OR (t.status='pending' AND ${visible} AND ${friendship('c.user_id','$1::uuid')}))
     AND ($2::timestamptz IS NULL OR (t.created_at,t.checkin_id)<($2,$3::uuid))
     ORDER BY t.created_at DESC,t.checkin_id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1])).rows;
@@ -60,7 +60,8 @@ async function decide(pool:pg.Pool,user:string,id:string,status:Decision) {
     }
     await client.query('SELECT user_id FROM user_profiles WHERE user_id=$1 FOR SHARE',[hint.author_id]);
     const row=(await client.query(`SELECT t.status,(${d.active} AND ${d.visible} AND ${friendship('c.user_id','$1::uuid')}) AS visible
-      ${from} WHERE t.user_id=$1 AND t.checkin_id=$2 AND NOT users_blocked(c.user_id,$1) FOR UPDATE OF t`,[user,id])).rows[0];
+      ${from} WHERE t.user_id=$1 AND t.checkin_id=$2 AND NOT users_blocked(c.user_id,$1)
+      AND (t.hidden_at IS NULL OR $3='removed') FOR UPDATE OF t`,[user,id,status])).rows[0];
     if (!row) throw notFound();
     if (row.status===status) return {status};
     if (status==='accepted' && !row.visible) throw notFound();
@@ -86,7 +87,7 @@ export async function companionRoutes(app:FastifyInstance,pool:pg.Pool) {
   });
   app.get<{Querystring:{limit?:string;cursor?:string}}>('/v1/me/checkin-tags',{schema:{
     ...secure,querystring:s.pageQuery,response:{...s.errors,200:s.page(s.object({
-      checkinId:s.uuid,status:{type:'string',enum:['pending','accepted']},createdAt:s.timestamp,
+      tagId:s.uuid,checkinId:s.uuid,status:{type:'string',enum:['pending','accepted']},createdAt:s.timestamp,
       sourceVisible:{type:'boolean'},displayName:s.nullableText(160),handle:s.handle,
     }))},
   }},req=>inbox(pool,req.userId,Number(req.query.limit??20),req.query.cursor));

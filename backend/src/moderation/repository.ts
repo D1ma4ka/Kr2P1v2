@@ -9,12 +9,13 @@ import {checkin} from '../social/repository.js';
 import {decodeCursor,encodeCursor} from '../http/pagination.js';
 import {detail as venue} from '../venues/repository.js';
 import {moderationNotice} from './notices.js';
-export const reportSubjects=['user','checkin','comment','venue','position','photo'] as const;
+import {verifyCompanionReport} from './companion-reports.js';
+export const reportSubjects=['user','checkin','comment','venue','position','photo','companion'] as const;
 export type Subject=typeof reportSubjects[number];
 export interface ReportInput {subjectType:Subject;subjectId:string;reason:string;}
 const reportCols=`id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"`;
-async function visible(pool:pg.Pool,user:string,input:ReportInput,allowTest:boolean) {
+async function visible(pool:pg.Pool,db:pg.PoolClient,user:string,input:ReportInput,allowTest:boolean) {
  switch(input.subjectType) {
   case 'user': {const p=await profile(pool,input.subjectId,user);if(p.profileVisibility!=='public')throw notFound();return;}
   case 'checkin': {const c=await checkin(pool,user,input.subjectId);const p=await profile(pool,c.userId,user);if(c.visibility!=='public'||p.profileVisibility!=='public')throw notFound();return;}
@@ -24,6 +25,7 @@ async function visible(pool:pg.Pool,user:string,input:ReportInput,allowTest:bool
   }
   case 'venue': await venue(pool,user,input.subjectId,allowTest);return;
   case 'position': await position(pool,input.subjectId);return;
+  case 'companion': await verifyCompanionReport(db,user,input.subjectId);return;
   case 'photo': {
    const {rowCount}=await pool.query(`SELECT 1 FROM media_assets m
     JOIN checkin_media cm ON cm.media_id=m.id JOIN checkins c ON c.id=cm.checkin_id
@@ -50,7 +52,7 @@ export async function report(pool:pg.Pool,user:string,id:string,input:ReportInpu
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220030))',[user]);
   const budget=(await db.query("SELECT count(*)::int AS count FROM reports WHERE reporter_id=$1 AND created_at>now()-interval '1 hour'",[user])).rows[0];
   if(budget.count>=20)throw new ApiError(429,'RATE_LIMITED','Слишком много жалоб; повторите позже');
-  await visible(pool,user,clean,allowTest);
+  await visible(pool,db,user,clean,allowTest);
   return (await db.query(`INSERT INTO reports(id,reporter_id,subject_type,subject_id,reason)VALUES($1,$2,$3,$4,$5)RETURNING ${reportCols}`,[id,user,clean.subjectType,clean.subjectId,clean.reason])).rows[0];
  });
 }
@@ -60,6 +62,19 @@ export async function reports(pool:pg.Pool,actor:string,q:{limit?:string;cursor?
   AND ($2::timestamptz IS NULL OR (created_at,id)>($2,$3::uuid)) ORDER BY created_at,id LIMIT $4`,[q.status??null,after?.[0]??null,after?.[1]??null,limit+1])).rows;
  return {items:rows.slice(0,limit),nextCursor:rows.length>limit?encodeCursor(rows[limit-1]):null};
 }
+
+export async function visibleCheckins(pool:pg.Pool,search:string,page:number) {
+ const {rows}=await pool.query(`SELECT c.id,u.display_name AS author,r.name AS position,left(c.body,1000) AS detail,
+   c.occurred_at AS "occurredAt",pending.id AS "reportId" FROM checkins c
+  JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id
+  JOIN beer_positions bp ON bp.id=c.position_id JOIN beer_releases r ON r.id=bp.release_id
+  LEFT JOIN LATERAL (SELECT rp.id FROM reports rp WHERE rp.subject_type='checkin' AND rp.subject_id=c.id AND rp.status='pending'
+   ORDER BY rp.created_at,rp.id LIMIT 1) pending ON true
+  WHERE c.visibility='public' AND p.profile_visibility='public' AND u.status='active' AND c.deleted_at IS NULL AND c.hidden_at IS NULL
+   AND ($1='' OR c.id::text=lower($1) OR strpos(lower(r.name||' '||u.display_name||' '||c.body),lower($1))>0)
+  ORDER BY c.occurred_at DESC,c.id DESC LIMIT 26 OFFSET $2`,[search,(page-1)*25]);
+ return {items:rows.slice(0,25),more:rows.length>25,page};
+}
 const subjects:Record<Subject,{table:string;state:string;visible:readonly string[];hidden:string}>= {
  user:{table:'users',state:'status',visible:['active'],hidden:'suspended'},
  venue:{table:'venues',state:'status',visible:['verified'],hidden:'hidden'},
@@ -67,6 +82,7 @@ const subjects:Record<Subject,{table:string;state:string;visible:readonly string
  checkin:{table:'checkins',state:'hidden_at',visible:['visible'],hidden:'hidden'},
  comment:{table:'comments',state:'hidden_at',visible:['visible'],hidden:'hidden'},
  photo:{table:'media_assets',state:'moderation_status',visible:['pending','approved'],hidden:'hidden'},
+ companion:{table:'checkin_companions',state:'hidden_at',visible:['visible'],hidden:'hidden'},
 };
 async function change(db:pg.PoolClient,actor:PlatformOperator,type:Subject,id:string,action:'hide'|'restore',expectedStatus?:string) {
  const cfg=subjects[type];if(!cfg)throw new ApiError(422,'INVALID_SUBJECT','Неизвестный тип контента');

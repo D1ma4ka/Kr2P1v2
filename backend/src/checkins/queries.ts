@@ -18,7 +18,7 @@ export const cols=`c.id,c.user_id AS "userId",c.position_id AS "positionId",bp.r
  (SELECT coalesce(json_agg(json_build_object('userId',cu.id,'displayName',cu.display_name,'handle',cu.handle,
   'avatarAssetId',cp.avatar_asset_id) ORDER BY cc.created_at,cu.id),'[]')
   FROM checkin_companions cc JOIN users cu ON cu.id=cc.user_id JOIN user_profiles cp ON cp.user_id=cu.id
-  WHERE cc.checkin_id=c.id AND cc.status='accepted' AND cu.status='active' AND NOT users_blocked(cu.id,$1)
+  WHERE cc.checkin_id=c.id AND cc.status='accepted' AND cc.hidden_at IS NULL AND cu.status='active' AND NOT users_blocked(cu.id,$1)
    AND (cu.id=$1 OR cp.profile_visibility='public' OR cp.profile_visibility='friends' AND EXISTS(
      SELECT 1 FROM friendships f WHERE f.user_low=least(cu.id,$1::uuid) AND f.user_high=greatest(cu.id,$1::uuid)
    ))) AS companions`;

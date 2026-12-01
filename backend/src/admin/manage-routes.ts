@@ -74,6 +74,9 @@ const subjectPreview = {
   position:`SELECT r.name AS title,p.packaging AS detail FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1`,
   photo:`SELECT 'Фотография в чекине' AS title,NULL AS detail FROM media_assets
     WHERE id=$1 AND owner_id IS NOT NULL AND deleted_at IS NULL`,
+  companion:`SELECT 'Отметка в чекине' AS title,'Автор: '||u.display_name||' · Отмечен: '||tagged.display_name AS detail
+    FROM checkin_companions t JOIN checkins c ON c.id=t.checkin_id JOIN users u ON u.id=c.user_id
+    JOIN users tagged ON tagged.id=t.user_id WHERE t.id=$1 AND c.deleted_at IS NULL`,
 } satisfies Record<moderation.Subject,string>;
 
 const breweryFields = {
@@ -105,6 +108,13 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
   const schema={hide:true,params:s.idParams};
   const decision=(actions:string[])=>({version:s.version,reason,action:{type:'string',enum:actions}});
   const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
+
+  app.get<{Querystring:{q?:string;page?:string}}>(base+'/moderation/checkins',{schema:{hide:true,querystring:s.object({
+    q:{type:'string',maxLength:100},page:{type:'string',pattern:'^[1-9][0-9]{0,2}$'},
+  },[])}},async req=>{
+    requireSection(await current(req),'reports');
+    return moderation.visibleCheckins(pool,req.query.q?.trim()??'',Number(req.query.page??1));
+  });
 
   if(media) {
     const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues','events','badges']},id:s.uuid});

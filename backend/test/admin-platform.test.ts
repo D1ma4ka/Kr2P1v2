@@ -193,6 +193,10 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[fixture.a.id]);
  const publicCheckin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
   [fixture.a.id,beerId])).rows[0];
+ const publicIndex='/work/moderation/checkins';
+ const indexed=(await request('GET',publicIndex+'?q='+publicCheckin.id)).json();
+ assert.deepEqual(indexed.items.map((row:{id:string})=>row.id),[publicCheckin.id]);
+ assert.deepEqual((await request('GET',publicIndex+'?q='+privateCheckin.id)).json().items,[]);
  const existingCheckin=(await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public') RETURNING id",
   [fixture.b.id,beerId])).rows[0];
  const mediaResponse=await app.inject({method:'POST',url:'/v1/media',headers:{authorization:'Bearer '+session.accessToken,

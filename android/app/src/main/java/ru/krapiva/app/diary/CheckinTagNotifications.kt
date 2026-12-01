@@ -16,6 +16,7 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.ClubCard
+import ru.krapiva.app.moderation.ReportAction
 
 @Composable
 internal fun CheckinTaggingSetting(api: AccountApi) {
@@ -127,6 +128,7 @@ internal fun CheckinTagNotifications(api: AccountApi, openCheckin: (String) -> U
             } else TextButton({ refresh(choice = id to "removed") }, enabled = !busy) { Text("Удалить отметку") }
             if (row.getBoolean("sourceVisible")) {
                 TextButton({ openCheckin(id) }, enabled = !busy) { Text("Открыть исходный чекин") }
+                row.text("tagId")?.let { tag -> ReportAction(api, "companion", tag, buttonLabel = "Пожаловаться на отметку") }
             }
         }
     }

@@ -71,6 +71,13 @@ try {
     body:JSON.stringify({subjectType:'photo',subjectId:photo.id,reason:'Синтетическая жалоба для браузерной проверки'}),
   });
   assert.equal(submitted.status,200);
+  const companionTag=(await db.pool.query(`INSERT INTO checkin_companions(checkin_id,author_id,user_id)
+    VALUES($1,$2,$3) RETURNING id`,[publicCheckin,f.a.id,f.b.id])).rows[0].id;
+  const companionReport=await fetch(url+'/v1/reports/'+randomUUID(),{
+    method:'PUT',headers:{authorization:'Bearer '+f.b.token,'content-type':'application/json'},
+    body:JSON.stringify({subjectType:'companion',subjectId:companionTag,reason:'Синтетическая жалоба на отметку'}),
+  });
+  assert.equal(companionReport.status,200);
   browser = await chromium.launch({executablePath,headless:true});
   const page = await browser.newPage({viewport:{width:1366,height:900},locale:'ru-RU',colorScheme:'light'});
   page.setDefaultTimeout(8000);
@@ -183,6 +190,16 @@ try {
   await dialog.getByLabel('Причина решения',{exact:true}).fill('Синтетический пересмотр');
   await confirm('Восстановить фотографию');
   assert.equal((await publicPhoto()).status,200);
+  await page.getByRole('link',{name:'Все записи',exact:true}).click();
+  await page.getByLabel('Тип жалобы',{exact:true}).selectOption('companion');
+  await page.getByRole('link',{name:'Жалоба на отметку',exact:true}).click();
+  await page.getByRole('button',{name:'Скрыть отметку',exact:true}).waitFor();
+  await page.getByText('Отметка в чекине',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Все записи',exact:true}).click();
+  await page.getByRole('button',{name:'Публичные чекины',exact:true}).click();
+  await dialog.getByText(displayName,{exact:false}).waitFor();
+  await screenshot('moderation-checkins');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
 
   await page.getByRole('button',{name:/Активное окружение/}).click();
   await page.getByRole('button',{name:'Недоступный стенд',exact:true}).click();
