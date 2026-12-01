@@ -141,6 +141,14 @@ class AdminPlatformIntegrationTest {
             val accepted = "Жалоба принята сервером"
             compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(accepted).assertIsDisplayed()
+            compose.runOnIdle { showTags.value = true }
+            val reportTag = "Пожаловаться на отметку"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(reportTag).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(reportTag).performClick()
+            compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на отметку")
+            compose.onNodeWithText("Отправить", ignoreCase = false).performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(accepted).assertIsDisplayed()
             compose.runOnIdle { showDiscussion.value = true }
             val discussion = compose.onNodeWithTag("social-content")
             val existing = fixture.getString("existingComment")
@@ -164,14 +172,6 @@ class AdminPlatformIntegrationTest {
             compose.onNodeWithText(existing).assertIsDisplayed()
             discussion.performScrollToNode(hasText(commentField))
             compose.onNodeWithText(commentField).assertIsEnabled().assertTextContains(draft)
-            compose.runOnIdle { showTags.value = true }
-            val reportTag = "Пожаловаться на отметку"
-            compose.waitUntil(15_000) { compose.onAllNodesWithText(reportTag).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(reportTag).performClick()
-            compose.onNodeWithText("Причина жалобы").performTextInput("Синтетическая жалоба на отметку")
-            compose.onNodeWithText("Отправить", ignoreCase = false).performClick()
-            compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(accepted).assertIsDisplayed()
         } finally {
             store.close()
         }
