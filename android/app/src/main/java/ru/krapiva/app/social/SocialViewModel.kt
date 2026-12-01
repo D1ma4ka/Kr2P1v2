@@ -51,7 +51,9 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             catch(e: Exception) {
                 if(e is CancellationException) throw e
                 if(epoch == generation) {
-                    clearContent()
+                    if(e is ApiFailure && e.code == "FEATURE_UNAVAILABLE") {
+                        mutable.value = mutable.value.copy(pendingComment = false)
+                    } else clearContent()
                     mutable.value = mutable.value.copy(error = when(e) {
                         is ApiFailure -> if(e.status == 404) "Запись или профиль недоступны. Возможно, изменились настройки приватности." else if(e.status == 409) "Состояние изменилось. Обновите страницу и проверьте заявку или комментарий." else e.message
                         is java.io.IOException -> "Нет связи. Социальные данные требуют сети. Действие не подтверждено — повторите запрос."

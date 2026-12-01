@@ -11,7 +11,7 @@ import ru.krapiva.app.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
 
-class ApiFailure(val status: Int, override val message: String) : Exception(message)
+class ApiFailure(val status: Int, override val message: String, val code: String? = null) : Exception(message)
 class AccountApi(private val store: AccountStore) {
     private class Login(val data: JSONObject, val identity: Any = Any())
     private val sessionLock = Any()
@@ -66,8 +66,12 @@ class AccountApi(private val store: AccountStore) {
             val status = connection.responseCode
             val bytes = (if (status in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes() } ?: byteArrayOf()
             if (status !in 200..299) {
-                val message = runCatching { JSONObject(String(bytes)).getJSONObject("error").getString("message") }.getOrDefault("Сервис временно недоступен")
-                throw ApiFailure(status, message)
+                val error = runCatching { JSONObject(String(bytes, Charsets.UTF_8)).getJSONObject("error") }.getOrNull()
+                throw ApiFailure(
+                    status,
+                    error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Сервис временно недоступен",
+                    error?.optString("code")?.takeIf { it.isNotBlank() }
+                )
             }
             return bytes
         } finally { connection.disconnect() }

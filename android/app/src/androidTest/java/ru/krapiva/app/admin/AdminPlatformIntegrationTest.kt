@@ -1,16 +1,21 @@
 package ru.krapiva.app.admin
 
-import java.util.UUID
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
-import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.diary.CheckinTagNotifications
 import ru.krapiva.app.home.RecommendedUpdateNotice
@@ -31,6 +35,9 @@ import ru.krapiva.app.home.rememberRecommendedBuild
 import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.moderation.ReportQuestions
 import ru.krapiva.app.offline.PlatformAnnouncements
+import ru.krapiva.app.social.SocialApp
+import ru.krapiva.app.social.SocialPage
+import ru.krapiva.app.social.SocialViewModel
 
 @RunWith(AndroidJUnit4::class)
 class AdminPlatformIntegrationTest {
@@ -87,18 +94,18 @@ class AdminPlatformIntegrationTest {
                 assertEquals(fixture.getInt("itemPrice"), item.getInt("price"))
                 assertEquals(fixture.getString("eventId"), item.getString("eventId"))
                 assertTrue(api.bytes("v1/pets/art/${item.getString("assetHash")}").isNotEmpty())
-                val checkin = fixture.getString("publicCheckin")
-                assertEquals(checkin, api.json("v1/social/checkins/$checkin").getString("id"))
-                val pausedComment = runCatching {
-                    api.json("v1/social/checkins/$checkin/comments/${UUID.randomUUID()}", "PUT", JSONObject().put("body", "Проверка настройки"))
-                }.exceptionOrNull() as? ApiFailure
-                assertEquals(503, pausedComment?.status)
             }
             val photoId = fixture.getString("photoId")
             runBlocking { assertTrue(api.bytes("v1/media/$photoId").isNotEmpty()) }
             val showTags = mutableStateOf(false)
+            val showDiscussion = mutableStateOf(false)
+            val socialModel = SocialViewModel(api) { }
             compose.setContent {
-                Column {
+                if (showDiscussion.value) {
+                    SocialApp(api, fixture.getString("userId"), {}, {}, {}, {},
+                        initialTarget = fixture.getString("publicCheckin"), initialPage = SocialPage.DETAIL,
+                        providedModel = socialModel)
+                } else Column {
                     if (showTags.value) CheckinTagNotifications(api) { }
                     else {
                         val build = rememberRecommendedBuild(api)
@@ -134,6 +141,29 @@ class AdminPlatformIntegrationTest {
             val accepted = "Жалоба принята сервером"
             compose.waitUntil(15_000) { compose.onAllNodesWithText(accepted).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(accepted).assertIsDisplayed()
+            compose.runOnIdle { showDiscussion.value = true }
+            val discussion = compose.onNodeWithTag("social-content")
+            val existing = fixture.getString("existingComment")
+            val commentField = "Ваш комментарий"
+            val draft = "Комментарий во время паузы"
+            val heading = "Комментарии: 1"
+            compose.waitUntil(15_000) { socialModel.state.value.data != null && !socialModel.state.value.busy }
+            discussion.performScrollToNode(hasText(existing))
+            compose.onNodeWithText(existing).assertIsDisplayed()
+            discussion.performScrollToNode(hasText(commentField))
+            compose.onNodeWithText(commentField).performTextInput(draft)
+            discussion.performScrollToNode(hasText("Отправить комментарий"))
+            compose.onNodeWithText("Отправить комментарий").performClick()
+            discussion.performScrollToIndex(0)
+            val unavailable = "Это действие временно недоступно"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(unavailable).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(unavailable).assertIsDisplayed()
+            discussion.performScrollToNode(hasText(heading))
+            compose.onNodeWithText(heading).assertIsDisplayed()
+            discussion.performScrollToNode(hasText(existing))
+            compose.onNodeWithText(existing).assertIsDisplayed()
+            discussion.performScrollToNode(hasText(commentField))
+            compose.onNodeWithText(commentField).assertIsEnabled().assertTextContains(draft)
             compose.runOnIdle { showTags.value = true }
             val reportTag = "Пожаловаться на отметку"
             compose.waitUntil(15_000) { compose.onAllNodesWithText(reportTag).fetchSemanticsNodes().isNotEmpty() }
