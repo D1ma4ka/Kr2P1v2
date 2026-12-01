@@ -1,6 +1,10 @@
 package ru.krapiva.app.admin
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +23,8 @@ import org.junit.runner.RunWith
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.diary.objects
+import ru.krapiva.app.home.RecommendedUpdateNotice
+import ru.krapiva.app.home.rememberRecommendedBuild
 import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.moderation.ReportQuestions
 import ru.krapiva.app.offline.PlatformAnnouncements
@@ -71,17 +77,28 @@ class AdminPlatformIntegrationTest {
                     .first { it.getString("id") == fixture.getString("itemId") }
                 assertEquals(fixture.getString("itemName"), item.getString("name"))
                 assertEquals(fixture.getInt("itemPrice"), item.getInt("price"))
+                assertEquals(fixture.getString("eventId"), item.getString("eventId"))
                 assertTrue(api.bytes("v1/pets/art/${item.getString("assetHash")}").isNotEmpty())
             }
             val photoId = fixture.getString("photoId")
             runBlocking { assertTrue(api.bytes("v1/media/$photoId").isNotEmpty()) }
             compose.setContent {
                 Column {
+                    val build = rememberRecommendedBuild(api)
+                    var dismissed by remember { mutableStateOf(false) }
+                    if (build != null && !dismissed) RecommendedUpdateNotice(build) { dismissed = true }
                     ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
                     ReportQuestions(api)
                     PlatformAnnouncements(api)
                 }
             }
+            val update = "Рекомендуем обновить KraPiva"
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(update).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(update).assertIsDisplayed()
+            val build = fixture.getInt("recommendedBuild")
+            compose.onNodeWithText("Проверьте сборку $build там, где установили приложение.").assertIsDisplayed()
+            compose.onNodeWithText("Позже").performClick()
+            compose.onNodeWithText(update).assertDoesNotExist()
             val title = fixture.getString("notice")
             compose.waitUntil(15_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertIsDisplayed()

@@ -1,6 +1,15 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const noticeStates={draft:'Черновик',published:'Опубликовано',cancelled:'Отменено'};
+const noticeKinds={custom:'Своё объявление',maintenance:'Технические работы',release:'Обновление приложения',
+ rules:'Изменение правил сообщества',feature:'Новая возможность',event:'Событие KraPiva'};
+const noticeTemplates={
+ maintenance:'Укажите время начала и окончания работ и какие разделы будут недоступны.',
+ release:'Кратко опишите изменения и где можно получить обновление.',
+ rules:'Укажите, какие правила изменились и когда они вступят в силу.',
+ feature:'Опишите, где найти новую возможность и как ей пользоваться.',
+ event:'Укажите дату, место и условия участия.',
+};
 const analyticsLabels={dau:'Активные за день',wau:'Активные за 7 дней',mau:'Активные за 30 дней',
  returning:'Возвращались в разные дни',comments:'Комментарии',reactions:'Реакции',subscriptions:'Действующие новые подписки'};
 const funnelLabels={registered:'Зарегистрировались',verified:'Подтвердили почту',engaged:'Совершили первое полезное действие'};
@@ -64,24 +73,54 @@ export function platformTools(ui,{field,form}) {
     container.append(message('Загружаем объявления…'));
     const {items}=await api('/announcements',{signal});
     if(!latest()) return;
-    const state=item=>item.state==='published'&&new Date(item.startsAt)>new Date()?'Запланировано':noticeStates[item.state];
+    function state(item) {
+      if(item.state!=='published') return noticeStates[item.state];
+      if(new Date(item.startsAt)>new Date()) return 'Запланировано';
+      return item.endsAt&&new Date(item.endsAt)<=new Date()?'Показ завершён':'Опубликовано';
+    }
     const records=items.map(item=>layout('record',layout('stack-sm',
       element('strong',{text:item.title}),message(state(item)+' · '+timestamp(item.startsAt),'muted small')),
-      button('Открыть',()=>edit(item))));
+      layout('toolbar',button('Открыть',()=>edit(item)),button('История',()=>history(item)))));
     container.replaceChildren(card('Сообщения в приложении',button('Создать объявление',()=>edit(),'primary'),
       ...(records.length?records:[message('Объявлений пока нет.')])));
+    async function history(item) {
+      const body=layout('stack-sm',message('Загружаем историю…'));
+      showAction('История отправки',()=>body);
+      try {
+        const {items}=await api('/announcements/'+item.id+'/history');
+        const versions=items.map(entry=>layout('check-row',
+          layout('stack-sm',element('strong',{text:state(entry)}),message(timestamp(entry.createdAt)+(entry.login?' · '+entry.login:''),'muted small')),
+          message(entry.count===null?'Выдача не зафиксирована':'Получили в центре уведомлений: '+number.format(entry.count))));
+        body.replaceChildren(message('Учитывается выдача каждой версии из центра уведомлений один раз для каждого аккаунта.'),
+          ...(versions.length?versions:[message('История пока пуста.')]));
+      } catch(error) { body.replaceChildren(message(error.message,'notice error','alert')); }
+    }
     function edit(data={}) {
       const id=data.id??crypto.randomUUID();
       const definitions=[
+        ['kind','Шаблон','select',noticeKinds],
         ['title','Заголовок','required'],['body','Текст объявления','memoRequired'],
         ['required','Важное системное сообщение','checkbox'],['audience','Кому показать','select',audienceLabels],
         ['state','Состояние','select',noticeStates],['startsAt','Начало показа (время браузера)','datetimeRequired'],
         ['endsAt','Окончание показа (необязательно)','datetime'],
       ];
-      const initial={required:false,startsAt:new Date().toISOString(),...data};
-      const fields=definitions.map(def=>[def[0],field(def,initial[def[0]])]);
-      const editor=form(fields.map(([,input])=>input.node),async()=>{
-        const notice=Object.fromEntries(fields.map(([key,input])=>[key,input.get()]));
+      const initial={kind:'custom',required:false,startsAt:new Date().toISOString(),...data};
+      const fields=Object.fromEntries(definitions.map(def=>[def[0],field(def,initial[def[0]])]));
+      const templateHelp=message('','muted small');
+      templateHelp.hidden=!noticeTemplates[initial.kind];
+      templateHelp.textContent=noticeTemplates[initial.kind]??'';
+      let prior=initial.kind;
+      fields.kind.node.addEventListener('change',()=>{
+        const selected=fields.kind.get();
+        const title=fields.title.node.querySelector('input');
+        if(selected!=='custom'&&(!title.value.trim()||prior!=='custom'&&title.value===noticeKinds[prior])) title.value=noticeKinds[selected];
+        templateHelp.textContent=noticeTemplates[selected]??'';
+        templateHelp.hidden=!templateHelp.textContent;
+        prior=selected;
+      });
+      const controls=Object.entries(fields).flatMap(([key,input])=>key==='kind'?[input.node,templateHelp]:[input.node]);
+      const editor=form(controls,async()=>{
+        const notice=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.get()]));
         const caption=notice.state==='published'?'Подтвердить показ':notice.state==='cancelled'?'Подтвердить отмену':'Сохранить черновик';
         showAction('Предпросмотр объявления',()=>layout('stack-sm',
           card(notice.title,undefined,element('p',{text:notice.body}),message(audienceLabels[notice.audience]+' · '+timestamp(notice.startsAt))),

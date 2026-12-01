@@ -72,8 +72,11 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  const settings='/admin/api/settings';
  const change={social:false,pets:false,nearby:true,minimum:4,recommended:6};
  await request('POST',settings,200,{...proof(),version:1,reason:'Проверка настроек',settings:change});
- assert.equal((await request('GET','/v1/client-settings')).json().minimum,4);
+ const clientBuilds=(await request('GET','/v1/client-settings')).json();
+ assert.equal(clientBuilds.minimum,4);
+ assert.equal(clientBuilds.recommended,6);
  assert.equal((await request('GET','/v1/me',426,undefined,3)).json().error.code,'CLIENT_UPDATE_REQUIRED');
+ await request('GET','/v1/me',200,undefined,4);
  assert.equal((await request('GET','/v1/pets/catalog',503,undefined,4)).json().error.code,'FEATURE_UNAVAILABLE');
  await request('POST',settings,409,{...proof(),version:1,reason:'Устаревшие настройки',settings:change});
  await request('POST',settings,200,{...proof(),version:2,reason:'Откат настроек',settings:{undoTo:1}});
@@ -85,12 +88,19 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  const settingsMobile='/v1/me/platform-announcement-preference';
  const item={title:'Тестовое объявление',body:'Сообщение для синтетического аккаунта',startsAt:new Date(now-30_000_000).toISOString(),
   endsAt:null,required:false,state:'published',audience:'all',version:0};
- await request('PUT',announce,200,{...proof(),...item});
+ const history=async()=>(await request('GET',announce+'/history')).json().items;
+ assert.equal((await request('PUT',announce,200,{...proof(),...item,kind:'maintenance'})).json().kind,'maintenance');
  assert.deepEqual((await request('GET',list)).json().items,[]);
+ assert.equal((await history())[0].count,null);
  await request('PUT',settingsMobile,200,{enabled:true});
  assert.equal((await request('GET',list)).json().items[0].title,item.title);
- await request('PUT',announce,200,{...proof(),...item,version:1,state:'cancelled'});
+ assert.equal((await request('GET',list)).json().items[0].title,item.title);
+ assert.equal((await history())[0].count,1);
+ assert.equal((await request('PUT',announce,200,{...proof(),...item,version:1,state:'cancelled'})).json().kind,'maintenance');
  assert.deepEqual((await request('GET',list)).json().items,[]);
+ assert.deepEqual((await history()).map((entry:{state:string;count:number|null})=>[entry.state,entry.count]),[
+  ['cancelled',null],['published',1],
+ ]);
  await request('PUT','/admin/api/announcements/'+randomUUID(),200,{...proof(),...item,required:true});
  await request('PUT',settingsMobile,200,{enabled:false});
  assert.equal((await request('GET',list)).json().items.length,1);

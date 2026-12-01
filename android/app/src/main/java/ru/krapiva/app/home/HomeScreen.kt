@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +68,8 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     val context = LocalContext.current
     val radius = remember(context) { NearbyPreference(context) }.radius
     var discoveryRefresh by remember { mutableIntStateOf(0) }
+    val recommendedBuild = rememberRecommendedBuild(api, discoveryRefresh)
+    var dismissedBuild by rememberSaveable { mutableIntStateOf(0) }
     val discovery by rememberHomeDiscovery(api, discoveryCity, radius, discoveryRefresh)
     val refresh: () -> Unit = {
         model.refresh()
@@ -75,7 +78,8 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
             HomeContent(state,profile,avatar,api,onCheckin,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
-                Modifier.weight(1f),onPlaces,onBadges,discovery,discoveryCity,radius,onVenue)
+                Modifier.weight(1f),onPlaces,onBadges,discovery,discoveryCity,radius,onVenue,
+                recommendedBuild?.takeUnless { it == dismissedBuild }) { dismissedBuild = it }
             bottomBar()
         }
     }
@@ -85,7 +89,8 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
 private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, api: AccountApi,
     onCheckin: () -> Unit,onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
     onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,onPlaces: ()->Unit,onBadges: ()->Unit,
-    discovery: HomeDiscovery, discoveryCity: DiscoveryCity?, radius: Int, onVenue: (String) -> Unit) {
+    discovery: HomeDiscovery, discoveryCity: DiscoveryCity?, radius: Int, onVenue: (String) -> Unit,
+    recommendedBuild: Int?, dismissUpdate: (Int) -> Unit) {
     val scroll = rememberLazyListState()
     LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = 16.dp,vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -97,6 +102,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
                 }
             }
         }
+        if (recommendedBuild != null) item { RecommendedUpdateNotice(recommendedBuild) { dismissUpdate(recommendedBuild) } }
         item {
             BoxWithConstraints {
                 val inline = maxWidth >= 360.dp && LocalDensity.current.fontScale <= 1.15f

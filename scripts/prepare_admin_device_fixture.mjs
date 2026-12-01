@@ -77,11 +77,13 @@ try {
  const itemId='admin_device_art';
  const art=(await sharp({create:{width:24,height:24,channels:4,background:'#77a953'}}).webp().toBuffer()).toString('base64');
  const item={name:registry.itemName,description:source,kind:'decor',category:'decor',rarity:'common',
-  slots:['table_top'],enabled:true,availableFrom:null,availableUntil:null,partnerId:null};
+  slots:['table_top'],enabled:true,availableFrom:null,availableUntil:null,partnerId:null,eventId};
  const draft=await write('/work/pets/shop/'+itemId,{...item,price:16,version:'',art,rightsConfirmed:true,...await proof()});
  await write('/work/pets/shop/'+itemId,{...item,price:22,version:draft.version,...await proof()});
- await write('/announcements/'+randomUUID(),{version:0,title:registry.notice,body:source,required:true,
+ await write('/announcements/'+randomUUID(),{version:0,title:registry.notice,body:source,kind:'release',required:true,
   audience:'all',state:'published',startsAt:new Date(Date.now()-5_000).toISOString(),endsAt:null,...await proof()});
+ const recommendedBuild=999999999;
+ await write('/settings',{version:1,reason:source,settings:{social:true,pets:true,nearby:true,minimum:0,recommended:recommendedBuild},...await proof()},'POST');
  const normalizedImage=await sharp({create:{width:24,height:24,channels:3,background:'#74a466'}}).png().toBuffer();
  const authorHeaders={authorization:'Bearer '+f.b.token};
  const upload=await fetch(origin+'/v1/media',{method:'POST',
@@ -105,7 +107,7 @@ try {
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,
+  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,
   photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');

@@ -5,7 +5,7 @@ import {requireSection,type AdminPrincipal} from './access.js';
 import {confirmAdmin,type Credentials} from './auth.js';
 import {proofFields} from './team-routes.js';
 import {configurationHistory,platformState,saveSettings,type ChangeSettings} from './platform-settings.js';
-import {adminAnnouncements,announcementPreference,saveAnnouncement,userAnnouncements,type Announcement} from './announcements.js';
+import {adminAnnouncements,announcementHistory,announcementKinds,announcementPreference,saveAnnouncement,userAnnouncements,type Announcement} from './announcements.js';
 import {activityAnalytics} from './activity-analytics.js';
 import type {PeriodQuery} from './analytics.js';
 
@@ -41,10 +41,15 @@ export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
   requireSection(await current(req),'announcements');
   return adminAnnouncements(pool);
  });
+ app.get<{Params:{id:string}}>(path+'/announcements/:id/history',{schema:{...hidden,params:s.idParams}},async req=>{
+  requireSection(await current(req),'announcements');
+  return announcementHistory(pool,req.params.id);
+ });
+ const announcementData={...proofFields,version:{...s.version,minimum:0},title:text(140),body:text(3500),required:bool,
+  audience:{type:'string',enum:['all','verified','recent']},state:{type:'string',enum:['draft','published','cancelled']},
+  startsAt:s.timestamp,endsAt:{anyOf:[s.timestamp,{type:'null'}]}};
  app.put<{Params:{id:string};Body:Announcement&Credentials}>(path+'/announcements/:id',{schema:{...hidden,params:s.idParams,
-  body:s.object({...proofFields,version:{...s.version,minimum:0},title:text(140),body:text(3500),required:bool,
-   audience:{type:'string',enum:['all','verified','recent']},state:{type:'string',enum:['draft','published','cancelled']},
-   startsAt:s.timestamp,endsAt:{anyOf:[s.timestamp,{type:'null'}]}})}},async req=>{
+  body:s.object({...announcementData,kind:{type:'string',enum:announcementKinds}},Object.keys(announcementData))}},async req=>{
     const actor=await current(req);
     requireSection(actor,'announcements');
     await confirmAdmin(pool,key,req.ip,actor,req.body);
