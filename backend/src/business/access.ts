@@ -59,7 +59,11 @@ export async function accessibleOrganizations(db:Db,user:string,allowTest:boolea
 
 export async function workspace<T>(pool:pg.Pool,org:Identity,user:string,allowTest:boolean,permitted:readonly Role[],
  action:(db:pg.PoolClient,businessId:string,role:Role,version:number)=>Promise<T>) {
- return transaction(pool,async db=>{
+ return transaction(pool,db=>workspaceIn(db,org,user,allowTest,permitted,action));
+}
+
+export async function workspaceIn<T>(db:pg.PoolClient,org:Identity,user:string,allowTest:boolean,permitted:readonly Role[],
+ action:(db:pg.PoolClient,businessId:string,role:Role,version:number)=>Promise<T>) {
   await lockOrganization(db,org);
   await activeAccount(db,user);
   const {key}=organizationFields[org.kind];
@@ -69,7 +73,6 @@ export async function workspace<T>(pool:pg.Pool,org:Identity,user:string,allowTe
   if(!row || !permitted.includes(row.role)) throw denied();
   await card(db,org,allowTest);
   return action(db,row.id,row.role,row.version);
- });
 }
 
 export function audit(db:pg.PoolClient,business:string,actor:string|null,action:string,details:object={},admin:string|null=null) {

@@ -48,7 +48,9 @@ function ownerCorrection(row: Record<string,unknown>) {
 }
 
 async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean) {
- return transaction(pool,async db=>{
+ return transaction(pool,db=>submitCorrection(db,user,data,allowTest));
+}
+export async function submitCorrection(db:pg.PoolClient,user:string,data:Submission,allowTest:boolean) {
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71))',[user]);
   const value=text(data.proposedValue);
   const evidenceId=data.evidenceId?.toLowerCase()??null,comment=text(data.comment),source=data.sourceUrl?evidenceLink(data.sourceUrl):null;
@@ -76,7 +78,6 @@ async function submit(pool:pg.Pool,user:string,data:Submission,allowTest:boolean
     RETURNING ${columns}`,[id,user,data.targetType,selection.key,selection.label,data.field,selection.value,value??'',comment,source,evidenceId,!!data.rightsConfirmed,fingerprint])).rows[0];
   await addHistory(db,id,1,user,'submitted',null);
   return ownerCorrection(row);
- });
 }
 
 interface Page {limit?:string;cursor?:string;status?:string}

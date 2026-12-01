@@ -45,7 +45,9 @@ export async function proposalList(db:Db,user:string,query:{limit?:string;cursor
  return {items,nextCursor:result.rows.length>limit?encodeCursor(items.at(-1)!):null};
 }
 export async function propose(pool:pg.Pool,user:string,key:string,data:ProposalInput) {
- return transaction(pool,async db=>{
+ return transaction(pool,db=>submitProposal(db,user,key,data));
+}
+export async function submitProposal(db:pg.PoolClient,user:string,key:string,data:ProposalInput) {
   const value=await validate(db,user,data);
   // Serialize this user's request key; retries never create duplicate proposals.
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[user+key]);
@@ -57,7 +59,6 @@ export async function propose(pool:pg.Pool,user:string,key:string,data:ProposalI
   await requirePlatformFeature(db,'catalogSubmissions');
   const result=await db.query(`INSERT INTO position_proposals(submitter_id,client_request_id,proposed_data) VALUES($1,$2,$3) RETURNING ${columns}`,[user,key,value]);
   return result.rows[0];
- });
 }
 export async function editProposal(pool:pg.Pool,user:string,id:string,version:number,data:ProposalInput) {
  return transaction(pool,async db=>{

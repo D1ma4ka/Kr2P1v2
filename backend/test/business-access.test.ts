@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
@@ -13,7 +13,7 @@ import {fixtures} from './fixtures.js';
 test('business claim, employee invitation, transfer and revocation preserve the canonical venue',async t=>{
  const db=await testDatabase();
  await migrate(db.pool);
- const {a,b}=await fixtures(db.pool);
+ const {a,b,position}=await fixtures(db.pool);
  const staff=await fixtures(db.pool,'staff');
  const password=randomBytes(24).toString('base64url');
  await db.pool.query('UPDATE users SET email_verified_at=now(),password_hash=$1',[await hashPassword(password)]);
@@ -56,6 +56,31 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  await req('PUT','/admin/api/business/claims/'+id,200,admin,{...proof(),approve:true,organizationId:venue.id,reason:'Проверено на стенде'});
  assert.equal((await req('GET','/business/api/organizations',200,owner)).json().items[0].id,venue.id);
  await req('GET','/business/api/organizations/venue/'+other.id+'/staff',403,owner);
+ const section=randomUUID();
+ const offer={positionId:position,sectionId:section,ordinal:0,price:200,currency:'RUB',volumeMl:330,servingFormat:'Кран',available:true,hidden:false};
+ const menu={expectedRevision:0,source:'Синтетика',sections:[{id:section,name:'<Краны>'}],items:[offer]};
+ assert.equal((await req('PUT',base+'/menu',200,owner,menu)).json().revision,1);
+ await req('PUT',base+'/menu',409,owner,menu);
+ await req('POST',base+'/menu/publish',200,owner,{expectedRevision:1});
+ const appMenu=(await req('GET','/v1/venues/'+venue.id+'/menu',200,'',undefined,bearer)).json();
+ assert.equal(appMenu.menu.items[0].positionId,position);
+ assert.match((await req('GET','/business/menu/'+venue.id,200)).body,/&lt;Краны&gt;/);
+ const profile=(await req('GET',base+'/profile',200,owner)).json();
+ await req('PUT',base+'/profile',200,owner,{version:profile.version,description:'Синтетическое описание',address:'Тестовая 1',
+  website:'https://example.invalid/',openingHours:'12–22',latitude:55.5,longitude:37.5,socialLinks:{}});
+ const androidVenue=(await req('GET','/v1/venues/'+venue.id,200,'',undefined,bearer)).json();
+ assert.equal(androidVenue.openingHours,'12–22');
+ assert.equal(androidVenue.latitude,55.5);
+ const brewery=(await db.pool.query("SELECT id FROM breweries WHERE id=(SELECT r.brewery_id FROM beer_positions p JOIN beer_releases r ON p.release_id=r.id WHERE p.id=$1)",[position])).rows[0].id;
+ const brewClaim=(await req('POST','/business/api/claims',201,owner,{...claim,kind:'brewery',organizationId:brewery})).json();
+ await req('PUT','/admin/api/business/claims/'+brewClaim.id,200,admin,{...proof(),approve:true,organizationId:brewery,reason:'Проверка производителя'});
+ const breweryPath='/business/api/organizations/brewery/'+brewery;
+ assert.equal((await req('GET',breweryPath+'/assortment',200,owner)).json().items[0].id,position);
+ const proposal=(await req('POST',breweryPath+'/assortment',200,owner,{requestId:randomUUID(),name:'Тестовая новинка',source:'Синтетика',packaging:'can'})).json();
+ assert.equal(proposal.proposedData.breweryId,brewery);
+ assert.equal(proposal.status,'pending');
+ await req('POST',breweryPath+'/assortment/'+randomUUID()+'/correction',403,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
+ await req('POST',breweryPath+'/assortment/'+position+'/correction',200,owner,{requestId:randomUUID(),field:'name',value:'Тест',comment:'Синтетика'});
  const invite=async(email:string,role:string)=> (await req('POST',base+'/invitations',200,owner,{email,role})).json().token;
  const managerToken=await invite('beta@example.invalid','manager');
  const editorToken=await invite('alphastaff@example.invalid','editor');
@@ -63,6 +88,10 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  await req('POST','/business/api/invitations/accept',200,successor,{token:managerToken});
  await req('POST','/business/api/invitations/accept',404,successor,{token:managerToken});
  await req('POST','/business/api/invitations/accept',200,editor,{token:editorToken});
+ await req('PUT',base+'/menu',200,editor,{...menu,expectedRevision:1,items:[{...offer,hidden:true}]});
+ await req('POST',base+'/menu/publish',403,editor,{expectedRevision:2});
+ await req('POST',base+'/menu/publish',200,successor,{expectedRevision:2});
+ assert.equal((await req('GET','/v1/venues/'+venue.id+'/menu',200,'',undefined,bearer)).json().menu.items.length,0);
  await req('POST',base+'/invitations',403,editor,{email:'betastaff@example.invalid',role:'manager'});
  await req('POST',base+'/transfer',409,owner,{recipientId:b.id,version:1});
  await req('PUT','/admin/api/organizations/venues/'+venue.id+'/review/people/'+b.id,200,admin,

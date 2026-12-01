@@ -15,6 +15,7 @@ export interface Offer {
  volumeMl: number | null;
  servingFormat: string | null;
  available: boolean;
+ hidden?: boolean;
 }
 interface Item extends Offer { positionId: string }
 export interface Draft {
@@ -33,7 +34,7 @@ const catalogJoin = `JOIN beer_positions bp ON bp.id=i.position_id
 
 // The snapshot and its enrichment come from one statement. No per-position HTTP calls.
 export async function readMenu(
- pool: pg.Pool | pg.PoolClient,user: PlatformOperator,venue: string,allowTest: boolean,state: State,positionIds: string[] | null = null,
+ pool: pg.Pool | pg.PoolClient,user: PlatformOperator,venue: string,allowTest: boolean,state: State,positionIds: string[] | null = null, businessWorkspace = false,
 ) {
  if (typeof user !== 'string') requireSection(user,'venues');
  const result = await pool.query(`
@@ -44,7 +45,7 @@ export async function readMenu(
     b.name AS brewery_name, b.country, bp.packaging, bp.volume_ml AS catalog_volume_ml, st.name AS style_name
    FROM menu m JOIN venue_menu_items i USING (venue_id,state)
    ${catalogJoin} LEFT JOIN styles st ON st.id=r.style_id
-   WHERE ($4='draft' OR (${verifiedPosition})) AND ($5::uuid[] IS NULL OR i.position_id=ANY($5))
+   WHERE ($4='draft' OR (NOT i.hidden AND ${verifiedPosition})) AND ($5::uuid[] IS NULL OR i.position_id=ANY($5))
   ), ratings AS (
    SELECT c.position_id,(avg(c.rating_quarters)/4)::float8 AS rating,
     (avg(c.rating_quarters) FILTER (WHERE c.visibility='public' AND p.profile_visibility='public')/4)::float8 AS public_rating,
@@ -53,7 +54,7 @@ export async function readMenu(
     (avg(c.rating_quarters) FILTER (WHERE c.user_id=$1)/4)::float8 AS personal_rating
    FROM items i JOIN checkins c ON c.position_id=i.position_id
     JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id
-   WHERE ${active} AND ${visible}
+   WHERE ${active} AND ${businessWorkspace ? "u.status='active' AND c.visibility='public' AND p.profile_visibility='public'" : visible}
    GROUP BY c.position_id
   )
   SELECT v.id AS "venueId", (
@@ -67,7 +68,7 @@ export async function readMenu(
      'styleId',i.style_id,'styleName',i.style_name,'releaseId',i.release_id,
      'abv',i.abv,'ibu',i.ibu,'packaging',i.packaging,'catalogVolumeMl',i.catalog_volume_ml,
      'price',i.price,'currency',i.currency,'volumeMl',i.volume_ml,'servingFormat',i.serving_format,
-     'available',i.available,'averageRating',a.rating,'publicAverageRating',a.public_rating,'ratedCheckins',COALESCE(a.rated,0),
+     'available',i.available,${businessWorkspace ? "'hidden',i.hidden," : ''}'averageRating',a.rating,'publicAverageRating',a.public_rating,'ratedCheckins',COALESCE(a.rated,0),
      'personalCheckins',COALESCE(a.personal_checkins,0),'personalAverageRating',a.personal_rating,
      'tried',COALESCE(a.personal_checkins>0,false),'description',i.description
     ) ORDER BY s.ordinal,i.ordinal,i.position_id)
@@ -78,7 +79,7 @@ export async function readMenu(
   WHERE v.id=$2 AND v.status='verified' AND ($3 OR NOT v.is_test)
   AND ($4='published' OR $6::boolean OR EXISTS (SELECT 1 FROM venue_menu_operators o WHERE o.venue_id=v.id AND o.user_id=$1)
    OR EXISTS (SELECT 1 FROM users WHERE id=$1 AND status='active' AND role IN ('moderator','admin')))
- `, [consumerActor(user), venue, allowTest, state, positionIds, typeof user!=='string']);
+ `, [consumerActor(user), venue, allowTest, state, positionIds, businessWorkspace || typeof user!=='string']);
  if (!result.rowCount) {
   if (state === 'draft') throw new ApiError(403, 'FORBIDDEN', 'Нет доступа к черновику меню');
   throw notFound();
@@ -86,7 +87,7 @@ export async function readMenu(
  return result.rows[0]!;
 }
 
-async function lockVenue(db: pg.PoolClient, venue: string, allowTest: boolean) {
+export async function lockVenue(db: pg.PoolClient, venue: string, allowTest: boolean) {
  const result = await db.query("SELECT id FROM venues WHERE id=$1 AND status='verified' AND ($2 OR NOT is_test) FOR UPDATE", [venue, allowTest]);
  if (!result.rowCount) throw notFound();
 }
@@ -114,10 +115,14 @@ async function edit<T>(pool: pg.Pool, actor: PlatformOperator, venue: string, al
    const {rowCount} = await db.query('SELECT 1 FROM venue_menu_operators WHERE venue_id=$1 AND user_id=$2', [venue, actor]);
    if (!rowCount) await requireModerator(db, actor);
   } else await authorizeOperator(db, actor, 'venues');
-  const draft = await db.query("SELECT revision FROM venue_menus WHERE venue_id=$1 AND state='draft'", [venue]);
-  if ((draft.rows[0]?.revision ?? 0) !== expected) throw conflict();
+  await checkDraftRevision(db,venue,expected);
   return change(db);
  });
+}
+
+export async function checkDraftRevision(db:pg.PoolClient,venue:string,expected:number) {
+ const draft=await db.query("SELECT revision FROM venue_menus WHERE venue_id=$1 AND state='draft'",[venue]);
+ if((draft.rows[0]?.revision??0)!==expected) throw conflict();
 }
 
 function validateOffer(offer: Offer) {
@@ -135,15 +140,18 @@ async function verifyPositions(db: pg.PoolClient, ids: string[]) {
 }
 
 async function putItem(db: pg.PoolClient, venue: string, id: string, item: Offer) {
- await db.query(`INSERT INTO venue_menu_items(venue_id,state,position_id,section_id,ordinal,price,currency,volume_ml,serving_format,available)
-  VALUES ($1,'draft',$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (venue_id,state,position_id) DO UPDATE SET
+ await db.query(`INSERT INTO venue_menu_items(venue_id,state,position_id,section_id,ordinal,price,currency,volume_ml,serving_format,available,hidden)
+  VALUES ($1,'draft',$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10,false)) ON CONFLICT (venue_id,state,position_id) DO UPDATE SET
   section_id=EXCLUDED.section_id,ordinal=EXCLUDED.ordinal,price=EXCLUDED.price,currency=EXCLUDED.currency,
-  volume_ml=EXCLUDED.volume_ml,serving_format=EXCLUDED.serving_format,available=EXCLUDED.available`,
- [venue,id,item.sectionId,item.ordinal,item.price,item.currency,item.volumeMl,item.servingFormat?.trim() ?? null,item.available]);
+  volume_ml=EXCLUDED.volume_ml,serving_format=EXCLUDED.serving_format,available=EXCLUDED.available,hidden=coalesce($10,venue_menu_items.hidden)`,
+ [venue,id,item.sectionId,item.ordinal,item.price,item.currency,item.volumeMl,item.servingFormat?.trim() ?? null,item.available,item.hidden??null]);
 }
 
 export async function saveDraft(pool: pg.Pool, actor: PlatformOperator, venue: string, allowTest: boolean, draft: Draft) {
- return edit(pool, actor, venue, allowTest, draft.expectedRevision, async db => {
+ return edit(pool, actor, venue, allowTest, draft.expectedRevision, db=>writeDraft(db,actor,venue,draft));
+}
+
+export async function writeDraft(db:pg.PoolClient,actor:PlatformOperator,venue:string,draft:Draft) {
   const sections = new Set(draft.sections.map(s => s.id.toLowerCase()));
   const ids = [...new Set(draft.items.map(item => item.positionId.toLowerCase()))];
   if (sections.size !== draft.sections.length || ids.length !== draft.items.length) throw invalid('В меню есть дубликаты');
@@ -164,7 +172,6 @@ export async function saveDraft(pool: pg.Pool, actor: PlatformOperator, venue: s
   if (typeof actor !== 'string') await auditOperator(db,actor,{action:'menu.save',type:'venue',id:venue,
    after:{revision,items:draft.items.length},reason:draft.source.trim()});
   return {revision};
- });
 }
 
 export async function changeItem(pool: pg.Pool, actor: string, venue: string, allowTest: boolean, expected: number, id: string, offer: Offer | null) {
@@ -189,7 +196,10 @@ export async function changeItem(pool: pg.Pool, actor: string, venue: string, al
 }
 
 export async function publish(pool: pg.Pool, actor: PlatformOperator, venue: string, allowTest: boolean, revision: number) {
- return edit(pool, actor, venue, allowTest, revision, async db => {
+ return edit(pool, actor, venue, allowTest, revision, db=>publishDraft(db,actor,venue,revision));
+}
+
+export async function publishDraft(db:pg.PoolClient,actor:PlatformOperator,venue:string,revision:number) {
   const existing = await db.query("SELECT revision FROM venue_menus WHERE venue_id=$1 AND state='published'", [venue]);
   if (existing.rows[0]?.revision === revision) return {revision};
   const positions = await db.query("SELECT position_id FROM venue_menu_items WHERE venue_id=$1 AND state='draft'", [venue]);
@@ -200,9 +210,9 @@ export async function publish(pool: pg.Pool, actor: PlatformOperator, venue: str
   await db.query("DELETE FROM venue_menu_sections WHERE venue_id=$1 AND state='published'", [venue]);
   await db.query(`INSERT INTO venue_menu_sections SELECT venue_id,'published',id,name,ordinal
    FROM venue_menu_sections WHERE venue_id=$1 AND state='draft'`, [venue]);
-  await db.query(`INSERT INTO venue_menu_items SELECT venue_id,'published',section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available
+  await db.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden)
+   SELECT venue_id,'published',section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden
    FROM venue_menu_items WHERE venue_id=$1 AND state='draft'`, [venue]);
   if (typeof actor !== 'string') await auditOperator(db,actor,{action:'menu.publish',type:'venue',id:venue,after:{revision}});
   return {revision};
- });
 }

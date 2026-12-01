@@ -15,7 +15,7 @@ const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'ve
 const entityType={catalog:'position',breweries:'brewery',venues:'venue',events:'event',badges:'badge'} as const;
 const eventScope=` AND (venue_id IS NULL OR EXISTS(SELECT 1 FROM venues v WHERE v.id=venue_id AND (NOT v.is_test OR $2)))`;
 export type MediaSection = keyof typeof catalogTables;
-type Stored = {id:string;key:string;thumbnailKey:string;data:Buffer;width:number;height:number};
+export type Stored = {id:string;key:string;thumbnailKey:string;data:Buffer;width:number;height:number};
 const columns='id,width,height,size_bytes AS "sizeBytes",content_type AS "contentType"';
 export class MediaService {
  private inFlight=0;
@@ -28,6 +28,21 @@ export class MediaService {
     [id,owner,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
    return result.rows[0]!;
   });
+ }
+ async uploadBusinessImage(input:Buffer,contentType:string,attach:(db:pg.PoolClient,stored:Stored)=>Promise<Media>) {
+  return this.store(input,contentType,attach);
+ }
+ async insertBusinessImage(db:pg.PoolClient,business:string,{id,key,thumbnailKey,data,width,height}:Stored,status:'pending'|'approved') {
+  const {rows}=await db.query<Media>(`INSERT INTO media_assets(id,business_owner_id,storage_key,thumbnail_key,content_type,
+   size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,$9) RETURNING ${columns}`,
+  [id,business,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex'),status]);
+  return rows[0]!;
+ }
+ async getBusinessImage(db:pg.PoolClient,business:string,id:string) {
+  const {rows:[asset]}=await db.query(`SELECT thumbnail_key FROM media_assets
+   WHERE business_owner_id=$1 AND id=$2 AND deleted_at IS NULL AND moderation_status<>'hidden'`,[business,id]);
+  if(!asset?.thumbnail_key) throw notFound();
+  return this.storage.get(asset.thumbnail_key);
  }
  private async store(input:Buffer,contentType:string,write:(client:pg.PoolClient,stored:Stored)=>Promise<Media>):Promise<Media> {
   if(this.inFlight>=2) throw new ApiError(429,'UPLOAD_BUSY','Повторите загрузку позже');
@@ -130,7 +145,7 @@ export class MediaService {
  }
  async get(owner:string,id:string,thumbnail=false) {
   const result=await this.pool.query(`SELECT a.storage_key,a.thumbnail_key FROM media_assets a LEFT JOIN users u ON u.id=a.owner_id
-    WHERE a.id=$1 AND (u.status='active' OR a.admin_owner_id IS NOT NULL) AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' AND
+    WHERE a.id=$1 AND (u.status='active' OR a.admin_owner_id IS NOT NULL OR a.business_owner_id IS NOT NULL) AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' AND
     (a.owner_id=$2 OR EXISTS(SELECT 1 FROM checkin_media cm JOIN checkins c ON c.id=cm.checkin_id JOIN user_profiles p ON p.user_id=c.user_id WHERE cm.media_id=a.id AND ${active} AND ${visible.replaceAll('$1','$2')}) OR EXISTS(SELECT 1 FROM position_proposals pp JOIN users reviewer ON reviewer.id=$2 WHERE pp.status='pending' AND pp.proposed_data->>'imageAssetId'=a.id::text AND reviewer.role IN ('moderator','admin') AND reviewer.status='active') OR EXISTS(SELECT 1 FROM catalog_corrections cc JOIN users reviewer ON reviewer.id=$2 WHERE cc.evidence_id=a.id AND reviewer.status='active' AND reviewer.role IN ('moderator','admin')) OR (a.moderation_status='approved' AND (
        EXISTS(SELECT 1 FROM beer_positions bp JOIN beer_releases rel ON rel.id=bp.release_id JOIN breweries br ON br.id=rel.brewery_id WHERE bp.image_asset_id=a.id AND bp.status='verified' AND br.verification_status='verified')
        OR EXISTS(SELECT 1 FROM breweries br WHERE br.image_asset_id=a.id AND br.verification_status='verified')

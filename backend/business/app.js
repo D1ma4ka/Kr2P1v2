@@ -1,3 +1,4 @@
+import {workspacePages} from '/business/workspace.js';
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
 const roles = {owner:'Владелец',manager:'Управляющий',editor:'Редактор'};
@@ -108,7 +109,8 @@ function login() {
   view.replaceChildren(panel);
 }
 async function refresh(preferred=state.org) {
-  const {items}=await api('/organizations');
+  const {items,images,qr}=await api('/organizations');
+  state.images=images;state.qr=qr;
   state.organizations=items;
   state.org=items.find(org=>equalsOrg(org,preferred))??items[0]??null;
   state.signedIn=true;
@@ -118,7 +120,10 @@ function navigate(page) {
   state.page=page;
   render();
 }
-const pages = {home:['Главная',home],claims:['Заявки',claims],staff:['Команда',team]};
+const pagesUI={el,row,stack,card,text,title,heading,button,choice,input,field,api,action,form,notify,render,state,orgUrl};
+const workspace=workspacePages(pagesUI);
+const pages = {home:['Главная',home],menu:['Меню',workspace.menus,'venue'],assortment:['Ассортимент',workspace.assortment,'brewery'],
+  profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
 let renderNumber=0;
 function render() {
   const revision=++renderNumber;
@@ -138,7 +143,7 @@ function render() {
     organizations.append(field('Организация',selector));
   }
   if(!state.org && state.page!=='home') state.page='claims';
-  navigation.replaceChildren(...Object.entries(pages).filter(([page])=>page!=='staff'||state.org).map(([page,[label]])=>{
+  navigation.replaceChildren(...Object.entries(pages).filter(([,entry])=>!entry[2]||(state.org&&(entry[2]==='all'||entry[2]===state.org.kind))).map(([page,[label]])=>{
     const item=button(label,()=>navigate(page));
     if(page===state.page) item.setAttribute('aria-current','page');
     return item;
@@ -170,8 +175,9 @@ function home() {
   const org=state.org;
   return stack(row(title(org.name),el('span',{className:'badge',text:'✓ Подтверждена'})),
     text(kinds[org.kind]+' · '+roles[org.role],'muted'),
-    card(heading('Быстрые действия'),row(button('Открыть команду',()=>navigate('staff'),'primary'),
-      button('Подать заявку',()=>navigate('claims')))),invitationCard(invitation||''));
+    card(heading('Быстрые действия'),row(
+      button(org.kind==='venue'?'Обновить меню':'Открыть ассортимент',()=>navigate(org.kind==='venue'?'menu':'assortment'),'primary'),
+      button('Редактировать профиль',()=>navigate('profile')),button('Открыть команду',()=>navigate('staff')))),invitationCard(invitation||''));
 }
 async function claims() {
   const {items}=await api('/claims');

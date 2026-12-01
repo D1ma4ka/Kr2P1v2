@@ -1,3 +1,7 @@
+import {publicMenus} from './public-menu.js';
+import type {MediaService} from '../media/service.js';
+import {imageRoutes} from './images.js';
+import {workspaceRoutes} from './workspace.js';
 import {readFile} from 'node:fs/promises';
 import type {FastifyInstance,FastifyReply,FastifyRequest} from 'fastify';
 import type pg from 'pg';
@@ -22,7 +26,7 @@ const base='/business/api';
 const orgPath=base+'/organizations/:kind/:id';
 const assetRoot=new URL(import.meta.url.includes('/dist/')?'../../../business/':'../../business/',import.meta.url);
 
-export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:AccountMailer,origin:string,allowTest:boolean) {
+export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:AccountMailer,origin:string,allowTest:boolean,media?:MediaService) {
  const accounts=new Accounts(pool,mail);
  const secure=origin.startsWith('https:');
  const cookieName=secure?'__Secure-KraPivaBusiness':'KraPivaBusiness';
@@ -34,6 +38,9 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
  const hide={hide:true};
  const secured={...hide,params:s.object(orgParams)};
  const owners=['owner'] as const;
+ workspaceRoutes(app,pool,allowTest,current,orgPath);
+ imageRoutes(app,pool,allowTest,current,orgPath,media);
+ publicMenus(app,pool,allowTest,origin);
  app.addHook('onRequest',async(req,reply)=>{
   reply.header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   reply.header('Cross-Origin-Resource-Policy','same-origin');
@@ -44,6 +51,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   ['/business','index.html','text/html'],
   ['/business/','index.html','text/html'],
   ['/business/app.js','app.js','text/javascript'],
+  ['/business/workspace.js','workspace.js','text/javascript'],
   ['/business/style.css','style.css','text/css'],
  ] as const) {
   const bytes=await readFile(new URL(file,assetRoot));
@@ -66,7 +74,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   setCookie(reply,'',0);
   return noContent(reply);
  });
- app.get(base+'/organizations',{schema:hide},async req=>accessibleOrganizations(pool,await current(req),allowTest));
+ app.get(base+'/organizations',{schema:hide},async req=>({...await accessibleOrganizations(pool,await current(req),allowTest),images:!!media,qr:secure}));
  app.get<{Querystring:{kind:Kind;q:string}}>(base+'/directory',{schema:{...hide,querystring:s.object({kind:organizationKind,q:text(120)})}},
   async req=>{
    await current(req);

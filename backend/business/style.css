@@ -97,3 +97,10 @@ main { min-width: 0; padding: clamp(18px, 4vw, 46px) }
   .brand small { display: block }
   #account-controls button { padding: 6px 9px }
 }
+.menu-item { border-top: 1px solid var(--line); padding-block: 12px }
+.menu-item .row > label:has(input[type=checkbox]) { flex: 0 0 auto }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px }
+.photo-grid figure { margin: 0; display: grid; gap: 6px; justify-items: start }
+.photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--muted-bg) }
+.public-menu { max-width: 760px; margin-inline: auto }
+summary { cursor: pointer; padding: 7px 0; font-weight: 650 }

@@ -16,7 +16,7 @@ const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_BUSINE
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/usr/bin/chromium',headless:true});
 try {
  await migrate(db.pool);
- const {a}=await fixtures(db.pool);
+ const {a,position}=await fixtures(db.pool);
  const password=randomBytes(24).toString('base64url');
  await db.pool.query('UPDATE users SET email_verified_at=now(),password_hash=$1 WHERE id=$2',[await hashPassword(password),a.id]);
  const {rows:[venue]}=await db.pool.query(`INSERT INTO venues(name,type,city,source,status)
@@ -47,6 +47,32 @@ try {
  await page.goto(origin+'/business');
  await page.getByRole('heading',{name:'Бар «Северный сад»'}).waitFor();
  await page.screenshot({path:screenshots+'/venue.png',fullPage:true});
+ if(process.env.BUSINESS_FULL_BROWSER==='1') {
+  await page.getByRole('button',{name:'Обновить меню'}).click();
+  await page.getByLabel('Название раздела').fill('Краны');
+  await page.getByRole('button',{name:'Добавить раздел'}).click();
+  await page.getByLabel('Название, пивоварня или штрихкод').fill('Synthetic position');
+  await page.getByRole('button',{name:'Найти',exact:true}).click();
+  await page.getByRole('button',{name:'Synthetic position · Synthetic brewery'}).click();
+  await page.getByLabel('Цена',{exact:true}).fill('250');
+  await page.getByLabel('Объём, мл').fill('330');
+  await page.screenshot({path:screenshots+'/menu.png',fullPage:true});
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
+  await page.getByRole('link',{name:'Открыть публичное меню'}).waitFor();
+  const published=await page.request.get(origin+'/business/menu/'+venue.id);
+  assert.match(await published.text(),/Synthetic position/);
+  const {rows:[brewery]}=await db.pool.query("SELECT r.brewery_id AS id FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1",[position]);
+  const {rows:[brewReview]}=await db.pool.query(`INSERT INTO business_verification_reviews(brewery_id,state,source,note)
+   VALUES($1,'verified','Автопроверка','Синтетическая запись') RETURNING id`,[brewery.id]);
+  await db.pool.query("INSERT INTO business_members(business_id,user_id,role) VALUES($1,$2,'owner')",[brewReview.id,a.id]);
+  await page.reload();
+  await page.getByLabel('Организация').selectOption({label:'Synthetic brewery'});
+  await page.getByRole('button',{name:'Открыть ассортимент'}).click();
+  await page.getByRole('heading',{name:'Synthetic position'}).waitFor();
+  await page.screenshot({path:screenshots+'/brewery.png',fullPage:true});
+  await page.getByLabel('Организация').selectOption({label:'Бар «Северный сад»'});
+ }
  await page.getByRole('button',{name:'Команда',exact:true}).click();
  await page.getByRole('heading',{name:'Пригласить сотрудника'}).waitFor();
  await page.getByLabel('Почта аккаунта KraPiva').fill('beta@example.invalid');

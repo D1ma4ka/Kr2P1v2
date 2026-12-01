@@ -15,10 +15,10 @@ const offer = {
  volumeMl:nullable({type:'integer',minimum:1,maximum:100000}),
  servingFormat:nullable(text(80)),available:{type:'boolean'},
 };
-const item = s.object({positionId:s.uuid,...offer});
+export const draftItem = s.object({positionId:s.uuid,...offer});
 export const menu = s.object({
  state:{type:'string',enum:['draft','published']},revision:s.version,source:text(500),updatedAt:s.timestamp,
- sections:{type:'array',items:section},items:{type:'array',items:s.object({...item.properties,
+ sections:{type:'array',items:section},items:{type:'array',items:s.object({...draftItem.properties,
   name:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},country:{type:['string','null']},
   styleId:nullable(s.uuid),styleName:{type:['string','null']},releaseId:s.uuid,packaging:{type:['string','null']},
   abv:number,ibu:number,catalogVolumeMl:{type:['integer','null']},averageRating:number,tried:{type:'boolean'},
@@ -28,7 +28,7 @@ export const menu = s.object({
 const expected = {expectedRevision:s.version};
 export const draftInput = s.object({
    expectedRevision:{...s.version,minimum:0},source:text(500),
-   sections:{type:'array',maxItems:40,items:section},items:{type:'array',maxItems:250,items:item},
+   sections:{type:'array',maxItems:40,items:section},items:{type:'array',maxItems:250,items:draftItem},
 });
 const result = s.object({revision:s.version});
 
