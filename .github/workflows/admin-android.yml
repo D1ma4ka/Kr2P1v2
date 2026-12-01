@@ -71,10 +71,13 @@ jobs:
           exit 1
       - name: Verify shared data on Android
         run: |
+          set -o pipefail
           adb push work/admin-device/fixture.json /data/local/tmp/krapiva-admin-fixture.json
           adb install -t android/app/build/intermediates/apk/debug/app-debug.apk
           adb install -t android/app/build/intermediates/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e class ru.krapiva.app.admin.AdminPlatformIntegrationTest,ru.krapiva.app.admin.ProfileInvitationIntegrationTest +            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/admin-device/result.txt
+          classes=ru.krapiva.app.admin.AdminPlatformIntegrationTest,ru.krapiva.app.admin.ProfileInvitationIntegrationTest
+          runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument --user 0 -w -r -e class "$classes" "$runner" | tee work/admin-device/result.txt
           grep -F 'OK (2 tests)' work/admin-device/result.txt
           node --env-file=.env scripts/prepare_admin_device_fixture.mjs --verify-invitation | tee -a work/admin-device/result.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
