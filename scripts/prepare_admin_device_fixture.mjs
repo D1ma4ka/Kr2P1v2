@@ -69,6 +69,11 @@ try {
  },'POST');
  await write('/work/badges/'+badgeId,{version:0,venueId,eventId,title:registry.badgeTitle,description:source,
   startsAt,endsAt,active:true});
+ await pool.query("UPDATE users SET created_at=now()-interval '3 days' WHERE id=$1",[f.a.id]);
+ const customBadgeId=randomUUID();
+ await write('/work/badges/'+customBadgeId+'/rule',{version:0,title:'Памятная медаль из панели',description:source,
+  category:'memorial',rarity:'rare',condition:'anniversary',target:2,partnerRewardId:null,
+  startsAt:new Date(Date.now()-86400_000).toISOString(),endsAt,hidden:true,active:true,...await proof()});
  const itemId='admin_device_art';
  const art=(await sharp({create:{width:24,height:24,channels:4,background:'#77a953'}}).webp().toBuffer()).toString('base64');
  const item={name:registry.itemName,description:source,kind:'decor',category:'decor',rarity:'common',
@@ -100,7 +105,7 @@ try {
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,price,itemId,itemPrice:22,
+  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,
   photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');

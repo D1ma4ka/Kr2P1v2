@@ -89,6 +89,30 @@ test('admin event, badge, fitted artwork, shop price and wallet use the shared a
  assert.equal(published.imageAssetId,photo.id);
  assert.equal((await app.inject({url:'/v1/media/'+photo.id,headers:{authorization:'Bearer '+f.a.token}})).statusCode,200);
  assert.equal((await request('GET','/work/breweries/'+brewery)).json().events[0].id,separate);
+ const editorPath='/work/badges/'+randomUUID(), ruleId=editorPath.split('/').at(-1)!;
+ const rule={version:0,title:'Памятная медаль владельца',description:'Два полных дня с регистрации',
+  startsAt:new Date(Date.now()-86400_000).toISOString(),endsAt:new Date(Date.now()+86400_000).toISOString(),
+  category:'memorial',rarity:'rare',condition:'anniversary',target:2,hidden:true,active:true,partnerRewardId:null};
+ const sample={rule,count:2,at:new Date().toISOString()};
+ await request('POST','/work/badges/preview',400,{...sample,rule:{...rule,condition:'custom_sql'}});
+ assert.deepEqual((await request('POST','/work/badges/preview',200,sample)).json(),{available:true,progress:2,awarded:true});
+ await request('PUT',editorPath+'/rule',200,{...rule,...next()});
+ const badgeImage=(await request('POST',editorPath+'/image',200,{
+  contentType:'image/png',file:png.toString('base64'),source:'Изображение медали',rightsConfirmed:true,
+ })).json();
+ assert.equal((await app.inject({url:'/v1/media/'+badgeImage.id,headers:{authorization:'Bearer '+f.a.token}})).statusCode,404);
+ const badgeList=async()=>(await request('GET','/v1/me/badges',200,undefined,true)).json().items;
+ assert.ok(!(await badgeList()).some((badge:{id:string})=>badge.id===ruleId));
+ await db.pool.query("UPDATE users SET created_at=now()-interval '3 days' WHERE id=$1",[f.a.id]);
+ const earned=(await badgeList()).find((badge:{id:string})=>badge.id===ruleId);
+ assert.ok(earned.earnedAt);
+ assert.equal(earned.rarity,'rare');
+ assert.equal(earned.imageAssetId,badgeImage.id);
+ assert.equal((await app.inject({url:'/v1/media/'+badgeImage.id,headers:{authorization:'Bearer '+f.a.token}})).statusCode,200);
+ await request('PUT',editorPath+'/rule',200,{...rule,version:2,active:false,...next()});
+ const restored=(await badgeList()).find((badge:{id:string})=>badge.id===ruleId);
+ assert.equal(restored.earnedAt,earned.earnedAt);
+ assert.equal((await request('GET',editorPath)).json().versions.length,3);
  assert.ok((await app.inject({url:'/admin/pet-preview/rigs.json',headers:{cookie}})).json().starter_hop);
  await request('POST','/v1/pets/adopt',200,{definitionId:'starter_hop',name:'Тест'},true);
  const beginning=(await request('GET','/work/users/'+f.a.id+'/wallet')).json().balance;

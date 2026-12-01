@@ -10,8 +10,8 @@ import {requirePublishing} from '../moderation/restrictions.js';
 import {publishedEvent} from '../discovery/visibility.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
-const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues',events:'discovery_events'} as const;
-const entityType={catalog:'position',breweries:'brewery',venues:'venue',events:'event'} as const;
+const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues',events:'discovery_events',badges:'badge_rules'} as const;
+const entityType={catalog:'position',breweries:'brewery',venues:'venue',events:'event',badges:'badge'} as const;
 const eventScope=` AND (venue_id IS NULL OR EXISTS(SELECT 1 FROM venues v WHERE v.id=venue_id AND (NOT v.is_test OR $2)))`;
 export type MediaSection = keyof typeof catalogTables;
 type Stored = {id:string;key:string;thumbnailKey:string;data:Buffer;width:number;height:number};
@@ -82,7 +82,8 @@ export class MediaService {
   await authorizeOperator(this.pool,actor,section);
   const table=catalogTables[section];
   const scope=section==='venues'?" AND status<>'hidden' AND (NOT is_test OR $2)":section==='catalog'?" AND status<>'merged'":
-   section==='events'?eventScope+" AND admin_state IS DISTINCT FROM 'archived'":'';
+   section==='events'?eventScope+" AND admin_state IS DISTINCT FROM 'archived'":
+   section==='badges'?" AND (editor_rule OR metric='local_attendance')":'';
   const args=section==='venues'||section==='events'?[record,allowTest]:[record];
   if(!(await this.pool.query(`SELECT id FROM ${table} WHERE id=$1${scope}`,args)).rowCount) throw notFound();
   return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
@@ -92,8 +93,10 @@ export class MediaService {
    const {rows}=await client.query<Media>(`INSERT INTO media_assets(id,admin_owner_id,storage_key,thumbnail_key,content_type,
     size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,'approved') RETURNING ${columns}`,
     [id,actor.id,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
-   const updates=section==='events'?'version=version+1':section==='venues'?'updated_at=now(),version=version+1':'updated_at=now()';
+   const updates=section==='events'||section==='badges'?'version=version+1':section==='venues'?'updated_at=now(),version=version+1':'updated_at=now()';
    await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,${updates} WHERE id=$1`,[record,id,source]);
+   if(section==='badges') await client.query(`INSERT INTO badge_editor_versions(rule_id,version,snapshot)
+    SELECT id,version,to_jsonb(b) FROM badge_rules b WHERE id=$1 AND editor_rule`,[record]);
    await auditOperator(client,actor,{action:'catalog.image',type:entityType[section],
     id:record,reason:source,before:{imageAssetId:previous.image_asset_id},after:{imageAssetId:id}});
    return rows[0]!;
@@ -108,7 +111,11 @@ export class MediaService {
        OR EXISTS(SELECT 1 FROM venues v WHERE v.image_asset_id=a.id AND v.status='verified' AND NOT v.is_test)
        OR EXISTS(SELECT 1 FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id LEFT JOIN breweries b ON b.id=e.brewery_id
         WHERE e.image_asset_id=a.id AND ${publishedEvent}
-         AND ((v.id IS NULL AND b.verification_status='verified') OR (v.status='verified' AND NOT v.is_test)))))
+         AND ((v.id IS NULL AND b.verification_status='verified') OR (v.status='verified' AND NOT v.is_test)))
+       OR EXISTS(SELECT 1 FROM badge_rules b WHERE b.image_asset_id=a.id AND (
+         (b.active AND NOT b.editor_rule) OR (b.editor_rule AND
+          ((b.active AND NOT b.hidden AND b.starts_at<=now() AND b.ends_at>now())
+           OR EXISTS(SELECT 1 FROM user_badges ub WHERE ub.rule_id=b.id AND ub.earned_at IS NOT NULL)))))))
      OR EXISTS(SELECT 1 FROM user_profiles p WHERE p.user_id=a.owner_id AND NOT users_blocked(a.owner_id,$2) AND (p.avatar_asset_id=a.id OR p.cover_asset_id=a.id)
      AND (p.profile_visibility='public' OR p.profile_visibility='friends' AND EXISTS(SELECT 1 FROM friendships f
       WHERE f.user_low=least(a.owner_id,$2::uuid) AND f.user_high=greatest(a.owner_id,$2::uuid)))))`,[id,owner]);

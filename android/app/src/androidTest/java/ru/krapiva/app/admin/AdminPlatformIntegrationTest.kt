@@ -62,6 +62,11 @@ class AdminPlatformIntegrationTest {
                 assertEquals(21, breweryEvent.getInt("minimumAge"))
                 assertEquals(fixture.getString("eventImageId"), breweryEvent.getString("imageAssetId"))
                 assertTrue(api.bytes("v1/media/${breweryEvent.getString("imageAssetId")}").isNotEmpty())
+                val medal = api.json("v1/me/badges").getJSONArray("items").objects()
+                    .first { it.getString("id") == fixture.getString("customBadgeId") }
+                assertEquals("memorial", medal.getString("category"))
+                assertEquals("rare", medal.getString("rarity"))
+                assertTrue(!medal.isNull("earnedAt"))
                 val item = api.json("v1/pets/catalog").getJSONArray("items").objects()
                     .first { it.getString("id") == fixture.getString("itemId") }
                 assertEquals(fixture.getString("itemName"), item.getString("name"))

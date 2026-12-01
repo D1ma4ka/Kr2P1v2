@@ -9,6 +9,7 @@ import {proofFields} from './team-routes.js';
 import {saveBadge,saveEvent,type BadgeInput,type EventInput} from '../discovery/repository.js';
 import {adjustWallet,artwork,decorSlots,history,wearSlots} from '../pets/repository.js';
 import {petItem,savePetItem,shopList,type ItemInput} from './pet-editor.js';
+import {badgeCategories,badgeConditions,badgeRarities,previewBadgeRule,saveBadgeRule,type BadgeRuleInput} from './badge-editor.js';
 
 const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
@@ -63,17 +64,49 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
  });
  app.get<{Params:{id:string}}>(base+'/badges/:id',{schema:reportSchema},async req=>{
   requireSection(await current(req),'badges');
-  const {rows}=await pool.query(`SELECT b.id,b.version,b.title,b.description,b.active,b.metric,
-    t.starts_at AS "startsAt",t.ends_at AS "endsAt",v.id AS "venueId",v.name AS "venueName",e.id AS "eventId",e.title AS "eventName"
+  const {rows}=await pool.query(`SELECT b.id,b.version,b.title,b.description,b.active,b.metric,b.metric AS condition,b.target,
+    b.editor_rule AS "editorRule",b.hidden,b.category,b.rarity,b.image_asset_id AS "imageAssetId",b.image_source AS "imageSource",
+    b.partner_reward_id AS "partnerRewardId",reward.campaign_id AS "partnerRewardName",
+    coalesce(b.starts_at,t.starts_at) AS "startsAt",coalesce(b.ends_at,t.ends_at) AS "endsAt",
+    v.id AS "venueId",v.name AS "venueName",e.id AS "eventId",e.title AS "eventName"
     FROM badge_rules b LEFT JOIN local_badge_targets t ON t.rule_id=b.id
     LEFT JOIN venues v ON v.id=t.venue_id LEFT JOIN discovery_events e ON e.id=t.event_id
+    LEFT JOIN kra_partner_rewards reward ON reward.id=b.partner_reward_id
     WHERE b.id=$1 AND (v.id IS NULL OR NOT v.is_test OR $2)`,[req.params.id,allowTest]);
   if(!rows[0]) throw notFound();
-  return rows[0];
+  const versions=rows[0].editorRule?(await pool.query(`SELECT version,created_at AS "createdAt"
+    FROM badge_editor_versions WHERE rule_id=$1 ORDER BY version DESC LIMIT 20`,[req.params.id])).rows:[];
+  return {...rows[0],versions};
  });
  app.put<{Params:{id:string};Body:BadgeInput}>(base+'/badges/:id',{schema:{...reportSchema,
   body:s.object({...timed,eventId:nullable(s.uuid),active:{type:'boolean'}})}},async req=>
   saveBadge(pool,editable(await current(req),'badges'),req.params.id,req.body,allowTest));
+ const badgeRule=s.object({
+  version:{...s.version,minimum:0},title:text(300),description:text(4000),startsAt:s.timestamp,endsAt:s.timestamp,
+  category:{type:'string',enum:badgeCategories},rarity:{type:'string',enum:badgeRarities},
+  condition:{type:'string',enum:badgeConditions},target:{type:'integer',minimum:1,maximum:3650},
+  hidden:{type:'boolean'},active:{type:'boolean'},partnerRewardId:nullable({type:'string',minLength:1,maxLength:100}),
+ });
+ app.get<{Querystring:{q?:string}}>(base+'/badge-rewards',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
+  requireSection(await current(req),'badges');
+  const {rows}=await pool.query(`SELECT id,campaign_id AS title,'active' AS state,partner_id AS detail FROM kra_partner_rewards
+   WHERE (NOT test_only OR $2) AND strpos(lower(campaign_id||' '||partner_id),lower($1))>0
+   ORDER BY starts_at DESC,id LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
+  return {items:rows};
+ });
+ app.post<{Body:{rule:BadgeRuleInput;count:number;at:string}}>(base+'/badges/preview',{
+  schema:{...schema,body:s.object({rule:badgeRule,count:{type:'integer',minimum:0,maximum:3650},at:s.timestamp})},
+ },async req=>{
+  editable(await current(req),'badges');
+  return previewBadgeRule(req.body.rule,req.body.count,req.body.at);
+ });
+ app.put<{Params:{id:string};Body:BadgeRuleInput&Credentials}>(base+'/badges/:id/rule',{
+  schema:{...reportSchema,body:s.object({...badgeRule.properties,...proofFields})},
+ },async req=>{
+  const actor=editable(await current(req),'badges');
+  await confirm(req,actor,req.body);
+  return saveBadgeRule(pool,actor,req.params.id,req.body,allowTest);
+ });
 
  const petId={type:'string',pattern:'^[a-z][a-z0-9_]{2,63}$'};
  const hash={type:'string',pattern:'^[a-f0-9]{64}$'};

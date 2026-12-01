@@ -289,6 +289,17 @@ try {
   await heading('Браузерное мероприятие').waitFor();
   await page.getByText('Адрес с афиши',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Добавить памятную медаль',exact:true}).waitFor();
+  await page.getByRole('link',{name:'Достижения',exact:true}).click();
+  await page.getByRole('button',{name:'Добавить медаль',exact:true}).click();
+  await dialog.getByRole('button',{name:'По условию',exact:true}).click();
+  await dialog.getByLabel('Название',{exact:true}).fill('Пробная памятная медаль');
+  await dialog.getByLabel('Описание',{exact:true}).fill('Проверка безопасного правила');
+  await dialog.getByLabel('Категория и условие',{exact:true}).selectOption('anniversary');
+  await dialog.getByRole('button',{name:'Предпросмотр',exact:true}).click();
+  await heading('Предпросмотр медали').waitFor();
+  await dialog.getByText('Медаль будет получена.',{exact:true}).waitFor();
+  await screenshot('badge-rule-preview');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
 
   const thumb=await sharp({create:{width:24,height:16,channels:4,background:'#77a953'}}).webp().toBuffer();
   const artHash=createHash('sha256').update(thumb).digest('hex');

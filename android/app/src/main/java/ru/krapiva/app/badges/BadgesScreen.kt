@@ -99,16 +99,22 @@ import ru.krapiva.app.offline.*
                 Text("Если скрыть или удалить чекин, связанный с ним значок может исчезнуть.",style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {for((value,label) in listOf("all" to "Все","earned" to "Получены","locked" to "Впереди"))FilterChip(tab==value,{tab=value},label={Text(label)})}
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    (listOf("Все категории")+items.map{badgeCategory(it.optString("metric"))}.distinct()).forEach{label->FilterChip(category==label,{category=label},label={Text(label)})}
+                    (listOf("Все категории")+items.map(::shownCategory).distinct()).forEach{label->FilterChip(category==label,{category=label},label={Text(label)})}
                 }
                 if (offline) Text("Без связи. Показаны последние сохранённые достижения.",color=KraPivaColors.Muted)
                 error?.let {Text(it,color=KraPivaColors.Error)}
                 TextButton({scope.launch {load()}},enabled=!busy){Text("Обновить")}
             }
-            items(items.filter {(tab=="all"||(it.text("earnedAt")!=null)==(tab=="earned"))&&(category=="Все категории"||badgeCategory(it.optString("metric"))==category)},key={it.getString("id")}) {badge->
+            items(items.filter {(tab=="all"||(it.text("earnedAt")!=null)==(tab=="earned"))&&(category=="Все категории"||shownCategory(it)==category)},key={it.getString("id")}) {badge->
                 val id=badge.getString("id");val slot=pins.indexOf(id);val earned=badge.text("earnedAt")!=null
                 ClubCard {
-                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {BadgeMedallion(earned);Column {Text(badgeCategory(badge.optString("metric")),color=KraPivaColors.Muted);Text(badge.getString("title"),style=MaterialTheme.typography.titleLarge)}}
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        BadgePicture(api,badge,earned,offline=offline)
+                        Column {
+                            Text(listOfNotNull(shownCategory(badge),shownRarity(badge)).joinToString(" · "),color=KraPivaColors.Muted)
+                            Text(badge.getString("title"),style=MaterialTheme.typography.titleLarge)
+                        }
+                    }
                     Text(badge.getString("description"));Text("${badge.getInt("progress")} / ${badge.getInt("target")} · ${if(earned)"Получен" else "В процессе"}")
                     LinearProgressIndicator(progress={badgeFraction(badge.getInt("progress"),badge.getInt("target"))},modifier=Modifier.fillMaxWidth())
                     if (ru.krapiva.app.BuildConfig.DEBUG) Text("Правило v${badge.getInt("version")}",style=MaterialTheme.typography.labelSmall,color=KraPivaColors.Muted)
@@ -157,5 +163,35 @@ import ru.krapiva.app.offline.*
     }}
     if(unavailable)Text("Закреплённые достижения недоступны",style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)
     if(showEmpty && loaded && rows.isEmpty()) Text("Можно закрепить до трёх полученных значков",color=KraPivaColors.Muted)
-    for(row in rows)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {BadgeMedallion(true,pinned=true);Column {Text(row.getString("title"));Text(badgeCategory(row.optString("metric")),style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)}}
+    for(row in rows)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        BadgePicture(api,row,earned=true,pinned=true)
+        Column {Text(row.getString("title"));Text(shownCategory(row),style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)}
+    }
+}
+
+private fun shownCategory(badge: JSONObject) = when (badge.text("category")) {
+    "social" -> "Социальные"
+    "exploration" -> "Исследовательские"
+    "collection" -> "Коллекционные"
+    "memorial" -> "Памятные"
+    "event" -> "Событийные"
+    "partner" -> "Партнёрские"
+    "catalog" -> "За вклад в каталог"
+    else -> badgeCategory(badge.optString("metric"))
+}
+
+private fun shownRarity(badge: JSONObject): String? = when (badge.text("rarity")) {
+    "uncommon" -> "Необычная"
+    "rare" -> "Редкая"
+    "epic" -> "Эпическая"
+    "legendary" -> "Легендарная"
+    "exclusive" -> "Эксклюзивная"
+    else -> null
+}
+
+@Composable
+private fun BadgePicture(api: AccountApi,badge: JSONObject,earned: Boolean,pinned: Boolean=false,offline: Boolean=false) {
+    val assetId=badge.text("imageAssetId")
+    if(assetId==null) BadgeMedallion(earned,pinned=pinned)
+    else ClubPhoto(api,assetId,"Изображение медали",Modifier.size(if(pinned) 44.dp else 58.dp),offline=offline)
 }

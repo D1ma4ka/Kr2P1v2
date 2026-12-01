@@ -45506,6 +45506,16 @@ paths:
                           minimum: 1
                           maximum: 3
                           nullable: true
+                        category:
+                          type: string
+                          maxLength: 20
+                          nullable: true
+                        rarity:
+                          type: string
+                        imageAssetId:
+                          type: string
+                          format: uuid
+                          nullable: true
                       required:
                         - id
                         - metric
@@ -45517,6 +45527,9 @@ paths:
                         - progress
                         - earnedAt
                         - pinSlot
+                        - category
+                        - rarity
+                        - imageAssetId
                 required:
                   - items
         "400":
@@ -45813,6 +45826,16 @@ paths:
                           minimum: 1
                           maximum: 3
                           nullable: true
+                        category:
+                          type: string
+                          maxLength: 20
+                          nullable: true
+                        rarity:
+                          type: string
+                        imageAssetId:
+                          type: string
+                          format: uuid
+                          nullable: true
                       required:
                         - id
                         - metric
@@ -45824,6 +45847,9 @@ paths:
                         - progress
                         - earnedAt
                         - pinSlot
+                        - category
+                        - rarity
+                        - imageAssetId
                 required:
                   - items
         "400":
@@ -46110,6 +46136,16 @@ paths:
                           minimum: 1
                           maximum: 3
                           nullable: true
+                        category:
+                          type: string
+                          maxLength: 20
+                          nullable: true
+                        rarity:
+                          type: string
+                        imageAssetId:
+                          type: string
+                          format: uuid
+                          nullable: true
                       required:
                         - id
                         - metric
@@ -46121,6 +46157,9 @@ paths:
                         - progress
                         - earnedAt
                         - pinSlot
+                        - category
+                        - rarity
+                        - imageAssetId
                 required:
                   - items
         "400":

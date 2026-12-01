@@ -2,6 +2,7 @@ import {organizationReview} from './business.js';
 import {platformTools} from './platform.js';
 import {petShop} from './pet-shop.js';
 import {catalogImporter} from './catalog-import.js';
+import {badgeRuleTools} from './badge-rules.js';
 const catalogFields = [
   ['name','Название','required'],['breweryId','Пивоварня','lookup','breweries'],['styleName','Стиль'],
   ['abv','Крепость, %','decimal'],['ibu','Горечь, IBU','decimal'],['description','Описание','memo'],
@@ -71,6 +72,7 @@ export function platformWorkflows(ui) {
   const shop = petShop(ui,{field,form});
   const platform = platformTools(ui,{field,form});
   const business = organizationReview(ui,{field,form,lookup});
+  const badgeRules=badgeRuleTools(ui,{field,form});
   const mayEdit = section => session().editable.includes(section);
   const route = (section,id) => '/work/'+section+'/'+id;
 
@@ -119,11 +121,11 @@ export function platformWorkflows(ui) {
       const attempt = ++generation;
       const q = control.value.trim();
       try {
-        const path=section==='event-items'?'/work/event-items':'/sections/'+section;
+        const path=['event-items','badge-rewards'].includes(section)?'/work/'+section:'/sections/'+section;
         const data = await api(path+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
         const allowed=section==='events'?['published','scheduled','draft']:
-          ['users','event-items'].includes(section)?['active']:['verified'];
+          ['users','event-items','badge-rewards'].includes(section)?['active']:['verified'];
         const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;
@@ -438,7 +440,8 @@ export function platformWorkflows(ui) {
 
   function recordSummary(section,data) {
     const actions = [];
-    if (mayEdit(section) && !['merged','hidden'].includes(data.status) && (section!=='badges'||data.metric==='local_attendance')) actions.push(button('Редактировать',()=>editor(section,data),'primary'));
+    if (mayEdit(section) && !['merged','hidden'].includes(data.status) && (section!=='badges'||data.metric==='local_attendance'||data.editorRule))
+      actions.push(button('Редактировать',()=>data.editorRule?badgeRules.edit(data):editor(section,data),'primary'));
     if (section==='catalog') {
       if(data.status!=='merged') actions.push(button('Похожие позиции',()=>similar(data)));
       if(data.canRestore) actions.push(button('Вернуть отдельную позицию',()=>commitAction('Вернуть отдельную позицию',
@@ -454,12 +457,14 @@ export function platformWorkflows(ui) {
       })));
     if (['venues','breweries'].includes(section)&&business.canSee())
       actions.push(button('Проверка организации',()=>business.inspect(section,data.id)));
-    const imageAllowed=session().catalogImages&&['catalog','breweries','venues','events'].includes(section);
+    const imageAllowed=session().catalogImages&&(['catalog','breweries','venues','events'].includes(section)||
+      section==='badges'&&(data.editorRule||data.metric==='local_attendance'));
     if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status)&&data.adminState!=='archived')
       actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
     const img=imageAllowed&&data.imageAssetId&&element('img',{className:'record-photo',
-      attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name}});
-    const properties=editors[section].fields.map(([key,label,kind,values])=>[label,
+      attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name??data.title}});
+    const properties=data.editorRule?[...badgeRules.properties(data),['Начало',localTime(data.startsAt)],['Окончание',localTime(data.endsAt)]]:
+      editors[section].fields.map(([key,label,kind,values])=>[label,
         kind==='checkbox'?data[key]?'Да':'Нет':kind==='select'?values[data[key]]
           : ['lookup','lookupOptional'].includes(kind)?data[key.replace(/Id$/,'Name')]
             : kind?.startsWith('datetime')?localTime(data[key]):data[key]]);
@@ -499,6 +504,8 @@ export function platformWorkflows(ui) {
     if(target==='breweries') content.push(card('События пивоварни',undefined,...(data.events.length?
       data.events.map(item=>link('events',item.name,undefined,item.id)):[message('Связанных событий пока нет.')])));
     if((organizationSections.has(target)||target==='catalog')&&data.history?.length) content.push(cardHistory(data.history));
+    if(target==='badges'&&data.versions?.length) content.push(card('Версии правила',undefined,
+      ...data.versions.map(row=>message('Версия '+row.version+' · '+localTime(row.createdAt)))));
     container.replaceChildren(link(target,'Все записи'),...content);
   }
 
@@ -585,20 +592,26 @@ export function platformWorkflows(ui) {
       ...(editable?[button('Добавить позицию',()=>editItem()),save]:[]),...(publish?[publish]:[]));
   }
 
+  function create(section) {
+    if(section!=='badges') return editor(section);
+    showAction('Добавить медаль',()=>layout('stack-sm',
+      button('За участие в событии',()=>editor('badges')),
+      button('По условию',()=>badgeRules.edit(),'primary')));
+  }
   return {
     handles:section=>section in editors || restricted.has(section),
     shop,
     platform,
     quick:()=>{
       const choices=Object.entries(editors).filter(([id])=>['catalog','events','badges'].includes(id)&&mayEdit(id))
-        .map(([section,info])=>button(info.add,()=>editor(section)));
+        .map(([section,info])=>button(info.add,()=>create(section)));
       if(mayEdit('pets')) choices.push(button('Добавить предмет',()=>shop.edit()));
       return choices.length&&button('Добавить',()=>showAction('Что добавить',()=>layout('stack-sm',choices)),'secondary');
     },
     add:(section)=>{
       const details=editors[section];
       if (!details || !mayEdit(section)) return undefined;
-      return layout('toolbar',button(details.add,()=>editor(section),'primary'),
+      return layout('toolbar',button(details.add,()=>create(section),'primary'),
         section==='catalog' && button('Загрузить каталог',importer.show));
     },
     openDetail,

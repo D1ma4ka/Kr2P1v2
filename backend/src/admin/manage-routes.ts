@@ -106,7 +106,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
   const confirm=(req:FastifyRequest,actor:AdminPrincipal,body:Credentials)=>confirmAdmin(pool,key,req.ip,actor,body);
 
   if(media) {
-    const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues','events']},id:s.uuid});
+    const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues','events','badges']},id:s.uuid});
     type Attachment={section:MediaSection;id:string};
     app.get<{Params:Attachment}>(base+'/:section/:id/image',{schema:{hide:true,params:imageParams}},async(req,reply)=>{
       requireSection(await current(req),req.params.section);
