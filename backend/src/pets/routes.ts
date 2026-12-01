@@ -16,7 +16,7 @@ export async function petRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boole
   });
   app.get(root+'/definitions',{schema:secure},()=>r.petDefinitions(pool));
   app.get(root+'/state',{schema:secure},req=>r.state(pool,req.userId));
-  app.get(root+'/catalog',{schema:secure},()=>r.catalog(pool));
+  app.get(root+'/catalog',{schema:secure},()=>r.catalog(pool,allowTest));
   app.get<{Params:{hash:string}}>(root+'/art/:hash',{schema:{...secure,params:s.object({
     hash:{type:'string',pattern:'^[0-9a-f]{64}$'}
   })}},async(req,reply)=>reply.type('image/webp').send(await r.artwork(pool,req.params.hash)));

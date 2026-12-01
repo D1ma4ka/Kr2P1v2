@@ -69,7 +69,7 @@ const correctionLabels = {
 export function platformWorkflows(ui) {
   const {element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,session,render} = ui;
   const importer = catalogImporter(ui);
-  const shop = petShop(ui,{field,form});
+  const shop = petShop(ui,{field,form,lookup});
   const platform = platformTools(ui,{field,form});
   const business = organizationReview(ui,{field,form,lookup});
   const badgeRules=badgeRuleTools(ui,{field,form});
@@ -121,11 +121,12 @@ export function platformWorkflows(ui) {
       const attempt = ++generation;
       const q = control.value.trim();
       try {
-        const path=['event-items','badge-rewards'].includes(section)?'/work/'+section:'/sections/'+section;
+        const path=section==='pet-partners'?'/work/pets/partners':
+          ['event-items','badge-rewards'].includes(section)?'/work/'+section:'/sections/'+section;
         const data = await api(path+'?'+new URLSearchParams({q}));
         if (attempt !== generation) return;
         const allowed=section==='events'?['published','scheduled','draft']:
-          ['users','event-items','badge-rewards'].includes(section)?['active']:['verified'];
+          ['users','event-items','badge-rewards','pet-partners'].includes(section)?['active']:['verified'];
         const choices = data.items.filter(item=>allowed.includes(item.state)).slice(0,8);
         items.replaceChildren(...choices.map(item=>button([item.title,item.detail].filter(Boolean).join(' · '),()=>{
           id = item.id;

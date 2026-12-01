@@ -3,6 +3,8 @@ const rarities = {common:'Обычный',uncommon:'Необычный',rare:'Р
 const categories = {
   food:'Лакомство',wear:'Одежда',accessory:'Аксессуар',decor:'Предмет интерьера',
   room:'Стиль комнаты',trophy:'Трофей',partner:'Партнёрский предмет',
+  wall_decor:'Украшение стены',floor_decor:'Украшение пола',furniture:'Мебель',
+  glass:'Бокал',cup:'Кубок',mug:'Кружка',figurine:'Фигурка',keepsake:'Памятный предмет',
 };
 const slots = {
   head:'Головной убор',face:'Лицо',torso_base:'Основная одежда',torso_outer:'Верхняя одежда',neck:'Шея',
@@ -12,6 +14,12 @@ const slots = {
   shelf_slot_01:'Полка 1',shelf_slot_02:'Полка 2',shelf_slot_03:'Полка 3',shelf_slot_04:'Полка 4',
 };
 const wear = ['head','face','torso_base','torso_outer','neck','wrist','accessory','effect','legs','footwear'];
+// Match the positions in KraRoom.kt so the artwork can be checked before publishing.
+const roomAreas = {
+  shelf_slot_01:[49,84,44,37],shelf_slot_02:[135,84,51,37],shelf_slot_03:[78,127,46,37],shelf_slot_04:[185,127,48,37],
+  wall_left:[6,133,35,67],wall_center:[113,35,132,41],wall_right:[282,46,57,70],table_top:[27,247,35,37],
+  floor_left:[6,348,65,57],floor_right:[283,339,65,63],lighting:[151,0,64,35],wallpaper:[0,0,360,282],flooring:[0,282,360,138],
+};
 const reasons = {
  starter:'Старт',checkin:'Активность',save_venue:'Сохранение заведения',wishlist:'Избранное',
  purchase:'Покупка',checkin_removal:'Отмена начисления',admin:'Корректировка',
@@ -24,7 +32,7 @@ const baseRender = {displayWidth:300,originX:.5,originY:.5,scale:1,dx:0,dy:0,rot
 
 export function petShop(ui, controls) {
   const {element,layout,button,link,submit,message,api,card,proofForm,showAction,actionDialog,session,render}=ui;
-  const {field,form}=controls;
+  const {field,form,lookup}=controls;
   const prefix='/work/pets/shop';
   const canEdit=()=>session().editable.includes('pets');
   let manifest;
@@ -71,15 +79,49 @@ export function petShop(ui, controls) {
     function refresh() {
       const normalized=search.value.trim().toLocaleLowerCase('ru');
       const items=data.items.filter(item=>item.name.toLocaleLowerCase('ru').includes(normalized));
-      const rows=items.map(item=>layout('check-row',
-        element('strong',{text:item.name}),
-        message([kinds[item.kind],item.enabled?(item.price==null?'Вне продажи':item.price+' монет'):'Черновик'].join(' · '),'muted small'),
-        layout('toolbar',item.assetHash&&button('Предпросмотр',()=>preview(item)),canEdit()&&button('Редактировать',()=>edit(item)))));
+      const rows=items.map(item=>{
+        const status=item.archivedAt?'В архиве':item.requiredClientBuild?'Ждёт выпуска приложения':
+          item.enabled?(item.price==null?'Вне продажи':item.price+' монет'):'Черновик';
+        return layout('check-row',element('strong',{text:item.name}),
+          message([kinds[item.kind],status].join(' · '),'muted small'),
+          layout('toolbar',item.assetHash&&button('Предпросмотр',()=>preview(item)),canEdit()&&button('Редактировать',()=>edit(item)),
+            canEdit()&&(item.enabled||item.archivedAt)&&button(item.archivedAt?'Вернуть из архива':'В архив',()=>archive(item))));
+      });
       results.replaceChildren(...(rows.length?rows:[message('Предметы не найдены.')]));
     }
     search.addEventListener('input',refresh);
     choices.replaceChildren(search,results);
     refresh();
+    container.append(card('Стартовые питомцы',undefined,layout('stack-sm',data.pets.map(pet=>layout('check-row',
+      layout('stack-sm',element('strong',{text:pet.name}),message(pet.personality,'muted small')),
+      message(pet.enabled?'Доступен новым пользователям':'Скрыт при выборе'),
+      canEdit()&&button('Редактировать',()=>editStarter(pet)))))));
+  }
+
+  function archive(item) {
+    const archived=!item.archivedAt;
+    const title=archived?'Перенести предмет в архив':'Вернуть предмет из архива';
+    showAction(title,()=>proofForm(archived?'Предмет исчезнет из продажи. Владельцы смогут пользоваться им и дальше.':
+      'Предмет вернётся в каталог по сохранённым условиям продажи.',title,async proof=>{
+      await api(prefix+'/'+item.id+'/archive',{method:'PUT',body:{...proof,version:item.version,archived}});
+      actionDialog.close();
+      await render('Статус предмета обновлён.');
+    }));
+  }
+
+  function editStarter(pet) {
+    const name=field(['name','Имя','required'],pet.name);
+    const personality=field(['personality','Характер','memo'],pet.personality);
+    const enabled=field(['enabled','Доступен новым пользователям','checkbox'],pet.enabled);
+    showAction('Редактировать питомца',()=>form([name.node,personality.node,enabled.node],()=>{
+      const body={name:name.get(),personality:personality.get(),enabled:enabled.get(),version:pet.version};
+      showAction('Сохранить питомца',()=>proofForm('Изменения вступят в силу при следующем открытии списка питомцев. Уже выбранный питомец останется у владельца.',
+        'Сохранить',async proof=>{
+          await api('/work/pets/starters/'+pet.id,{method:'PUT',body:{...body,...proof}});
+          actionDialog.close();
+          await render('Питомец обновлён.');
+        }));
+    }));
   }
 
   function edit(data={},nextFits) {
@@ -108,9 +150,14 @@ export function petShop(ui, controls) {
     currentKind.addEventListener('change',slotOptions);
     const file=element('input',{attrs:{type:'file',accept:'.webp,image/webp','aria-label':'Изображение WebP'}});
     const rights=field(['rightsConfirmed','Я могу использовать это изображение','checkbox'],false);
+    const partner=lookup('partnerId','Партнёрская программа','pet-partners',data.partnerId,data.partnerId,true);
+    const event=lookup('eventId','Мероприятие','events',data.eventId,data.eventName,true);
+    const build=field(['requiredClientBuild','Номер будущей сборки Android','number'],data.requiredClientBuild);
+    const links=element('details',{className:'stack-sm'},element('summary',{text:'Мероприятие, партнёр или будущая версия'}),
+      layout('stack-sm',event.node,partner.node,build.node,message('Предмет для будущей версии сохраните как черновик.')));
     const panel=form([
       ...Object.values(controls).map(value=>value.node),slotBox,
-      element('label',{text:'Изображение WebP'},file),rights.node,
+      element('label',{text:'Изображение WebP'},file),rights.node,links,
       nextFits && message('Посадка обновлена. Сохраните её вместе с предметом.'),
     ],async()=>{
       const body=Object.fromEntries(Object.entries(controls).map(([name,control])=>[name,control.get()]));
@@ -118,7 +165,8 @@ export function petShop(ui, controls) {
       if (!body.category) body.category=body.kind;
       const initial=slot?.get();
       const sameSlot=initial===data.slots?.[0];
-      Object.assign(body,{version:data.version??'',slots:sameSlot?(data.slots??[]):initial?[initial]:[],partnerId:data.partnerId??null});
+      Object.assign(body,{version:data.version??'',slots:sameSlot?(data.slots??[]):initial?[initial]:[],
+        eventId:event.get(),partnerId:partner.get(),requiredClientBuild:build.get()});
       if(nextFits) body.fits=nextFits;
       if(file.files[0]) {
         body.art=await fileData(file.files[0]);
@@ -177,6 +225,11 @@ export function petShop(ui, controls) {
   async function preview(item) {
     const panel=layout('stack-sm',message('Загружаем предпросмотр…'));
     showAction('Предпросмотр · '+item.name,()=>panel);
+    if(item.kind==='decor') {
+      try { await previewRoom(panel,item); }
+      catch(error) { panel.replaceChildren(message(error.message,'notice error','alert')); }
+      return;
+    }
     if(item.kind!=='wear') {
       panel.replaceChildren(element('img',{className:'product-preview',attrs:{src:artwork(item.assetHash),alt:item.name}}));
       return;
@@ -228,6 +281,53 @@ export function petShop(ui, controls) {
     } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
   }
 
+  async function previewRoom(panel,item) {
+    const artworkImage=await bitmap(artwork(item.assetHash));
+    const positions=item.slots.filter(slot=>Object.hasOwn(roomAreas,slot));
+    if(!positions.length) throw new Error('В карточке предмета укажите место размещения');
+    const selector=field(['slot','Место в комнате','select',Object.fromEntries(positions.map(slot=>[slot,slots[slot]]))],positions[0]);
+    const canvas=element('canvas',{className:'pet-canvas',attrs:{width:360,height:420,'aria-label':'Размещение в комнате'}});
+    const context=canvas.getContext('2d');
+    function paint() {
+      const current=selector.get();
+      const [x,y,width,height]=roomAreas[current];
+      const surface=current==='wallpaper'||current==='flooring';
+      context.fillStyle='#b9bca3';
+      context.fillRect(0,0,360,282);
+      context.fillStyle='#ad8865';
+      context.fillRect(0,282,360,138);
+      if(surface) {
+        context.save();
+        context.beginPath();
+        context.rect(x,y,width,height);
+        context.clip();
+        const tileHeight=72*artworkImage.height/artworkImage.width;
+        for(let top=y;top<y+height;top+=Math.max(1,tileHeight)) {
+          for(let left=x;left<width;left+=72) context.drawImage(artworkImage,left,top,72,tileHeight);
+        }
+        context.restore();
+      }
+      context.fillStyle='#684b3a';
+      context.fillRect(44,121,215,5);
+      context.fillRect(44,164,215,6);
+      context.fillRect(17,284,83,8);
+      context.fillRect(28,292,5,50);
+      context.fillRect(84,292,5,50);
+      context.fillRect(278,134,74,191);
+      if(!surface) {
+        const scale=Math.min(width/artworkImage.width,height/artworkImage.height);
+        const w=artworkImage.width*scale,h=artworkImage.height*scale;
+        context.drawImage(artworkImage,x+(width-w)/2,y+height-h,w,h);
+      }
+      context.strokeStyle='#2e4935';
+      context.strokeRect(x+.5,y+.5,width-1,height-1);
+    }
+    panel.replaceChildren(positions.length>1?selector.node:message(slots[positions[0]]),canvas,
+      message('Схема показывает место и размер предмета в комнате.','muted small'));
+    selector.node.addEventListener('change',paint);
+    paint();
+  }
+
   async function userWallet(data) {
     const content=layout('stack-sm',message('Загружаем операции…'));
     showAction('Кошелёк · '+data.name,()=>content);
@@ -259,11 +359,36 @@ export function petShop(ui, controls) {
     if(!latest()) return;
     const totals=layout('checks',Object.entries({credited:'Начислено',debited:'Потрачено',balance:'Всего в кошельках'}).map(([key,label])=>
       layout('check-row',element('span',{text:label}),element('strong',{text:new Intl.NumberFormat('ru-RU').format(ledger.totals[key])}))));
-    const rows=ledger.items.map(entry=>layout('check-row',link('users',entry.name,undefined,entry.userId),
-      message(time(entry.createdAt)+' · '+(reasons[entry.reason]??'Операция')),
-      element('strong',{text:(entry.amount>0?'+':'')+entry.amount})));
+    const row=(entry,description)=>layout('check-row',link('users',entry.name,undefined,entry.userId),
+      message(time(entry.createdAt)+' · '+description),
+      element('strong',{text:(entry.amount>0?'+':'')+entry.amount}));
+    const rows=ledger.items.map(entry=>row(entry,reasons[entry.reason]??'Операция'));
+    const flagged=ledger.transactions.map(entry=>row(entry,entry.flag==='large'?'От 1 000 монет':'Три корректировки за день или больше'));
+    const purchases=ledger.purchases.map(item=>layout('check-row',element('strong',{text:item.name}),
+      message(item.price===null?'Вне продажи':item.price+' монет'),message('Покупок за 30 дней: '+item.purchases)));
+    const labels={checkin:'Первая запись дня',savedVenue:'Первое сохранение заведения',wishlist:'Первое добавление в список «Хочу попробовать»'};
+    const sources=Object.entries(labels).map(([key,label])=>layout('check-row',message(label),
+      element('strong',{text:ledger.sources[key]?'Включено':'Выключено'})));
     container.replaceChildren(card('Монеты платформы',undefined,totals),
-      card('Последние операции',undefined,...(rows.length?rows:[message('Операций пока нет.')])));
+      card('Источники начислений',session().editable.includes('wallet')&&button('Настроить',()=>editSources(ledger.sources,labels)),sources),
+      card('Популярные покупки',undefined,purchases.length?purchases:message('Покупок пока нет.')),
+      card('Операции для проверки',undefined,flagged.length?flagged:message('Крупных и повторных корректировок за 30 дней не найдено.')),
+      card('Последние операции',undefined,rows.length?rows:message('Операций пока нет.')));
+  }
+
+  function editSources(current,labels) {
+    const fields=Object.entries(labels).map(([name,label])=>[name,field([name,label,'checkbox'],current[name])]);
+    const reason=field(['reason','Причина изменения','required']);
+    showAction('Настроить начисления',()=>form([...fields.map(([,control])=>control.node),reason.node],()=>{
+      const changes=Object.fromEntries(fields.map(([name,control])=>[name,control.get()]));
+      const body={...changes,version:current.version,reason:reason.get()};
+      showAction('Подтвердить изменение начислений',()=>proofForm('Новые правила вступят в силу сразу. Существующие балансы и дневной предел сохранятся.',
+        'Сохранить',async proof=>{
+          await api('/work/wallet/sources',{method:'PUT',body:{...body,...proof}});
+          actionDialog.close();
+          await render('Источники начислений обновлены.');
+        }));
+    }));
   }
   return {page,edit,walletPage,userWallet};
 }

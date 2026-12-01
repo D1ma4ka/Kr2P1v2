@@ -3,12 +3,14 @@ import {createHash} from 'node:crypto';
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {ApiError, conflict, notFound} from '../http/errors.js';
+import {publishedEvent} from '../discovery/visibility.js';
 
 export const wearSlots = ['head','face','torso_base','torso_outer','neck','wrist','accessory','effect','legs','footwear'];
 export const shelfSlots = ['shelf_slot_01','shelf_slot_02','shelf_slot_03','shelf_slot_04'];
 export const decorSlots = [...shelfSlots,'wall_left',
   'wall_center','wall_right','table_top','floor_left','floor_right','lighting','wallpaper','flooring'];
-type Economy = {version:number; reward:number; opening_balance:number; daily_limit:number|null; removal_policy:string};
+type Economy = {version:number; reward:number; opening_balance:number; daily_limit:number|null; removal_policy:string;
+ allow_checkin:boolean;allow_saved_venue:boolean;allow_wishlist:boolean};
 type Definition = {id:string; kind:string; price:number|null; slots:string[]; compatible_pets:string[]; fits:Record<string,unknown>|null; shelf_slots:string[]; enabled:boolean};
 type Queryable = pg.Pool | pg.PoolClient;
 function fitsPet(item:Definition,pet:string) {
@@ -83,7 +85,8 @@ export async function creditActivity(db:pg.PoolClient,user:string,source:'checki
     AND created_at < date_trunc('day',now(),'UTC') + interval '24 hours'
   ) AS awarded`,[user])).rows[0]!;
   // The event remains consumed even if the day's award was already granted.
-  const enabled=settings.reward===2 && (settings.daily_limit===null || settings.daily_limit>=2);
+  const allowed={checkin:settings.allow_checkin,save_venue:settings.allow_saved_venue,wishlist:settings.allow_wishlist};
+  const enabled=allowed[source]&&settings.reward===2 && (settings.daily_limit===null || settings.daily_limit>=2);
   await entry(db,user,source,eventId,enabled && !awarded ? 2 : 0,settings.version);
 }
 export async function adopt(pool:pg.Pool,user:string,definition:string,name:string) {
@@ -139,21 +142,23 @@ export async function state(pool:pg.Pool,user:string) {
      JOIN kra_items i ON i.id=p.item_id JOIN kra_item_definitions d ON d.id=i.definition_id
      WHERE p.user_id=$1 AND d.enabled) AS decor`,[user])).rows[0]!;
 }
-export async function catalog(pool:pg.Pool) {
+export async function catalog(pool:pg.Pool,allowTest=false) {
   const {rows}=await pool.query(`SELECT id,name,kind,category,rarity,price,slots,render,
    compatible_pets AS "compatiblePets",asset_version AS "assetVersion",
    CASE WHEN enabled THEN asset_hash END AS "assetHash",series,partner_id AS "partnerId",
    enabled, transferable, collectible, shelf_slots AS "shelfSlots",
+   CASE WHEN enabled THEN (SELECT e.id FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id
+    WHERE e.id=kra_item_definitions.event_id AND (${publishedEvent}) AND (v.id IS NULL OR NOT v.is_test OR $1)) END AS "eventId",
    CASE WHEN enabled THEN fits END AS fits, shop_order AS "shopOrder",
    available_from AS "availableFrom",available_until AS "availableUntil",
-   enabled AND (available_from IS NULL OR available_from<=now())
+   enabled AND archived_at IS NULL AND (available_from IS NULL OR available_from<=now())
     AND (available_until IS NULL OR available_until>now()) AND price IS NOT NULL AS "forSale"
-   FROM kra_item_definitions ORDER BY kind,shop_order NULLS LAST,price NULLS LAST,id`);
+   FROM kra_item_definitions ORDER BY kind,shop_order NULLS LAST,price NULLS LAST,id`,[allowTest]);
   const {rows:campaigns}=await pool.query(`SELECT r.item_id AS "itemId",r.partner_id AS "partnerId",
     r.event_id AS "eventId",r.campaign_id AS "campaignId",greatest(min(r.starts_at),d.available_from) AS "availableFrom",
     least(max(r.ends_at),d.available_until) AS "availableUntil",'confirmed_attendance' AS requirement,
     CASE
-      WHEN NOT bool_or(r.enabled AND d.enabled) THEN 'disabled'
+      WHEN NOT bool_or(r.enabled AND d.enabled AND d.archived_at IS NULL) THEN 'disabled'
       WHEN bool_or(r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND
         (d.available_from IS NULL OR d.available_from<=now()) AND
         (d.available_until IS NULL OR d.available_until>now())) THEN
@@ -196,8 +201,8 @@ export async function purchase(pool:pg.Pool,user:string,key:string,definition:st
     const old=await oldAction(db,user,key,'purchase',definition);
     if(old) return {itemId:old};
     const row=(await db.query<Definition>(`SELECT * FROM kra_item_definitions WHERE id=$1
-      AND enabled AND price IS NOT NULL AND (available_from IS NULL OR available_from<=now())
-      AND (available_until IS NULL OR available_until>now())`,[definition])).rows[0];
+      AND enabled AND archived_at IS NULL AND price IS NOT NULL AND (available_from IS NULL OR available_from<=now())
+      AND (available_until IS NULL OR available_until>now()) FOR SHARE`,[definition])).rows[0];
     if(!row || row.price===null) throw notFound();
     if(balance<row.price) throw new ApiError(409,'INSUFFICIENT_KC','Недостаточно KrapiCoin');
     if(row.kind==='wear') {
@@ -265,11 +270,11 @@ export async function redeem(pool:pg.Pool,user:string,code:string,allowTest:bool
       campaign_id:string; test_only:boolean;
     }>(`
       SELECT r.id,r.item_id,r.supply,r.partner_id,r.event_id,r.campaign_id,r.test_only,
-        r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND d.enabled
+        r.enabled AND r.starts_at<=now() AND r.ends_at>now() AND d.enabled AND d.archived_at IS NULL
         AND (d.available_from IS NULL OR d.available_from<=now())
         AND (d.available_until IS NULL OR d.available_until>now()) AS active
       FROM kra_partner_rewards r JOIN kra_item_definitions d ON d.id=r.item_id
-      WHERE r.code_hash=$1 AND (NOT r.test_only OR $2)`,[hash,allowTest])).rows[0];
+      WHERE r.code_hash=$1 AND (NOT r.test_only OR $2) FOR SHARE OF d`,[hash,allowTest])).rows[0];
     if(!row) throw notFound();
     const campaign=[row.partner_id,row.event_id,row.campaign_id,row.item_id];
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(campaign)]);

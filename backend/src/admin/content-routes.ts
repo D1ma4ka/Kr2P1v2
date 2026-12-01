@@ -8,8 +8,9 @@ import {confirmAdmin,type Credentials} from './auth.js';
 import {proofFields} from './team-routes.js';
 import {saveBadge,saveEvent,type BadgeInput,type EventInput} from '../discovery/repository.js';
 import {adjustWallet,artwork,decorSlots,history,wearSlots} from '../pets/repository.js';
-import {petItem,savePetItem,shopList,type ItemInput} from './pet-editor.js';
+import {archivePetItem,petItem,savePetItem,saveStarterPet,shopList,type ItemInput,type PetDefinitionInput} from './pet-editor.js';
 import {badgeCategories,badgeConditions,badgeRarities,previewBadgeRule,saveBadgeRule,type BadgeRuleInput} from './badge-editor.js';
+import {rewardSources,updateRewardSources,walletReview,type RewardSources} from './wallet-controls.js';
 
 const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
@@ -130,14 +131,37 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
   requireSection(await current(req),'pets');
   return petItem(pool,req.params.id);
  });
+ app.get<{Querystring:{q?:string}}>(base+'/pets/partners',{schema:{...schema,querystring:s.object({q:{type:'string',maxLength:100}},[])}},async req=>{
+  requireSection(await current(req),'pets');
+  const {rows}=await pool.query(`SELECT DISTINCT partner_id AS id,partner_id AS title,'active' AS state FROM kra_partner_rewards
+    WHERE (NOT test_only OR $2) AND strpos(lower(partner_id),lower($1))>0 ORDER BY title LIMIT 8`,[req.query.q?.trim()??'',allowTest]);
+  return {items:rows};
+ });
  app.put<{Params:{id:string};Body:ItemInput&Credentials}>(base+'/pets/shop/:id',{
   bodyLimit:1_450_000,schema:{...schema,params:s.object({id:petId}),body:s.object({...itemData,...proofFields,
+   eventId:nullable(s.uuid),requiredClientBuild:nullable({type:'integer',minimum:1,maximum:999999999}),
    art:{type:'string',maxLength:1_398_104,pattern:'^[A-Za-z0-9+/]+={0,2}$'},rightsConfirmed:{type:'boolean'},
    fits:s.object({starter_hop:fit,starter_cap:fit,starter_bottle:fit,starter_nettle:fit,starter_tap:fit},[])},
    [...Object.keys(itemData),'password','code'])}},async req=>{
   const actor=editable(await current(req),'pets');
   await confirm(req,actor,req.body);
-  return savePetItem(pool,actor,req.params.id,req.body);
+  return savePetItem(pool,actor,req.params.id,req.body,allowTest);
+ });
+ app.put<{Params:{id:string};Body:Credentials&{version:string;archived:boolean}}>(base+'/pets/shop/:id/archive',{
+  schema:{...schema,params:s.object({id:petId}),body:s.object({...proofFields,
+    version:{type:'string',pattern:'^[0-9]{1,10}$'},archived:{type:'boolean'}})},
+ },async req=>{
+  const actor=editable(await current(req),'pets');
+  await confirm(req,actor,req.body);
+  return archivePetItem(pool,actor,req.params.id,req.body.version,req.body.archived);
+ });
+ app.put<{Params:{id:string};Body:Credentials&PetDefinitionInput}>(base+'/pets/starters/:id',{
+  schema:{...schema,params:s.object({id:petId}),body:s.object({...proofFields,version:{type:'string',pattern:'^[0-9]{1,10}$'},
+   name:text(80),personality:text(250),enabled:{type:'boolean'}})},
+ },async req=>{
+  const actor=editable(await current(req),'pets');
+  await confirm(req,actor,req.body);
+  return saveStarterPet(pool,actor,req.params.id,req.body);
  });
  app.get<{Params:{id:string}}>(base+'/users/:id/wallet',{schema:reportSchema},async req=>{
   const actor=await current(req);
@@ -156,13 +180,22 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
  });
  app.get(base+'/wallet',{schema},async req=>{
   requireSection(await current(req),'wallet');
-  const [balance,entries]=await Promise.all([
+  const [balance,entries,sources,review]=await Promise.all([
    pool.query(`SELECT (SELECT coalesce(sum(balance),0) FROM kra_wallets)::text AS balance,
     coalesce(sum(amount) FILTER (WHERE amount>0),0)::text AS credited,
     abs(coalesce(sum(amount) FILTER (WHERE amount<0),0))::text AS debited FROM kra_wallet_entries`),
    pool.query(`SELECT w.reason,w.amount,w.note,w.id::text,w.created_at AS "createdAt",w.user_id AS "userId",u.display_name AS name
     FROM kra_wallet_entries w JOIN users u ON u.id=w.user_id ORDER BY w.id DESC LIMIT 50`),
+   rewardSources(pool),walletReview(pool),
   ]);
-  return {totals:balance.rows[0],items:entries.rows};
+  return {totals:balance.rows[0],items:entries.rows,sources,...review};
+ });
+ app.put<{Body:Credentials&RewardSources}>(base+'/wallet/sources',{
+  schema:{...schema,body:s.object({...proofFields,version:s.version,reason:text(1000),checkin:{type:'boolean'},
+   savedVenue:{type:'boolean'},wishlist:{type:'boolean'}})},
+ },async req=>{
+  const actor=editable(await current(req),'wallet');
+  await confirm(req,actor,req.body);
+  return updateRewardSources(pool,actor,req.body);
  });
 }

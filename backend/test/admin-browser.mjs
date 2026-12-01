@@ -305,7 +305,8 @@ try {
   const artHash=createHash('sha256').update(thumb).digest('hex');
   await db.pool.query('INSERT INTO kra_art(hash,bytes) VALUES($1,$2)',[artHash,thumb]);
   await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,slots,render,asset_hash)
-    VALUES('browser_preview_hat','Образец посадки','wear','wear','common',ARRAY['head'],'{"displayWidth":160}',$1)`,[artHash]);
+    VALUES('browser_preview_hat','Образец посадки','wear','wear','common',ARRAY['head'],'{"displayWidth":160}',$1),
+      ('browser_preview_cup','Памятный кубок','decor','cup','rare',ARRAY['shelf_slot_01','shelf_slot_04'],'{}',$1)`,[artHash]);
   await page.getByRole('link',{name:'Питомцы',exact:true}).click();
   const item=page.locator('.check-row').filter({hasText:'Образец посадки'});
   await item.getByRole('button',{name:'Предпросмотр',exact:true}).click();
@@ -326,6 +327,33 @@ try {
   }
   assert.equal(snapshots.size,5);
   await screenshot('pet-fitting');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  const starters=page.getByRole('heading',{name:'Стартовые питомцы',exact:true}).locator('..').locator('..');
+  assert.equal(await starters.getByText('Доступен новым пользователям',{exact:true}).count(),5);
+  await starters.locator('.check-row').filter({hasText:'Хмель'}).getByRole('button',{name:'Редактировать',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Имя',{exact:true}).inputValue(),'Хмель');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  const cup=page.locator('.check-row').filter({hasText:'Памятный кубок'});
+  await cup.getByRole('button',{name:'Предпросмотр',exact:true}).click();
+  const room=dialog.getByLabel('Размещение в комнате',{exact:true});
+  await room.waitFor();
+  const before=await room.evaluate(canvas=>canvas.toDataURL());
+  await dialog.getByLabel('Место в комнате',{exact:true}).selectOption('shelf_slot_04');
+  assert.notEqual(await room.evaluate(canvas=>canvas.toDataURL()),before);
+  await screenshot('pet-room-preview');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await cup.getByRole('button',{name:'В архив',exact:true}).click();
+  await dialog.getByText('Владельцы смогут пользоваться им и дальше.',{exact:false}).waitFor();
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await page.getByRole('link',{name:'KrapiCoin',exact:true}).click();
+  await heading('Монеты платформы').waitFor();
+  await heading('Операции для проверки').waitFor();
+  await page.getByRole('button',{name:'Настроить',exact:true}).click();
+  await dialog.getByLabel('Первая запись дня',{exact:true}).uncheck();
+  await dialog.getByLabel('Причина изменения',{exact:true}).fill('Проверка формы на тестовом стенде');
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await heading('Подтвердить изменение начислений').waitFor();
+  await screenshot('wallet-sources');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Настройки платформы',exact:true}).click();
   await page.getByRole('button',{name:'Изменить настройки',exact:true}).click();
