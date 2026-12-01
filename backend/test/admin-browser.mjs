@@ -400,7 +400,9 @@ try {
   await screenshot('badge-rule-preview');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
 
-  const thumb=await sharp({create:{width:24,height:16,channels:4,background:'#77a953'}}).webp().toBuffer();
+  const stripe=await sharp({create:{width:8,height:16,channels:4,background:'#77a953'}}).png().toBuffer();
+  const thumb=await sharp({create:{width:24,height:16,channels:4,background:{r:0,g:0,b:0,alpha:0}}})
+    .composite([{input:stripe,top:0,left:0},{input:stripe,top:0,left:16}]).webp({lossless:true}).toBuffer();
   const artHash=createHash('sha256').update(thumb).digest('hex');
   await db.pool.query('INSERT INTO kra_art(hash,bytes) VALUES($1,$2)',[artHash,thumb]);
   await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,slots,render,asset_hash)
@@ -426,6 +428,32 @@ try {
   }
   assert.equal(snapshots.size,5);
   await screenshot('pet-fitting');
+  await petPicker.selectOption('starter_hop');
+  await dialog.getByLabel('Маска прозрачности',{exact:true}).check();
+  await page.waitForFunction(()=>{
+    const canvas=document.querySelector('canvas.alpha-mask');
+    if(!canvas) return false;
+    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    let transparent=false, filled=false;
+    for(let i=0;i<data.length;i+=4) {
+      if(data[i+3]===0) transparent=true;
+      if(data[i+3]===255) {
+        if(data[i]!==53||data[i+1]!==71||data[i+2]!==53) return false;
+        filled=true;
+      }
+    }
+    if(!transparent||!filled) return false;
+    return Array.from({length:canvas.height},(_,y)=>y).some(y=>{
+      let runs=0, previous=false;
+      for(let x=0;x<canvas.width;x++) {
+        const opaque=data[(y*canvas.width+x)*4+3]>127;
+        if(opaque&&!previous) runs++;
+        previous=opaque;
+      }
+      return runs===2;
+    });
+  });
+  await screenshot('pet-alpha-mask');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   const starters=page.getByRole('heading',{name:'Стартовые питомцы',exact:true}).locator('..').locator('..');
   assert.equal(await starters.getByText('Доступен новым пользователям',{exact:true}).count(),5);

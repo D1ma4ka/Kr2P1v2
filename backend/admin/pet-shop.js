@@ -182,8 +182,8 @@ export function petShop(ui, controls) {
     showAction(data.id?'Редактировать предмет':'Добавить предмет',()=>panel);
   }
 
-  async function draw(canvas,rig,item,parts,latest=()=>true) {
-    const base=await Promise.all(rig.layers.map(async layer=>({
+  async function draw(canvas,rig,item,parts,alphaMask,latest) {
+    const base=alphaMask?[]:await Promise.all(rig.layers.map(async layer=>({
       ...layer,bitmap:await bitmap('/admin/pet-preview/'+layer.src),
     })));
     const gear=await Promise.all(parts.map(async part=>{
@@ -220,6 +220,14 @@ export function petShop(ui, controls) {
       }
       context.restore();
     }
+    if(alphaMask) {
+      context.save();
+      context.setTransform(1,0,0,1,0,0);
+      context.globalCompositeOperation='source-in';
+      context.fillStyle='#354735';
+      context.fillRect(0,0,canvas.width,canvas.height);
+      context.restore();
+    }
   }
 
   async function preview(item) {
@@ -240,6 +248,7 @@ export function petShop(ui, controls) {
       const selection=element('select',{attrs:{'aria-label':'Питомец'}},Object.entries(known).map(([id,rig])=>
         element('option',{text:rig.name,attrs:{value:id}})));
       const canvas=element('canvas',{className:'pet-canvas',attrs:{width:360,height:360,'aria-label':'Посадка одежды'}});
+      const mask=field(['alphaMask','Маска прозрачности','checkbox'],false);
       const notice=message('');
       const settings=layout('stack-sm');
       let painting=0;
@@ -249,15 +258,25 @@ export function petShop(ui, controls) {
         const rig=known[id], slot=item.slots.find(slot=>rig.anchors[slot]);
         return slot?[{anchor:slot,render:{...baseRender,...item.render}}]:[];
       }
-      function animation() {
+      function repaint(id,parts) {
         const version=++painting;
+        const alpha=mask.get();
+        canvas.classList.toggle('alpha-mask',alpha);
+        return draw(canvas,known[id],item,parts,alpha,()=>version===painting);
+      }
+      function updatePreview() {
         const id=selection.value, parts=activeParts(id);
         const compatible=!item.compatiblePets?.length||item.compatiblePets.includes(id);
-        canvas.replaceChildren();
         notice.textContent=compatible && parts.length ? '' : 'Предмет не настроен для этого питомца.';
-        void draw(canvas,known[id],item,compatible?parts:[],()=>version===painting).catch(error=>{
+        const result=repaint(id,compatible?parts:[]);
+        const version=painting;
+        void result.catch(error=>{
           if(version===painting) notice.textContent=error.message;
         });
+        return {id,parts,compatible};
+      }
+      function animation() {
+        const {id,parts,compatible}=updatePreview();
         settings.replaceChildren();
         if(!canEdit()||!compatible) return;
         const anchorIds=Object.keys(known[id].anchors);
@@ -270,12 +289,13 @@ export function petShop(ui, controls) {
             if(Object.values(render).some(value=>value===null)) throw new Error('Заполните параметры посадки');
             drafts[id]=[{...parts[0],anchor:selectedAnchor.get(),render},...parts.slice(1)];
             dirty=true;
-            await draw(canvas,known[id],item,drafts[id]);
+            await repaint(id,drafts[id]);
             notice.textContent='Посадка обновлена для '+known[id].name+'.';
           },'Примерить')));
       }
       selection.addEventListener('change',animation);
-      panel.replaceChildren(element('label',{text:'Питомец'},selection),canvas,notice,settings,
+      mask.node.addEventListener('change',updatePreview);
+      panel.replaceChildren(element('label',{text:'Питомец'},selection),mask.node,canvas,notice,settings,
         ...(canEdit()?[button('Сохранить посадку',()=>dirty?edit(item,drafts):notice.textContent='Измените и примерьте посадку перед сохранением.')]:[]));
       animation();
     } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
