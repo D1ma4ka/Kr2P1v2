@@ -17,6 +17,7 @@ import {reportHistory,reportPriorities,reportReviewers,triageReport,type ReportT
 import {askReporter,questionHistory} from '../moderation/questions.js';
 import {restrictionHours,saveRestriction,type Restriction} from '../moderation/restrictions.js';
 import * as venues from '../venues/repository.js';
+import {changeVenuePhoto,venuePhotoList} from '../venues/photos.js';
 import {venueInput} from '../venues/routes.js';
 import * as menus from '../menus/repository.js';
 import {draftInput} from '../menus/routes.js';
@@ -108,20 +109,45 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
   if(media) {
     const imageParams=s.object({section:{type:'string',enum:['catalog','breweries','venues','events','badges']},id:s.uuid});
     type Attachment={section:MediaSection;id:string};
+    type ImageBody={contentType:string;file:string;source:string};
+    const imageBody={contentType:{type:'string',enum:['image/jpeg','image/png','image/webp']},
+      file:{type:'string',minLength:4,maxLength:6_990_508,pattern:'^[A-Za-z0-9+/]+={0,2}$'},
+      source:text(1000),rightsConfirmed:{type:'boolean',const:true}};
     app.get<{Params:Attachment}>(base+'/:section/:id/image',{schema:{hide:true,params:imageParams}},async(req,reply)=>{
       requireSection(await current(req),req.params.section);
       return reply.type('image/jpeg').send(await media.getCatalogImage(req.params.section,req.params.id,allowTest));
     });
-    app.post<{Params:Attachment;Body:{contentType:string;file:string;source:string}}>(base+'/:section/:id/image',{
-      bodyLimit:7*1024*1024,schema:{hide:true,params:imageParams,body:s.object({
-       contentType:{type:'string',enum:['image/jpeg','image/png','image/webp']},
-       file:{type:'string',minLength:4,maxLength:6_990_508,pattern:'^[A-Za-z0-9+/]+={0,2}$'},
-       source:text(1000),rightsConfirmed:{type:'boolean',const:true},
-      })}},async req=>{
+    app.post<{Params:Attachment;Body:ImageBody}>(base+'/:section/:id/image',{
+      bodyLimit:7*1024*1024,schema:{hide:true,params:imageParams,body:s.object(imageBody)}},async req=>{
         const actor=permitted(await current(req),req.params.section);
         return media.uploadCatalogImage(actor,req.params.section,req.params.id,allowTest,
           req.body.source.trim(),Buffer.from(req.body.file,'base64'),req.body.contentType);
       });
+    const photos=base+'/venues/:id/photos';
+    const photoParams=s.object({id:s.uuid,asset:s.uuid});
+    type Photo={id:string;asset:string};
+    app.get<{Params:{id:string}}>(photos,{schema},async req=>{
+      requireSection(await current(req),'venues');
+      return venuePhotoList(pool,req.params.id,allowTest);
+    });
+    app.get<{Params:Photo}>(photos+'/:asset',{schema:{...schema,params:photoParams}},async(req,reply)=>{
+      requireSection(await current(req),'venues');
+      return reply.type('image/jpeg').send(await media.getVenuePhoto(req.params.id,req.params.asset,allowTest));
+    });
+    app.post<{Params:{id:string};Body:ImageBody&{version:number}}>(photos,{
+      bodyLimit:7*1024*1024,schema:{...schema,body:s.object({...imageBody,version:s.version})},
+    },async req=>{
+      const actor=permitted(await current(req),'venues');
+      return media.uploadVenuePhoto(actor,req.params.id,allowTest,req.body.version,req.body.source.trim(),
+        Buffer.from(req.body.file,'base64'),req.body.contentType);
+    });
+    app.put<{Params:Photo;Body:Credentials&{version:number;hidden:boolean}}>(photos+'/:asset',{
+      schema:{...schema,params:photoParams,body:s.object({...proofFields,version:s.version,hidden:{type:'boolean'}})},
+    },async req=>{
+      const actor=permitted(await current(req),'venues');
+      await confirm(req,actor,req.body);
+      return changeVenuePhoto(pool,actor,req.params.id,allowTest,req.body.version,req.params.asset,req.body.hidden);
+    });
     app.get<{Params:{id:string}}>(base+'/reports/:id/photo',{schema},async(req,reply)=>{
       requireSection(await current(req),'reports');
       return reply.type('image/jpeg').send(await media.getReportedPhoto(req.params.id));

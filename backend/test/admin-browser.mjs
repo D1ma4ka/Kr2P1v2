@@ -304,6 +304,17 @@ try {
 
   const eventVenue=randomUUID();
   await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Место для браузерной проверки','bar','Тестоград','Синтетика','verified')",[eventVenue]);
+  await page.getByRole('link',{name:'Заведения',exact:true}).click();
+  await page.getByRole('link',{name:'Место для браузерной проверки',exact:true}).click();
+  await page.getByRole('button',{name:'Фотографии',exact:true}).click();
+  await dialog.getByRole('button',{name:'Добавить фото',exact:true}).click();
+  await dialog.getByLabel('Файл изображения',{exact:true}).setInputFiles({name:'gallery.png',mimeType:'image/png',buffer:sourceImage});
+  await dialog.getByLabel('Источник изображения',{exact:true}).fill('Снимок зала для проверки');
+  await dialog.getByLabel('У меня есть право использовать изображение',{exact:true}).check();
+  await dialog.getByRole('button',{name:'Сохранить изображение',exact:true}).click();
+  await dialog.getByRole('img',{name:'Фото заведения 1',exact:true}).waitFor();
+  await screenshot('venue-gallery');
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Мероприятия',exact:true}).click();
   await page.getByRole('button',{name:'Добавить мероприятие',exact:true}).click();
   await dialog.getByLabel('Название',{exact:true}).fill('Браузерное мероприятие');

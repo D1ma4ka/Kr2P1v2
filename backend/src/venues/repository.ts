@@ -92,10 +92,14 @@ export async function detail(pool:pg.Pool,user:string,id:string,allowTest:boolea
  ) AS saved FROM venues v LEFT JOIN media_assets ma ON ma.id=v.image_asset_id
  WHERE v.id=$1 AND v.status='verified' AND (NOT v.is_test OR $2)`,[id,allowTest,user])).rows[0];
  if(!row)throw notFound();
- const stats=(await pool.query(`SELECT count(*)::int AS "totalCheckins",count(c.rating_quarters)::int AS "ratedCheckins",(avg(c.rating_quarters)/4)::float8 AS "averageRating"
+ const [stats,photos]=await Promise.all([pool.query(`SELECT count(*)::int AS "totalCheckins",count(c.rating_quarters)::int AS "ratedCheckins",(avg(c.rating_quarters)/4)::float8 AS "averageRating"
  FROM checkins c JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id ${diary.joins}
- WHERE c.venue_id=$2 AND ${diary.active} AND ${diary.visible}`,[user,id])).rows[0];
- return {...row,statistics:{scope:'visible_to_viewer',...stats}};
+ WHERE c.venue_id=$2 AND ${diary.active} AND ${diary.visible}`,[user,id]),
+  pool.query<{id:string}>(`SELECT a.id FROM venue_photos p JOIN media_assets a ON a.id=p.media_id JOIN venues v ON v.id=p.venue_id
+    WHERE p.venue_id=$1 AND p.hidden_at IS NULL AND v.status='verified' AND NOT v.is_test
+     AND a.deleted_at IS NULL AND a.moderation_status='approved' ORDER BY p.sort_order LIMIT 8`,[id]),
+ ]);
+ return {...row,statistics:{scope:'visible_to_viewer',...stats.rows[0]},photoIds:photos.rows.map(photo=>photo.id)};
 }
 export async function changeSaved(pool:pg.Pool,user:string,id:string,saved:boolean,allowTest:boolean) {
  if (!saved) {

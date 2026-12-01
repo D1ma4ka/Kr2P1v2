@@ -427,10 +427,18 @@ export function platformWorkflows(ui) {
   }
 
   function editImage(section,data) {
+    imageEditor('Изображение карточки',data.imageSource,async body=>{
+      await api(route(section,data.id)+'/image',{method:'POST',body});
+      actionDialog.close();
+      await render('Изображение сохранено.');
+    });
+  }
+
+  function imageEditor(title,initialSource,save) {
     const file=element('input',{attrs:{type:'file',accept:'image/jpeg,image/png,image/webp',required:'','aria-label':'Файл изображения'}});
-    const source=field(['source','Источник изображения','required'],data.imageSource);
+    const source=field(['source','Источник изображения','required'],initialSource);
     const rights=field(['rights','У меня есть право использовать изображение','checkbox'],false);
-    showAction('Изображение карточки',()=>form([element('label',{text:'Файл изображения'},file),source.node,rights.node],async()=>{
+    showAction(title,()=>form([element('label',{text:'Файл изображения'},file),source.node,rights.node],async()=>{
       const selected=file.files[0];
       if(!selected||selected.size>5*1024*1024) throw new Error('Выберите изображение до 5 МБ');
       if(!rights.get()) throw new Error('Подтвердите права на использование изображения');
@@ -438,10 +446,41 @@ export function platformWorkflows(ui) {
       const bytes=new Uint8Array(await selected.arrayBuffer());
       let text='';
       for(let i=0;i<bytes.length;i+=8192) text+=String.fromCharCode(...bytes.subarray(i,i+8192));
-      await api(route(section,data.id)+'/image',{method:'POST',body:{contentType:selected.type,source:source.get(),file:btoa(text),rightsConfirmed:true}});
-      actionDialog.close();
-      await render('Изображение сохранено.');
+      await save({contentType:selected.type,source:source.get(),file:btoa(text),rightsConfirmed:true});
     },'Сохранить изображение'));
+  }
+
+  async function venuePhotos(venue) {
+    const path=route('venues',venue.id)+'/photos';
+    const body=layout('stack-sm',message('Загружаем фотографии…'));
+    showAction('Фотографии заведения',()=>body);
+    try {
+      const {items,version,editable}=await api(path);
+      const canChange=editable&&mayEdit('venues');
+      const images=items.map((item,index)=>layout('record',
+        element('img',{className:'venue-photo-thumb',attrs:{src:'/admin/api'+path+'/'+item.assetId,alt:'Фото заведения '+(index+1)}}),
+        layout('stack-sm',message(item.source),message(item.hiddenAt?'Скрыто':'В галерее','muted small')),
+        canChange&&button(item.hiddenAt?'Вернуть в галерею':'Скрыть фотографию',()=>change(item))));
+      const add=canChange&&items.filter(item=>!item.hiddenAt).length<8&&button('Добавить фото',()=>imageEditor('Добавить фото',null,async details=>{
+        await api(path,{method:'POST',body:{...details,version}});
+        await updated('Фото добавлено.');
+      }),'primary');
+      const mainPhoto=canChange&&button(venue.imageAssetId?'Заменить главное фото':'Добавить главное фото',()=>editImage('venues',venue));
+      body.replaceChildren(layout('toolbar',add,mainPhoto),...(images.length?images:[message('Дополнительных фотографий пока нет.')]));
+      function change(item) {
+        const hidden=!item.hiddenAt;
+        const title=hidden?'Скрыть фотографию':'Вернуть фотографию';
+        showAction(title,()=>proofForm(hidden?'Фото пропадёт из карточки заведения. Его можно вернуть в галерею.':
+          'Фото снова будет видно в карточке заведения.',title,async proof=>{
+          await api(path+'/'+item.assetId,{method:'PUT',body:{...proof,version,hidden}});
+          await updated(hidden?'Фото скрыто.':'Фото возвращено.');
+        }));
+      }
+      async function updated(notification) {
+        await render(notification);
+        if(actionDialog.open) await venuePhotos(venue);
+      }
+    } catch(error) {body.replaceChildren(message(error.message,'notice error','alert'));}
   }
 
   function recordSummary(section,data) {
@@ -466,7 +505,8 @@ export function platformWorkflows(ui) {
       actions.push(button('Проверка организации',()=>business.inspect(section,data.id)));
     const imageAllowed=session().catalogImages&&(['catalog','breweries','venues','events'].includes(section)||
       section==='badges'&&(data.editorRule||data.metric==='local_attendance'));
-    if(imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status)&&data.adminState!=='archived')
+    if(section==='venues'&&imageAllowed) actions.push(button('Фотографии',()=>venuePhotos(data)));
+    if(section!=='venues'&&imageAllowed&&mayEdit(section)&&!['merged','hidden'].includes(data.status)&&data.adminState!=='archived')
       actions.push(button(data.imageAssetId?'Заменить изображение':'Добавить изображение',()=>editImage(section,data)));
     const img=imageAllowed&&data.imageAssetId&&element('img',{className:'record-photo',
       attrs:{src:'/admin/api'+route(section,data.id)+'/image',alt:data.name??data.title}});
@@ -494,7 +534,8 @@ export function platformWorkflows(ui) {
   function cardHistory(items) {
     const labels={'position.save':'Позиция сохранена','catalog.image':'Изображение обновлено','catalog.merge':'Позиции объединены',
       'catalog.merge_restore':'Позиции разделены','venue.save':'Карточка заведения сохранена','brewery.save':'Карточка пивоварни сохранена',
-      'business.review':'Статус проверки организации изменён','business.representative_review':'Полномочия представителя проверены'};
+      'business.review':'Статус проверки организации изменён','business.representative_review':'Полномочия представителя проверены',
+      'venue.photo.add':'Фото добавлено','venue.photo.hide':'Фото скрыто','venue.photo.restore':'Фото восстановлено'};
     return card('История изменений',undefined,...items.map(item=>layout('check-row',
       element('span',{text:(labels[item.action]??'Карточка обновлена')+' · '+localTime(item.createdAt)}),
       element('span',{text:item.reason??'',className:'muted small'}))));

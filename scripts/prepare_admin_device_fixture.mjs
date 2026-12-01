@@ -50,8 +50,8 @@ try {
   description:null,source,verified:true,socialLinks:{telegram:registry.breweryTelegram}});
  await write('/work/catalog/'+positionId,{version:'',name:registry.positionName,breweryId,styleName:null,abv:5,ibu:null,
   description:null,packaging:'Банка',volumeMl:500,edition:null,variant:null,source,barcodes:[],published:true});
- await write('/work/venues/'+venueId,{version:0,name:registry.venueName,type:'bar',city:'Тестоград',country:null,address:null,source,
-  latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,testOnly:true,
+ const venue=await write('/work/venues/'+venueId,{version:0,name:registry.venueName,type:'bar',city:'Тестоград',country:null,address:null,source,
+  latitude:null,longitude:null,coordinatesSource:null,imageAssetId:null,imageSource:null,rightsConfirmed:false,testOnly:false,
   verified:true,openingHours:null,contacts:null,menuNotice:null,description:registry.venueDescription,operatingState:'temporary_closed'});
  const price=150;
  await write('/work/venues/'+venueId+'/menu',{expectedRevision:0,source,sections:[{id:sectionId,name:'Основное'}],
@@ -64,6 +64,12 @@ try {
  await write('/work/events/'+breweryEventId,{version:0,venueId:null,breweryId,title:'Событие пивоварни',
   description:source,source,organizer:'Тестовый организатор',minimumAge:21,address:'Адрес с афиши',startsAt,endsAt,adminState:'published'});
  const eventPng=await sharp({create:{width:24,height:24,channels:3,background:'#5478a1'}}).png().toBuffer();
+ const photoIds=[];
+ for(let index=0;index<2;index++) {
+  const photo=await write('/work/venues/'+venueId+'/photos',{version:venue.version+index,
+   contentType:'image/png',file:eventPng.toString('base64'),source,rightsConfirmed:true},'POST');
+  photoIds.push(photo.id);
+ }
  const eventArt=await write('/work/events/'+breweryEventId+'/image',{
   contentType:'image/png',file:eventPng.toString('base64'),source,rightsConfirmed:true,
  },'POST');
@@ -107,7 +113,7 @@ try {
  await write('/work/reports/'+reportId+'/questions',{version:1,question},'POST');
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,
+  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,photoIds,
   photoId:photo.id,question,userId:f.a.id,accessToken:f.a.token,
  }),{flag:'wx',mode:0o600});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');

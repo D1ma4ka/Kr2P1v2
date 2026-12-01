@@ -39851,6 +39851,12 @@ paths:
                       - averageRating
                   saved:
                     type: boolean
+                  photoIds:
+                    type: array
+                    maxItems: 8
+                    items:
+                      type: string
+                      format: uuid
                 required:
                   - id
                   - name
@@ -39877,6 +39883,7 @@ paths:
                   - testOnly
                   - statistics
                   - saved
+                  - photoIds
         "400":
           description: Default Response
           content:

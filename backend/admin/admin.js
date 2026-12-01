@@ -51,6 +51,7 @@ const auditLabels = {
   'partner_campaign.create':'Создание партнёрской кампании','partner_campaign.pause':'Приостановка выдачи наград',
   'partner_campaign.resume':'Возобновление выдачи наград','partner_campaign.new_code':'Замена кода награды',
   'partner_campaign.attendance':'Подтверждение участия в событии',
+  'venue.photo.add':'Добавление фото заведения','venue.photo.hide':'Скрытие фото заведения','venue.photo.restore':'Возврат фото заведения',
   'sessions.revoke':'Завершение всех сеансов', confirm:'Подтверждение личности',
   'maintenance.enable':'Включение техработ','maintenance.disable':'Завершение техработ',
   'maintenance.rollback':'Возврат к прежнему режиму','environment.check':'Проверка окружения',

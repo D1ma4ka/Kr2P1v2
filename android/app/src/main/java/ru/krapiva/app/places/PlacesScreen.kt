@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -361,12 +362,35 @@ internal fun NearbyRadiusDialog(current: Int, onClose: () -> Unit, onSelect: (In
         ru.krapiva.app.account.ProfileLinks(row, organization = true)
         row.text("menuNotice")?.let { Text(it, color = KraPivaColors.Muted) }
         if (row.text("duplicateOf") != null) Text("Возможный дубликат отмечен модератором")
-        if(row.text("imageAssetId")!=null)ClubPhoto(api,row.text("imageAssetId"),"Фото заведения",Modifier.fillMaxWidth().height(180.dp))
-        else Text("Фото не предоставлено",color=KraPivaColors.Muted)
+        VenuePhotos(row, api)
         Text("Источник: ${row.getString("source")}",style=MaterialTheme.typography.bodySmall)
         row.text("coordinatesSource")?.let {Text("Координаты: $it",style=MaterialTheme.typography.bodySmall)}
         row.text("imageSource")?.let {Text("Фото: $it",style=MaterialTheme.typography.bodySmall)}
         row.optJSONObject("statistics")?.let {s->Text("По доступным вам записям: ${s.getInt("totalCheckins")} чекинов · ${s.getInt("ratedCheckins")} оценок")
             Text(if(s.isNull("averageRating"))"Нет оценок" else "Средняя оценка: ${DiaryNumbers.average(s.text("averageRating"))}")}
+    }
+}
+
+@Composable
+private fun VenuePhotos(row: JSONObject, api: AccountApi) {
+    val photos = buildList {
+        row.text("imageAssetId")?.let { add(it) }
+        row.optJSONArray("photoIds")?.let { gallery ->
+            for (index in 0 until gallery.length()) add(gallery.getString(index))
+        }
+    }.distinct()
+    if (photos.isEmpty()) {
+        Text("Фото не предоставлено", color = KraPivaColors.Muted)
+        return
+    }
+    if (photos.size == 1) {
+        ClubPhoto(api, photos.first(), "Фото заведения", Modifier.fillMaxWidth().height(180.dp))
+        return
+    }
+    Text("Фотографии заведения", style = MaterialTheme.typography.titleMedium)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(photos, key = { it }) { id ->
+            ClubPhoto(api, id, "Фото заведения ${photos.indexOf(id) + 1} из ${photos.size}", Modifier.width(240.dp).height(160.dp))
+        }
     }
 }

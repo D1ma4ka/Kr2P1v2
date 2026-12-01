@@ -8,6 +8,7 @@ import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
 import {requirePublishing} from '../moderation/restrictions.js';
 import {publishedEvent} from '../discovery/visibility.js';
+import {attachVenuePhoto,galleryVenue} from '../venues/photos.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
 const catalogTables = {catalog:'beer_positions',breweries:'breweries',venues:'venues',events:'discovery_events',badges:'badge_rules'} as const;
@@ -32,7 +33,7 @@ export class MediaService {
   if(this.inFlight>=2) throw new ApiError(429,'UPLOAD_BUSY','Повторите загрузку позже');
   this.inFlight++;
   const id=randomUUID(),key=`${id}-original.jpg`,thumbnailKey=`${id}-thumbnail.jpg`;
-  let databaseAttempted=false;
+  let commitAttempted=false;
   try {
    let data:Buffer,width:number,height:number,thumbnail:Buffer;
    try {
@@ -47,11 +48,14 @@ export class MediaService {
    } catch {throw new ApiError(422,'INVALID_IMAGE','Изображение повреждено или превышает ограничения');}
    await this.storage.put(key,data);
    await this.storage.put(thumbnailKey,thumbnail);
-   databaseAttempted=true;
-   return await transaction(this.pool,client=>write(client,{id,key,thumbnailKey,data,width,height}));
+   return await transaction(this.pool,async client=>{
+    const result=await write(client,{id,key,thumbnailKey,data,width,height});
+    commitAttempted=true;
+    return result;
+   });
   } catch(error) {
    // A lost COMMIT acknowledgement is ambiguous: retain files rather than destroy possibly committed data.
-   if(!databaseAttempted) await Promise.allSettled([this.storage.delete(key),this.storage.delete(thumbnailKey)]);
+   if(!commitAttempted) await Promise.allSettled([this.storage.delete(key),this.storage.delete(thumbnailKey)]);
    throw error;
   } finally {this.inFlight--;}
  }
@@ -77,6 +81,30 @@ export class MediaService {
   if(!rows[0]) throw notFound();
   return this.storage.get(rows[0].thumbnail_key);
  }
+ private async insertAdminAsset(client:pg.PoolClient,actor:AdminPrincipal,{id,key,thumbnailKey,data,width,height}:Stored) {
+  const {rows}=await client.query<Media>(`INSERT INTO media_assets(id,admin_owner_id,storage_key,thumbnail_key,content_type,
+   size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,'approved') RETURNING ${columns}`,
+  [id,actor.id,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
+  return rows[0]!;
+ }
+ async getVenuePhoto(id:string,asset:string,allowTest:boolean) {
+  const {rows:[photo]}=await this.pool.query(`SELECT a.thumbnail_key FROM venue_photos p JOIN media_assets a ON a.id=p.media_id
+   JOIN venues v ON v.id=p.venue_id WHERE p.venue_id=$1 AND p.media_id=$2 AND (NOT v.is_test OR $3)
+    AND a.deleted_at IS NULL AND a.moderation_status='approved'`,[id,asset,allowTest]);
+  if(!photo) throw notFound();
+  return this.storage.get(photo.thumbnail_key);
+ }
+ async uploadVenuePhoto(actor:AdminPrincipal,venueId:string,allowTest:boolean,version:number,source:string,input:Buffer,contentType:string) {
+  await authorizeOperator(this.pool,actor,'venues');
+  const venue=await galleryVenue(this.pool,venueId,allowTest);
+  if(venue.status==='hidden') throw notFound();
+  if(venue.version!==version) throw conflict();
+  return this.store(input,contentType,async(client,stored)=>{
+   const asset=await this.insertAdminAsset(client,actor,stored);
+   await attachVenuePhoto(client,actor,venueId,allowTest,version,asset.id,source);
+   return asset;
+  });
+ }
  async uploadCatalogImage(actor:AdminPrincipal,section:MediaSection,record:string,allowTest:boolean,source:string,
   input:Buffer,contentType:string) {
   await authorizeOperator(this.pool,actor,section);
@@ -86,20 +114,18 @@ export class MediaService {
    section==='badges'?" AND (editor_rule OR metric='local_attendance')":'';
   const args=section==='venues'||section==='events'?[record,allowTest]:[record];
   if(!(await this.pool.query(`SELECT id FROM ${table} WHERE id=$1${scope}`,args)).rowCount) throw notFound();
-  return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
+  return this.store(input,contentType,async (client,stored)=>{
    await authorizeOperator(client,actor,section);
    const previous=(await client.query(`SELECT image_asset_id,image_source FROM ${table} WHERE id=$1${scope} FOR UPDATE`,args)).rows[0];
    if(!previous) throw notFound();
-   const {rows}=await client.query<Media>(`INSERT INTO media_assets(id,admin_owner_id,storage_key,thumbnail_key,content_type,
-    size_bytes,width,height,sha256,moderation_status) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8,'approved') RETURNING ${columns}`,
-    [id,actor.id,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
+   const asset=await this.insertAdminAsset(client,actor,stored);
    const updates=section==='events'||section==='badges'?'version=version+1':section==='venues'?'updated_at=now(),version=version+1':'updated_at=now()';
-   await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,${updates} WHERE id=$1`,[record,id,source]);
+   await client.query(`UPDATE ${table} SET image_asset_id=$2,image_source=$3,${updates} WHERE id=$1`,[record,asset.id,source]);
    if(section==='badges') await client.query(`INSERT INTO badge_editor_versions(rule_id,version,snapshot)
     SELECT id,version,to_jsonb(b) FROM badge_rules b WHERE id=$1 AND editor_rule`,[record]);
    await auditOperator(client,actor,{action:'catalog.image',type:entityType[section],
-    id:record,reason:source,before:{imageAssetId:previous.image_asset_id},after:{imageAssetId:id}});
-   return rows[0]!;
+    id:record,reason:source,before:{imageAssetId:previous.image_asset_id},after:{imageAssetId:asset.id}});
+   return asset;
   });
  }
  async get(owner:string,id:string,thumbnail=false) {
@@ -109,6 +135,8 @@ export class MediaService {
        EXISTS(SELECT 1 FROM beer_positions bp JOIN beer_releases rel ON rel.id=bp.release_id JOIN breweries br ON br.id=rel.brewery_id WHERE bp.image_asset_id=a.id AND bp.status='verified' AND br.verification_status='verified')
        OR EXISTS(SELECT 1 FROM breweries br WHERE br.image_asset_id=a.id AND br.verification_status='verified')
        OR EXISTS(SELECT 1 FROM venues v WHERE v.image_asset_id=a.id AND v.status='verified' AND NOT v.is_test)
+       OR EXISTS(SELECT 1 FROM venue_photos vp JOIN venues v ON v.id=vp.venue_id WHERE vp.media_id=a.id
+        AND vp.hidden_at IS NULL AND v.status='verified' AND NOT v.is_test)
        OR EXISTS(SELECT 1 FROM discovery_events e LEFT JOIN venues v ON v.id=e.venue_id LEFT JOIN breweries b ON b.id=e.brewery_id
         WHERE e.image_asset_id=a.id AND ${publishedEvent}
          AND ((v.id IS NULL AND b.verification_status='verified') OR (v.status='verified' AND NOT v.is_test)))

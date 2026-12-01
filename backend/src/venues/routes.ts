@@ -36,7 +36,8 @@ export async function venueRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boo
   return req.query.includeCenters==='true'?{...directory,centers:await russianCityCenters(q)}:directory;
  });
  const stats=s.object({scope:{type:'string',const:'visible_to_viewer'},totalCheckins:{type:'integer'},ratedCheckins:{type:'integer'},averageRating:nullableNumber});
- app.get<{Params:{id:string}}>('/v1/venues/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({...venue.properties,statistics:stats,saved:{type:'boolean'}})}}},req=>r.detail(pool,req.userId,req.params.id,allowTest));
+ app.get<{Params:{id:string}}>('/v1/venues/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({...venue.properties,statistics:stats,
+  saved:{type:'boolean'},photoIds:{type:'array',maxItems:8,items:s.uuid}})}}},req=>r.detail(pool,req.userId,req.params.id,allowTest));
  for(const method of ['PUT','DELETE'] as const) app.route<{Params:{id:string}}>({
   method,url:'/v1/me/saved-venues/:id',
   schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({saved:{type:'boolean'}})}},

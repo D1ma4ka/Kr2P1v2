@@ -53,6 +53,11 @@ class AdminPlatformIntegrationTest {
                 assertEquals(fixture.getString("venueName"), venue.getString("name"))
                 assertEquals(fixture.getString("venueDescription"), venue.getString("description"))
                 assertEquals("temporary_closed", venue.getString("operatingState"))
+                val venuePhotos = venue.getJSONArray("photoIds")
+                assertEquals(fixture.getJSONArray("photoIds").toString(), venuePhotos.toString())
+                for (index in 0 until venuePhotos.length()) {
+                    assertTrue(api.bytes("v1/media/${venuePhotos.getString(index)}").isNotEmpty())
+                }
                 val brewery = api.json("v1/breweries/${fixture.getString("breweryId")}")
                 assertEquals(fixture.getString("breweryTelegram"), brewery.getJSONObject("socialLinks").getString("telegram"))
                 val menu = api.json("v1/venues/${fixture.getString("venueId")}/menu").getJSONObject("menu")
