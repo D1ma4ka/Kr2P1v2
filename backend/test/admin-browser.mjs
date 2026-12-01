@@ -28,6 +28,8 @@ const key = randomBytes(32), factor = randomBytes(20), password = randomBytes(24
 const config = readConfig({
   NODE_ENV:'test', LOG_LEVEL:'silent', KRAPIVA_ADMIN_ORIGIN:'http://127.0.0.1:3000',
   KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex'), KRAPIVA_ADMIN_ENVIRONMENT_LABEL:'Изолированный стенд',
+  KRAPIVA_ADMIN_VENUE_MAP:JSON.stringify({tileUrl:'https://tiles.example.invalid/{z}/{x}/{y}.png',
+    attribution:'Синтетическая карта',attributionUrl:'https://tiles.example.invalid/terms'}),
   KRAPIVA_ADMIN_ENVIRONMENTS:JSON.stringify([{id:'offline',label:'Недоступный стенд',stage:'test',origin:'http://127.0.0.1:9'}]),
 });
 let browser, app, lastStep = -1;
@@ -355,6 +357,39 @@ try {
   await dialog.getByRole('img',{name:'Фото заведения 1',exact:true}).waitFor();
   await screenshot('venue-gallery');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  const tileOrigin = 'https://tiles.example.invalid/**';
+  await page.route(tileOrigin,route=>route.fulfill({status:503,body:'Unavailable'}));
+  await page.getByRole('button',{name:'Редактировать',exact:true}).click();
+  await dialog.getByRole('button',{name:'Выбрать координаты на карте',exact:true}).click();
+  await dialog.getByText('Карта недоступна. Введите координаты вручную.',{exact:true}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Выбрать центр карты',exact:true}).isEnabled(),false);
+  assert.equal(await dialog.getByLabel('Широта',{exact:true}).isEditable(),true);
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await page.unroute(tileOrigin);
+  await page.route(tileOrigin,route=>route.fulfill({status:200,contentType:'image/png',body:sourceImage}));
+  await page.getByRole('button',{name:'Редактировать',exact:true}).click();
+  await dialog.getByLabel('Широта',{exact:true}).fill('55.7558');
+  await dialog.getByLabel('Долгота',{exact:true}).fill('37.6176');
+  await dialog.getByRole('button',{name:'Выбрать координаты на карте',exact:true}).click();
+  await dialog.getByText('Выберите точку на карте или нажмите «Выбрать центр карты».',{exact:true}).waitFor();
+  await dialog.getByRole('link',{name:'Синтетическая карта',exact:true}).waitFor();
+  const chooseCenter = dialog.getByRole('button',{name:'Выбрать центр карты',exact:true});
+  await chooseCenter.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await dialog.getByLabel('Широта',{exact:true}).inputValue(),'55.7558');
+  assert.equal(await dialog.getByLabel('Долгота',{exact:true}).inputValue(),'37.6176');
+  await dialog.getByRole('region',{name:'Карта выбора координат',exact:true}).click({position:{x:200,y:160}});
+  const latitude = Number(await dialog.getByLabel('Широта',{exact:true}).inputValue());
+  const longitude = Number(await dialog.getByLabel('Долгота',{exact:true}).inputValue());
+  assert.notEqual(latitude,55.7558);
+  assert.notEqual(longitude,37.6176);
+  assert.equal(await dialog.getByLabel('Источник координат',{exact:true}).inputValue(),'Карта: Синтетическая карта');
+  await screenshot('venue-map');
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual((await db.pool.query('SELECT latitude,longitude FROM venues WHERE id=$1',[eventVenue])).rows[0],
+    {latitude,longitude});
+  await page.unroute(tileOrigin);
   await page.getByRole('link',{name:'Мероприятия',exact:true}).click();
   await page.getByRole('button',{name:'Добавить мероприятие',exact:true}).click();
   await dialog.getByLabel('Название',{exact:true}).fill('Браузерное мероприятие');

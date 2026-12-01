@@ -1,11 +1,13 @@
 type Stage = 'local' | 'test' | 'production';
 export type AdminEnvironment = {id: string; label: string; origin: string; stage: Stage};
+type VenueMap = {tileUrl: string; origin: string; attribution: string; attributionUrl: string};
 export type AdminConfig = {
   current: AdminEnvironment;
   environments: AdminEnvironment[];
   totpKey: Buffer;
   timezone: string;
   androidRelease: {version: string; build: number} | null;
+  venueMap: VenueMap | null;
 };
 
 function environment(value: unknown): AdminEnvironment {
@@ -20,6 +22,25 @@ function environment(value: unknown): AdminEnvironment {
   if (url.origin !== origin || (url.protocol !== 'https:' && !(loopback && stage !== 'production' && url.protocol === 'http:')))
     throw new Error('Admin requires an HTTPS origin or a local loopback');
   return {id, label, origin, stage};
+}
+
+function readVenueMap(raw: string | undefined): VenueMap | null {
+  if (!raw) return null;
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== 'object' || parsed === null) throw new Error('Invalid admin venue map');
+  const {tileUrl, attribution, attributionUrl} = parsed as Partial<VenueMap>;
+  if (typeof tileUrl !== 'string' || tileUrl.length > 2000 || /[\s\\#]/.test(tileUrl) ||
+      !/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?\//i.test(tileUrl) ||
+      !['{z}','{x}','{y}'].every(part => tileUrl.split(part).length === 2) ||
+      /[{}]/.test(tileUrl.replace(/\{[zxy]\}/g,'0')) ||
+      typeof attribution !== 'string' || !attribution.trim() || attribution.length > 160 || /[\r\n]/.test(attribution) ||
+      typeof attributionUrl !== 'string' || attributionUrl.length > 2000 || /[\s\\]/.test(attributionUrl))
+    throw new Error('Invalid admin venue map');
+  const tiles = new URL(tileUrl.replace(/\{[zxy]\}/g,'0'));
+  const credits = new URL(attributionUrl);
+  if (credits.protocol !== 'https:' || credits.username || credits.password)
+    throw new Error('Admin venue map attribution requires an HTTPS URL without credentials');
+  return {tileUrl, origin:tiles.origin, attribution:attribution.trim(), attributionUrl:credits.href};
 }
 
 export function readAdminConfig(env: NodeJS.ProcessEnv, production: boolean): AdminConfig | undefined {
@@ -46,5 +67,6 @@ export function readAdminConfig(env: NodeJS.ProcessEnv, production: boolean): Ad
   if ((version || build) && (!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(version) || !/^[1-9][0-9]{0,8}$/.test(build)))
     throw new Error('Android release version and build must describe the same distributed APK');
   const androidRelease=version ? {version,build:Number(build)} : null;
-  return {current, environments, timezone, androidRelease, totpKey: Buffer.from(env.KRAPIVA_ADMIN_TOTP_KEY!, 'hex')};
+  const venueMap = readVenueMap(env.KRAPIVA_ADMIN_VENUE_MAP);
+  return {current, environments, timezone, androidRelease, venueMap, totpKey: Buffer.from(env.KRAPIVA_ADMIN_TOTP_KEY!, 'hex')};
 }

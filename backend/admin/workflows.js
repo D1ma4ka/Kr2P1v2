@@ -211,6 +211,24 @@ export function platformWorkflows(ui) {
           'Снять с публикации',save));
       } else await save();
     });
+    const mapConfig = section==='venues' && session().venueMap;
+    if (mapConfig) {
+      const inputs = Object.fromEntries(fields.map(([name,control])=>[name,control.node.querySelector('input')]));
+      const mapPanel = layout('stack-sm');
+      const open = button('Выбрать координаты на карте',async()=>{
+        open.disabled = true;
+        const status = message('Загружаем карту…','muted small','status');
+        mapPanel.replaceChildren(status);
+        try {
+          const {mountVenueMap} = await import('./venue-map.js');
+          if (mapPanel.isConnected && actionDialog.open) await mountVenueMap(ui,mapPanel,status,mapConfig,inputs);
+        } catch {
+          status.textContent = 'Карта недоступна. Введите координаты вручную.';
+          open.disabled = false;
+        }
+      });
+      inputs.coordinatesSource.closest('label').after(open,mapPanel);
+    }
     if(section==='badges') body.prepend(message('Медаль выдаётся после подтверждения участия в выбранном месте или мероприятии.'));
     if (section==='catalog' && data.variants>1 && !variantOf)
       body.prepend(message('Название, стиль и описание относятся ко всем упаковкам этого выпуска.','notice warning'));

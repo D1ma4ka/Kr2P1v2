@@ -22,6 +22,22 @@ test('admin authenticator matches HOTP vectors and validates the time window', (
   assert.throws(()=>readConfig({KRAPIVA_ADMIN_ORIGIN:'https://example.invalid/path',KRAPIVA_ADMIN_TOTP_KEY:'00'.repeat(32)}));
 });
 
+const venueMap = {tileUrl:'https://tiles.example.invalid/{z}/{x}/{y}.png?key=browser-test',
+  attribution:'Лицензированный поставщик',attributionUrl:'https://tiles.example.invalid/terms'};
+
+test('admin only accepts explicit HTTPS XYZ tiles and safe attribution', () => {
+  const env = {KRAPIVA_ADMIN_ORIGIN:'http://127.0.0.1:53000',KRAPIVA_ADMIN_TOTP_KEY:'00'.repeat(32)};
+  const configured = (values:Partial<typeof venueMap>) => readConfig({...env,KRAPIVA_ADMIN_VENUE_MAP:JSON.stringify({...venueMap,...values})}).admin?.venueMap;
+  assert.equal(readConfig(env).admin?.venueMap,null);
+  assert.deepEqual(configured({}),{...venueMap,origin:'https://tiles.example.invalid'});
+  for (const tileUrl of ['http://tiles.example.invalid/{z}/{x}/{y}',
+    'https://user:password@tiles.example.invalid/{z}/{x}/{y}','https://{z}.example.invalid/{x}/{y}',
+    'https://tiles.example.invalid/{z}/{x}/{z}','https://tiles.example.invalid/{z}/{x}/{y}/{s}',
+    'https://*.example.invalid/{z}/{x}/{y}','https://tiles.example.invalid;/{z}/{x}/{y}'])
+    assert.throws(()=>configured({tileUrl}),/Invalid admin venue map/);
+  assert.throws(()=>configured({attributionUrl:'javascript:alert(1)'}),/requires an HTTPS URL/);
+});
+
 test('admin protects data, searches permitted records, computes dates and safely rolls back maintenance', async t => {
   const db = await testDatabase();
   t.after(()=>db.close());
@@ -32,6 +48,7 @@ test('admin protects data, searches permitted records, computes dates and safely
   const key = randomBytes(32);
   const config = readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,
     KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex'),KRAPIVA_ADMIN_TIMEZONE:'Europe/Istanbul',
+    KRAPIVA_ADMIN_VENUE_MAP:JSON.stringify(venueMap),
     KRAPIVA_ANDROID_RELEASE_VERSION:'0.1.0-p10.10',KRAPIVA_ANDROID_RELEASE_BUILD:'3',
     KRAPIVA_ADMIN_ENVIRONMENTS:JSON.stringify([
       {id:'work',label:'Рабочее',stage:'production',origin:targetOrigin},
@@ -64,6 +81,9 @@ test('admin protects data, searches permitted records, computes dates and safely
   const response = await app.inject('/admin/');
   assert.equal(response.statusCode,200);
   assert.match(String(response.headers['content-security-policy']),/default-src 'none'/);
+  assert.match(String(response.headers['content-security-policy']),/img-src 'self' https:\/\/tiles\.example\.invalid;/);
+  assert.match(String(response.headers['content-security-policy']),/script-src 'self'; style-src 'self';/);
+  assert.equal((await app.inject('/admin/leaflet.js')).statusCode,200);
   assert.equal((await app.inject('/admin/probe')).json().id,'local');
   assert.equal((await app.inject({url:path('/session'),headers:{authorization:'Bearer '+token}})).statusCode,401);
   assert.equal((await app.inject({method:'POST',url:path('/login'),headers:{origin:'http://elsewhere.invalid'},
@@ -88,6 +108,8 @@ test('admin protects data, searches permitted records, computes dates and safely
   const get = (route:string,operatorCookie = cookie) => app.inject({url:path(route),headers:{cookie:operatorCookie}});
   const post = (route:string,payload:object,operatorCookie = cookie) => app.inject({method:'POST',url:path(route),headers:{cookie:operatorCookie,origin},payload});
   assert.equal((await get('/session')).json().role,'super_admin');
+  assert.equal((await get('/session')).json().venueMap.tileUrl,venueMap.tileUrl);
+  assert.equal((await get('/session',analystCookie)).json().venueMap,null);
   assert.equal((await get('/sections/users',analystCookie)).statusCode,403);
   assert.equal((await get('/audit',analystCookie)).statusCode,403);
   assert.deepEqual((await get('/search?q='+original.a.id,analystCookie)).json().items,[]);

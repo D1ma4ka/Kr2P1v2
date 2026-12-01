@@ -48,9 +48,10 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   const setCookie = (reply: FastifyReply, token: string, maxAge: number) => reply.header('Set-Cookie',
     `${cookieName}=${token}; Path=${cookiePath}; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`);
   const health = () => adminHealth(pool, media, mail);
+  const mapOrigin = config.venueMap ? ' '+config.venueMap.origin : '';
 
   app.addHook('onRequest', async (request, reply) => {
-    reply.header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    reply.header('Content-Security-Policy', `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'${mapOrigin}; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
     if (!['GET','HEAD','OPTIONS'].includes(request.method) && request.headers.origin !== config.current.origin)
       throw new ApiError(403, 'WRONG_ORIGIN', 'Откройте панель по её настроенному адресу');
@@ -72,6 +73,18 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   ] as const) {
     const bytes = await readFile(new URL(file, root));
     app.get(route, {schema}, (_request, reply) => reply.type(type).send(bytes));
+  }
+  if (config.venueMap) {
+    const mapAssets = [
+      ['/admin/venue-map.js', new URL('venue-map.js',root), 'text/javascript; charset=utf-8'],
+      ['/admin/leaflet.js', new URL(import.meta.resolve('leaflet/dist/leaflet-src.esm.js')), 'text/javascript; charset=utf-8'],
+      ['/admin/leaflet.css', new URL(import.meta.resolve('leaflet/dist/leaflet.css')), 'text/css; charset=utf-8'],
+      ['/admin/leaflet-license.txt', new URL(import.meta.resolve('leaflet/LICENSE')), 'text/plain; charset=utf-8'],
+    ] as const;
+    for (const [route,file,type] of mapAssets) {
+      const bytes = await readFile(file);
+      app.get(route,{schema},(_request,reply)=>reply.type(type).send(bytes));
+    }
   }
 
   const rigRoot = new URL('pet-preview/',root);
@@ -98,7 +111,8 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   });
   app.get(path+'/session', {schema}, async request => {
     const actor = await current(request);
-    return {login:actor.login, role:actor.role, sections:navigation(actor.role), editable:navigation(actor.role).filter(section=>canEdit(actor,section)), catalogImages:Boolean(media), timezone:config.timezone,
+    const venueMap = canEdit(actor,'venues') ? config.venueMap : null;
+    return {login:actor.login, role:actor.role, sections:navigation(actor.role), editable:navigation(actor.role).filter(section=>canEdit(actor,section)), catalogImages:Boolean(media), timezone:config.timezone, venueMap,
       environment:config.current, environments:config.environments.map(({id,label,stage}) => ({id,label,stage}))};
   });
   app.delete(path+'/session', {schema}, async (request, reply) => {

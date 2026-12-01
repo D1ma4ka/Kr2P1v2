@@ -262,3 +262,4 @@ textarea {
 .overview-details { padding: .85rem 1rem; }
 .overview-details > summary { cursor: pointer; font-weight: 650; }
 .overview-details[open] > summary { margin-bottom: .85rem; }
+.venue-map {height: min(45vh, 360px); min-height: 210px; overflow: hidden; border-radius: 0.6rem; isolation: isolate;}
