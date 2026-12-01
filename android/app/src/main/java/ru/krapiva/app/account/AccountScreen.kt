@@ -228,7 +228,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         return
     }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
-        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }, onBrewery = model::openBrewery) { navigation { it() } }
+        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
         return
     }
     if (state.screen == AccountScreen.CATALOG && authenticated) {

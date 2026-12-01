@@ -1,20 +1,20 @@
+import type {MediaService} from '../media/service.js';
 import {adminPlans,assignTestPlan,savePlan} from '../business/plans.js';
 import {organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
-import {notFound} from '../http/errors.js';
 import {transaction} from '../db/pool.js';
 import {authorizeOperator,auditOperator} from './operator.js';
 import {adminProposals,decideProposal,type ProposalDecision} from '../business/communications.js';
 import {adminClaims,decideClaim,type Decision} from '../business/claims.js';
-import {nullable} from '../business/routes.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import * as s from '../http/schemas.js';
 import {requireSection,type AdminPrincipal} from './access.js';
-import {ApiError} from '../http/errors.js';
+import {ApiError,notFound} from '../http/errors.js';
 import {confirmAdmin,type Credentials} from './auth.js';
 import {proofFields} from './team-routes.js';
 import {businessReview,changeBusinessReview,changeRepresentative,type OrganizationType,type Review,type Representative} from './business-review.js';
 
+const nullable=(item:object)=>({anyOf:[item,{type:'null'}]});
 const policyId='00000000-0000-4000-8000-000000000054';
 const kind={type:'string',enum:['venues','breweries']};
 const version={...s.version,minimum:0};
@@ -22,7 +22,7 @@ const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\
 type Identity={kind:OrganizationType;id:string};
 
 export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,allowTest:boolean,
- current:(request:FastifyRequest)=>Promise<AdminPrincipal>,enableTestPlans:boolean) {
+ current:(request:FastifyRequest)=>Promise<AdminPrincipal>,enableTestPlans:boolean,media?:MediaService) {
  const base=path+'/organizations/:kind/:id/review';
  const schema={hide:true,params:s.object({kind,id:s.uuid})};
  async function owner(req:FastifyRequest,body:Credentials) {
@@ -36,6 +36,12 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
   if(!['super_admin','administrator'].includes(actor.role))
    throw new ApiError(403,'FORBIDDEN','Заявки доступны администраторам');
   return adminClaims(pool);
+ });
+ if(media) app.get<{Params:{id:string}}>(path+'/business/claims/:id/evidence',{schema:{hide:true,params:s.idParams}},async(req,reply)=>{
+  const actor=await current(req);
+  if(!['super_admin','administrator'].includes(actor.role))
+   throw new ApiError(403,'FORBIDDEN','Подтверждения доступны администраторам');
+  return reply.type('image/jpeg').send(await media.getClaimEvidence(req.params.id));
  });
  app.put<{Params:{id:string};Body:Decision&Credentials}>(path+'/business/claims/:id',{
   schema:{hide:true,params:s.idParams,body:s.object({...proofFields,approve:{type:'boolean'},organizationId:nullable(s.uuid),reason:text(1500)})},

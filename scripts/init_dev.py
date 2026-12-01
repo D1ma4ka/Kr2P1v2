@@ -19,6 +19,7 @@ MEDIA_ROOT=../work/media
 SMTP_HOST=127.0.0.1
 SMTP_PORT=51025
 KRAPIVA_ADMIN_ORIGIN=http://127.0.0.1:53000
+KRAPIVA_BUSINESS_ORIGIN=http://127.0.0.1:53000
 KRAPIVA_ADMIN_TOTP_KEY={admin_key}
 '''
 with (root / '.env').open('x', encoding='utf-8') as stream:

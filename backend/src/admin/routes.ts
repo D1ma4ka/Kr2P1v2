@@ -164,7 +164,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
   platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates,flushMeasurements);
-  businessRoutes(app,path,pool,config.totpKey,allowTest,current,enableTestPlans);
+  businessRoutes(app,path,pool,config.totpKey,allowTest,current,enableTestPlans,media);
 
   app.get(path+'/status', {schema}, async request => {
     await current(request);

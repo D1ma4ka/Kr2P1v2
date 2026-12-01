@@ -31,12 +31,12 @@ const assetRoot=new URL(import.meta.url.includes('/dist/')?'../../../business/':
 export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:AccountMailer,origin:string,allowTest:boolean,media?:MediaService) {
  const accounts=new Accounts(pool,mail);
  const secure=origin.startsWith('https:');
- const cookieName=secure?'__Secure-KraPivaBusiness':'KraPivaBusiness';
+ const cookieName=secure?'__Host-KraPivaBusiness':'KraPivaBusiness';
  const cookie=(req:FastifyRequest)=>req.headers.cookie?.split(';').map(part=>part.trim())
   .find(part=>part.startsWith(cookieName+'='))?.slice(cookieName.length+1);
  const current=(req:FastifyRequest)=>authenticate(pool,`Bearer ${cookie(req)??''}`,'business');
  const setCookie=(reply:FastifyReply,value:string,maxAge:number)=>reply.header('Set-Cookie',
-  `${cookieName}=${value}; Path=/business; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure?'; Secure':''}`);
+  `${cookieName}=${value}; Path=${secure?'/':'/business'}; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure?'; Secure':''}`);
  const hide={hide:true};
  const secured={...hide,params:s.object(orgParams)};
  const owners=['owner'] as const;
@@ -86,9 +86,15 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
    await current(req);
    return searchOrganizations(pool,req.query.kind,req.query.q,allowTest);
   });
+ if(media) app.post<{Body:Buffer}>(base+'/claim-evidence',{schema:hide,bodyLimit:8*1024*1024},async(req,reply)=>{
+  if(!Buffer.isBuffer(req.body)) throw new ApiError(415,'INVALID_IMAGE','Выберите файл JPEG, PNG или WebP');
+  const contentType=req.headers['content-type']!.split(';')[0]!;
+  return reply.code(201).send(await media.uploadClaimEvidence(await current(req),req.body,contentType));
+ });
  app.get(base+'/claims',{schema:hide},async req=>myClaims(pool,await current(req)));
  app.post<{Body:Claim}>(base+'/claims',{schema:{...hide,body:s.object({kind:organizationKind,organizationId:nullable(s.uuid),
-  name:text(200),city:text(120),contact:text(254),evidence:text(3000)})}},async(req,reply)=>
+  name:text(200),city:text(120),contact:text(254),evidence:text(3000),evidenceImageId:nullable(s.uuid)},
+  ['kind','organizationId','name','city','contact','evidence'])}},async(req,reply)=>
   reply.code(201).send(await submitClaim(pool,await current(req),req.body,allowTest)));
  app.get<{Params:Identity}>(orgPath+'/staff',{schema:secured},async req=>{
   const user=await current(req);

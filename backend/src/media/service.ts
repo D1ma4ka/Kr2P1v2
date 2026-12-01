@@ -22,13 +22,36 @@ export class MediaService {
  private inFlight=0;
  constructor(private pool:pg.Pool,private storage:Storage) {}
  async ready() {await this.storage.check();}
+ private async insertUserImage(db:pg.PoolClient,owner:string,{id,key,thumbnailKey,data,width,height}:Stored) {
+  const result=await db.query<Media>(`INSERT INTO media_assets(id,owner_id,storage_key,thumbnail_key,content_type,size_bytes,width,height,sha256)
+   VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8) RETURNING ${columns}`,
+   [id,owner,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
+  return result.rows[0]!;
+ }
  async upload(owner:string,input:Buffer,contentType:string):Promise<Media> {
-  return this.store(input,contentType,async (client,{id,key,thumbnailKey,data,width,height})=>{
-   const result=await client.query<Media>(`INSERT INTO media_assets(id,owner_id,storage_key,thumbnail_key,content_type,size_bytes,width,height,sha256)
-    VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,$7,$8) RETURNING ${columns}`,
-    [id,owner,key,thumbnailKey,data.length,width,height,createHash('sha256').update(data).digest('hex')]);
-   return result.rows[0]!;
+  return this.store(input,contentType,(db,stored)=>this.insertUserImage(db,owner,stored));
+ }
+ async uploadClaimEvidence(owner:string,input:Buffer,contentType:string):Promise<Media> {
+  return this.store(input,contentType,async(db,stored)=>{
+   const user=await db.query(`SELECT id FROM users WHERE id=$1 AND status='active'
+    AND email_verified_at IS NOT NULL AND (access_restricted_until IS NULL OR access_restricted_until<=now()) FOR SHARE`,[owner]);
+   if(!user.rowCount) throw notFound();
+   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220056))',[owner]);
+   const {rows:[budget]}=await db.query(`SELECT count(*)::int AS n FROM business_claim_uploads
+    WHERE applicant_id=$1 AND created_at>=now()-interval '24 hours'`,[owner]);
+   if(budget.n>=8) throw new ApiError(429,'EVIDENCE_LIMIT','Дневной лимит загрузок исчерпан');
+   const asset=await this.insertUserImage(db,owner,stored);
+   await db.query('INSERT INTO business_claim_uploads(media_id,applicant_id) VALUES($1,$2)',[asset.id,owner]);
+   return asset;
   });
+ }
+ async getClaimEvidence(claim:string) {
+  const {rows:[asset]}=await this.pool.query(`SELECT a.storage_key FROM business_claims c
+   JOIN business_claim_uploads ev ON ev.media_id=c.evidence_image_id AND ev.applicant_id=c.applicant_id
+   JOIN media_assets a ON a.id=ev.media_id AND a.owner_id=ev.applicant_id
+   WHERE c.id=$1 AND a.deleted_at IS NULL AND a.moderation_status<>'hidden'`,[claim]);
+  if(!asset?.storage_key) throw notFound();
+  return this.storage.get(asset.storage_key);
  }
  async uploadBusinessImage(input:Buffer,contentType:string,attach:(db:pg.PoolClient,stored:Stored)=>Promise<Media>) {
   return this.store(input,contentType,attach);
@@ -175,7 +198,8 @@ export class MediaService {
    const result=await client.query('SELECT storage_key,thumbnail_key FROM media_assets WHERE id=$1 AND owner_id=$2 FOR UPDATE',[id,owner]);
    if(!result.rows[0]) throw notFound();
    const attached=await client.query(`SELECT 1 FROM checkin_media m JOIN checkins c ON c.id=m.checkin_id WHERE m.media_id=$1 AND c.deleted_at IS NULL
-    UNION ALL SELECT 1 FROM user_profiles WHERE avatar_asset_id=$1 OR cover_asset_id=$1 UNION ALL SELECT 1 FROM beer_positions WHERE image_asset_id=$1 AND status='verified' UNION ALL SELECT 1 FROM breweries WHERE image_asset_id=$1 AND verification_status='verified' UNION ALL SELECT 1 FROM venues WHERE image_asset_id=$1 AND status IN ('verified','hidden') UNION ALL SELECT 1 FROM position_proposals WHERE proposed_data->>'imageAssetId'=$1::text AND status='pending' UNION ALL SELECT 1 FROM catalog_corrections WHERE evidence_id=$1 AND status IN ('pending','needs_info') LIMIT 1`,[id]);
+    UNION ALL SELECT 1 FROM user_profiles WHERE avatar_asset_id=$1 OR cover_asset_id=$1 UNION ALL SELECT 1 FROM beer_positions WHERE image_asset_id=$1 AND status='verified' UNION ALL SELECT 1 FROM breweries WHERE image_asset_id=$1 AND verification_status='verified' UNION ALL SELECT 1 FROM venues WHERE image_asset_id=$1 AND status IN ('verified','hidden') UNION ALL SELECT 1 FROM position_proposals WHERE proposed_data->>'imageAssetId'=$1::text AND status='pending' UNION ALL SELECT 1 FROM catalog_corrections WHERE evidence_id=$1 AND status IN ('pending','needs_info')
+    UNION ALL SELECT 1 FROM business_claims WHERE evidence_image_id=$1 LIMIT 1`,[id]);
    if(attached.rowCount) throw conflict();
    await client.query('UPDATE media_assets SET deleted_at=coalesce(deleted_at,now()) WHERE id=$1',[id]);
    return result.rows[0];

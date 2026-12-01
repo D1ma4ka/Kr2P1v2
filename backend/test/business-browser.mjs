@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import sharp from 'sharp';
 import {chromium} from 'playwright-core';
 import {buildApp} from '../dist/src/app.js';
 import {readConfig} from '../dist/src/config.js';
 import {migrate} from '../dist/src/db/migrate.js';
+import {bootstrapAdmin} from '../dist/src/admin/auth.js';
+import {factorCode} from '../dist/src/admin/totp.js';
+import {MediaService} from '../dist/src/media/service.js';
+import {FileStorage} from '../dist/src/media/storage.js';
 import {hashPassword} from '../dist/src/identity/passwords.js';
 import {fixtures} from '../dist/test/fixtures.js';
 import {testDatabase} from '../dist/test/database.js';
@@ -12,12 +19,26 @@ import {testDatabase} from '../dist/test/database.js';
 const db=await testDatabase();
 const origin='http://127.0.0.1:53211';
 const screenshots=process.env.BUSINESS_SCREENSHOTS??'../work/business-browser';
-const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_BUSINESS_ORIGIN:origin}),db.pool);
+const root=await mkdtemp(join(tmpdir(),'business-browser-'));
+const storage=new FileStorage(root);
+const key=randomBytes(32),factor=randomBytes(20);
+const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_BUSINESS_ORIGIN:origin,
+ KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')}),db.pool,new MediaService(db.pool,storage));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/usr/bin/chromium',headless:true});
 try {
  await migrate(db.pool);
- const {a,position}=await fixtures(db.pool);
+ await storage.initialize();
+ const {a}=await fixtures(db.pool);
  const password=randomBytes(24).toString('base64url');
+ const adminPassword=randomBytes(24).toString('base64url');
+ await bootstrapAdmin(db.pool,key,'browser-owner',adminPassword,factor);
+ const start=Math.floor(Date.now()/30_000);
+ let otp=start-2;
+ const adminCode=()=>{
+  otp=Math.max(otp+1,Math.floor(Date.now()/30_000)-1);
+  return factorCode(factor,otp);
+ };
+ const admin=await browser.newPage({viewport:{width:1366,height:900},colorScheme:'light'});
  await db.pool.query('UPDATE users SET email_verified_at=now(),password_hash=$1 WHERE id=$2',[await hashPassword(password),a.id]);
  const {rows:[venue]}=await db.pool.query(`INSERT INTO venues(name,type,city,source,status)
   VALUES('Бар «Северный сад»','bar','Тестоград','Синтетика','verified') RETURNING id`);
@@ -26,6 +47,29 @@ try {
  const page=await browser.newPage({viewport:{width:1366,height:900},colorScheme:'light'});
  const failures=[];
  page.on('pageerror',error=>{failures.push(error.message);console.error(error.message);});
+ admin.on('pageerror',error=>{failures.push(error.message);console.error(error.message);});
+ await admin.goto(origin+'/admin');
+ await admin.getByLabel('Логин',{exact:true}).fill('browser-owner');
+ await admin.getByLabel('Пароль',{exact:true}).fill(adminPassword);
+ await admin.getByLabel('Код из приложения',{exact:true}).fill(adminCode());
+ await admin.getByRole('button',{name:'Войти',exact:true}).click();
+ await admin.getByRole('heading',{name:'Главная',exact:true}).waitFor();
+ async function approve(name,section) {
+  const previous=admin.locator('#action-dialog[open]');
+  if(await previous.isVisible()) await previous.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await admin.goto(origin+'/admin/#'+section);
+  await admin.getByRole('button',{name:'Заявки бизнеса',exact:true}).click();
+  const dialog=admin.getByRole('dialog');
+  const item=dialog.getByRole('heading',{name:new RegExp(name)}).locator('..');
+  await item.getByRole('button',{name:'Рассмотреть',exact:true}).click();
+  await dialog.getByLabel('Решение',{exact:true}).selectOption('approved');
+  await dialog.getByLabel('Основание решения',{exact:true}).fill('Заявка проверена на синтетических данных');
+  await dialog.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await dialog.getByLabel('Пароль',{exact:true}).fill(adminPassword);
+  await dialog.getByLabel('Свежий код',{exact:true}).fill(adminCode());
+  await dialog.getByRole('button',{name:'Подтвердить',exact:true}).click();
+  await item.getByText('Одобрена · Synthetic Alpha',{exact:true}).waitFor();
+ }
  await page.goto(origin+'/business');
  try { await page.getByRole('heading',{name:'Вход в кабинет'}).waitFor({timeout:5000}); }
  catch(error) { console.error(await page.locator('body').innerText()); throw error; }
@@ -38,12 +82,13 @@ try {
  await page.getByRole('button',{name:'Бар «Северный сад» · Тестоград'}).click();
  await page.getByLabel('Контакт представителя').fill('alpha@example.invalid');
  await page.getByLabel('Подтверждение полномочий или ссылка на документы').fill('Синтетическое письмо от владельца');
+ const png=await sharp({create:{width:120,height:88,channels:3,background:'#578661'}}).png().toBuffer();
+ await page.getByLabel('Изображение подтверждения (необязательно)').setInputFiles({name:'evidence.png',mimeType:'image/png',buffer:png});
  await page.getByRole('button',{name:'Отправить на проверку'}).click();
  await page.getByText('На рассмотрении',{exact:true}).waitFor();
  await page.screenshot({path:screenshots+'/claim.png',fullPage:true});
- const {rows:[review]}=await db.pool.query(`INSERT INTO business_verification_reviews(venue_id,state,source,note)
-  VALUES($1,'verified','Автопроверка','Синтетическая запись') RETURNING id`,[venue.id]);
- await db.pool.query("INSERT INTO business_members(business_id,user_id,role) VALUES($1,$2,'owner')",[review.id,a.id]);
+ await approve('Северный сад','venues');
+ await admin.screenshot({path:screenshots+'/admin-claim.png',fullPage:true});
  await page.goto(origin+'/business');
  await page.getByRole('heading',{name:'Бар «Северный сад»'}).waitFor();
  await page.screenshot({path:screenshots+'/venue.png',fullPage:true});
@@ -62,10 +107,17 @@ try {
   await page.getByRole('link',{name:'Открыть публичное меню'}).waitFor();
   const published=await page.request.get(origin+'/business/menu/'+venue.id);
   assert.match(await published.text(),/Synthetic position/);
-  const {rows:[brewery]}=await db.pool.query("SELECT r.brewery_id AS id FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id WHERE p.id=$1",[position]);
-  const {rows:[brewReview]}=await db.pool.query(`INSERT INTO business_verification_reviews(brewery_id,state,source,note)
-   VALUES($1,'verified','Автопроверка','Синтетическая запись') RETURNING id`,[brewery.id]);
-  await db.pool.query("INSERT INTO business_members(business_id,user_id,role) VALUES($1,$2,'owner')",[brewReview.id,a.id]);
+  await page.getByRole('button',{name:'Заявки',exact:true}).click();
+  await page.getByLabel('Тип организации').selectOption('brewery');
+  await page.getByLabel('Поиск существующей карточки').fill('Synthetic brewery');
+  await page.getByRole('button',{name:'Найти в каталоге'}).click();
+  await page.getByRole('button',{name:'Synthetic brewery',exact:true}).click();
+  await page.getByLabel('Город',{exact:true}).fill('Тестоград');
+  await page.getByLabel('Контакт представителя').fill('alpha@example.invalid');
+  await page.getByLabel('Подтверждение полномочий или ссылка на документы').fill('Синтетическое письмо производителя');
+  await page.getByRole('button',{name:'Отправить на проверку'}).click();
+  await page.getByText('На рассмотрении',{exact:true}).waitFor();
+  await approve('Synthetic brewery','breweries');
   await page.reload();
   await page.getByLabel('Организация').selectOption({label:'Synthetic brewery'});
   await page.getByRole('button',{name:'Открыть ассортимент'}).click();
@@ -110,4 +162,5 @@ try {
  await browser.close();
  await app.close();
  await db.close();
+ await rm(root,{force:true,recursive:true});
 }

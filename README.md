@@ -1,6 +1,10 @@
 # Kr2P1v2
 A modern social platform for craft beer enthusiasts and bars
 
+## KraPiva for Business · P10.11
+
+Веб-кабинет заведений и пивоварен использует существующие аккаунты, каталог, ленту подписок и PostgreSQL. [Запуск и руководство](docs/business/KRAPIVA_BUSINESS_GUIDE_RU.md) · [Отчёт](KRAPIVA_P10_11_REPORT.md)
+
 ## KraPiva Admin · P10.10
 
 Рабочая основа закрытой панели включает отдельный вход, главную, аналитику, поиск и управление техработами. [Инструкция владельца](docs/admin/KRAPIVA_ADMIN_GUIDE_RU.md) · [ТЗ и область приёмки](KRAPIVA_P10_10_REPORT.md)

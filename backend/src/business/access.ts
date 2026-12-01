@@ -128,7 +128,8 @@ export async function acceptInvitation(pool:pg.Pool,user:string,token:string,all
    JOIN business_verification_reviews r ON r.id=i.business_id AND r.state='verified'
    JOIN business_members m ON m.business_id=r.id AND m.user_id=i.inviter_id AND m.role='owner' AND m.revoked_at IS NULL
    JOIN users u ON u.id=m.user_id AND u.status='active'
-   WHERE i.token_hash=$1 AND i.recipient_email=$2 AND i.resolved_at IS NULL AND i.expires_at>now()`,[hash,account.email.toLowerCase()]);
+    AND (u.access_restricted_until IS NULL OR u.access_restricted_until<=now())
+   WHERE i.token_hash=$1 AND i.recipient_email=$2 AND i.resolved_at IS NULL AND i.expires_at>now() FOR SHARE OF u`,[hash,account.email.toLowerCase()]);
   if(!invitation) throw notFound();
   const result=await db.query(`INSERT INTO business_members(business_id,user_id,role) VALUES($1,$2,$3)
    ON CONFLICT(business_id,user_id) DO UPDATE SET role=excluded.role,revoked_at=NULL,
@@ -146,7 +147,7 @@ export async function changeStaff(db:pg.PoolClient,business:string,actor:string,
   revoked_at=CASE WHEN $4::text IS NULL THEN now() END WHERE business_id=$1 AND user_id=$2
   AND version=$3 AND role<>'owner' AND revoked_at IS NULL`,[business,user,version,role]);
  if(!result.rowCount) throw conflict();
- await audit(db,business,actor,role?'staff.role_changed':'staff.revoked',{role,version:version+1});
+ await audit(db,business,actor,role?'staff.role_changed':'staff.revoked',{userId:user,role,version:version+1});
 }
 
 export async function startTransfer(db:pg.PoolClient,business:string,owner:string,ownerVersion:number,recipient:string,version:number) {
@@ -159,7 +160,7 @@ export async function startTransfer(db:pg.PoolClient,business:string,owner:strin
    owner_version=excluded.owner_version,recipient_version=excluded.recipient_version,expires_at=excluded.expires_at`,
  [business,owner,ownerVersion,recipient,version]);
  if(!rowCount) throw new ApiError(409,'TRANSFER_REVIEW_REQUIRED','Преемник должен иметь действующий доступ и пройти проверку в Admin');
- await audit(db,business,owner,'ownership.requested');
+ await audit(db,business,owner,'ownership.requested',{userId:recipient});
 }
 
 export async function resolveTransfer(db:pg.PoolClient,business:string,user:string,version:number,accept:boolean) {
@@ -167,9 +168,10 @@ export async function resolveTransfer(db:pg.PoolClient,business:string,user:stri
   JOIN business_members m ON m.business_id=t.business_id AND m.user_id=t.owner_id
    AND m.role='owner' AND m.revoked_at IS NULL AND m.version=t.owner_version
   JOIN users u ON u.id=m.user_id AND u.status='active'
+   AND (u.access_restricted_until IS NULL OR u.access_restricted_until<=now())
   WHERE t.business_id=$1 AND (t.recipient_id=$2 OR (NOT $3 AND t.owner_id=$2))
    AND (NOT $3 OR (t.expires_at>now() AND t.recipient_version=$4 AND EXISTS (
-    SELECT 1 FROM business_representative_reviews r WHERE r.business_id=t.business_id AND r.user_id=t.recipient_id AND r.state='confirmed')))`,
+    SELECT 1 FROM business_representative_reviews r WHERE r.business_id=t.business_id AND r.user_id=t.recipient_id AND r.state='confirmed'))) FOR SHARE OF u`,
  [business,user,accept,version]);
  if(!row) throw conflict();
  if(accept) {

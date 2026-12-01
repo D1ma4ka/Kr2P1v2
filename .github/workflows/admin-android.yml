@@ -1,7 +1,7 @@
 name: KraPiva Admin Android integration
 on:
   push:
-    branches: [p10/admin-panel]
+    branches: [p10/admin-panel, p10/krapiva-for-business]
     paths: ['android/**', 'scripts/prepare_admin_device_fixture.mjs', '.github/workflows/admin-android.yml']
 permissions:
   contents: read
@@ -9,6 +9,8 @@ jobs:
   device:
     runs-on: ubuntu-24.04
     timeout-minutes: 24
+    env:
+      KRAPIVA_BUSINESS_ORIGIN: ${{ github.ref_name == 'p10/krapiva-for-business' && 'http://127.0.0.1:53000' || '' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -79,6 +81,11 @@ jobs:
           runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
           adb shell am instrument --user 0 -w -r -e class "$classes" "$runner" | tee work/admin-device/result.txt
           grep -F 'OK (2 tests)' work/admin-device/result.txt
+          if [[ -n "$KRAPIVA_BUSINESS_ORIGIN" ]]; then
+            adb push work/admin-device/business.json /data/local/tmp/krapiva-business-fixture.json
+            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.admin.BusinessIntegrationTest "$runner" | tee -a work/admin-device/result.txt
+            grep -F 'OK (1 test)' work/admin-device/result.txt
+          fi
           node --env-file=.env scripts/prepare_admin_device_fixture.mjs --verify-invitation | tee -a work/admin-device/result.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

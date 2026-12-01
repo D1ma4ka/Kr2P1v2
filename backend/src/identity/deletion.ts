@@ -17,6 +17,13 @@ export async function requestDeletion(pool: pg.Pool, identity: {userId: string} 
       [candidate.id, candidate.password_hash]);
     if (!result.rowCount) throw new ApiError(403, 'CONFIRMATION_FAILED', 'Подтвердите данные аккаунта повторно');
     const args = [candidate.id];
+    await client.query(`WITH revoked AS (
+       UPDATE business_members SET revoked_at=now(),version=version+1 WHERE user_id=$1 AND revoked_at IS NULL
+       RETURNING business_id,role
+      ) INSERT INTO business_audit(business_id,action,details)
+        SELECT business_id,'staff.account_closed',jsonb_build_object('role',role) FROM revoked`,args);
+    await client.query('UPDATE business_invitations SET resolved_at=now() WHERE inviter_id=$1 AND resolved_at IS NULL',args);
+    await client.query('DELETE FROM business_transfers WHERE owner_id=$1 OR recipient_id=$1',args);
     const request = await client.query('INSERT INTO account_deletion_requests(user_id) VALUES($1) RETURNING erase_after',args);
     await client.query('UPDATE sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=$1',args);
     await client.query('DELETE FROM refresh_tokens WHERE user_id=$1',args);

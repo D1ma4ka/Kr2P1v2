@@ -12,7 +12,8 @@ export function analyticsPages(ui) {
   const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
   const metric=value=>value==null?'Нет данных':number.format(value);
   const grid=(...children)=>el('div',{className:'grid'},children);
-  const blocks=(values)=>grid(...values.map(([label,value])=>card(text(label,'muted'),text(metric(value),'metric'))));
+  const blocks=values=>el('div',{className:'grid metrics-grid'},values.map(([label,value])=>
+    card(text(label,'muted'),text(metric(value),'metric'))));
   const rows=(items,render,empty='Данных за период нет.')=>items.length?stack(...items.map(render)):text(empty,'muted');
   const details=['Показатель','Этот период','Предыдущий'];
   const dateLabel=value=>new Date(value).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'});

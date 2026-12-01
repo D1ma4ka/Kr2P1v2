@@ -6,6 +6,7 @@ import {fixtures} from '../backend/dist/src/operations/synthetic.js';
 import {createPool} from '../backend/dist/src/db/pool.js';
 import {bootstrapAdmin} from '../backend/dist/src/admin/auth.js';
 import {factorCode} from '../backend/dist/src/admin/totp.js';
+import {hashPassword} from '../backend/dist/src/identity/passwords.js';
 
 const origin='http://127.0.0.1:53000';
 if (process.env.NODE_ENV!=='development'||process.env.KRAPIVA_ADMIN_ORIGIN!==origin||
@@ -36,6 +37,45 @@ async function write(path,body,method='PUT') {
  return response.json();
 }
 
+async function businessFixture({venueId,venueName,breweryId,positionId,positionName}) {
+ const {a,b}=await fixtures(pool,'businessdevice');
+ const secret=randomBytes(24).toString('base64url');
+ await pool.query('UPDATE users SET email_verified_at=now(),password_hash=$1 WHERE id=$2',[await hashPassword(secret),a.id]);
+ let session='';
+ async function business(path,method,body) {
+  const result=await fetch(origin+'/business/api'+path,{method,headers:{origin,cookie:session,'content-type':'application/json'},
+   body:JSON.stringify(body)});
+  if(!result.ok) throw new Error('Business fixture '+path+' returned '+result.status);
+  if(result.status===204) {session=result.headers.get('set-cookie')?.split(';')[0]??session;return;}
+  return result.json();
+ }
+ await business('/login','POST',{identifier:'alphabusinessdevice@example.invalid',password:secret});
+ const organizations=[
+  {kind:'venue',id:venueId,title:'Новость тестового бара'},
+  {kind:'brewery',id:breweryId,title:'Новость тестовой пивоварни'},
+ ];
+ for(const item of organizations) {
+  const followed=await fetch(origin+'/v1/organizations/'+item.kind+'/'+item.id+'/subscription',{
+   method:'PUT',headers:{authorization:'Bearer '+b.token},
+  });
+  if(!followed.ok) throw new Error('Business fixture subscription failed');
+  const claim=await business('/claims','POST',{kind:item.kind,organizationId:item.id,name:item.title,city:'Тестоград',
+   contact:'alphabusinessdevice@example.invalid',evidence:'Синтетическое письмо представителя'});
+  await write('/business/claims/'+claim.id,{...await proof(),approve:true,organizationId:item.id,reason:'Синтетическая проверка'});
+  item.postId=randomUUID();
+  await business('/organizations/'+item.kind+'/'+item.id+'/publications','POST',{
+   id:item.postId,kind:'news',title:item.title,body:'Синтетическая запись для устройства',imageId:null,publish:true,
+  });
+ }
+ const section=randomUUID();
+ const menu='/organizations/venue/'+venueId+'/menu';
+ const draft=await business(menu,'PUT',{source:'Синтетика',expectedRevision:1,sections:[{id:section,name:'Раздел из бизнес-кабинета'}],
+  items:[{positionId,sectionId:section,ordinal:0,price:260,currency:'RUB',volumeMl:330,servingFormat:'Бокал',available:true}],
+ });
+ await business(menu+'/publish','POST',{expectedRevision:draft.revision});
+ await writeFile('work/admin-device/business.json',JSON.stringify({userId:b.id,accessToken:b.token,venueId,venueName,positionId,positionName,organizations}),
+  {flag:'wx',mode:0o600});
+}
 if(process.argv[2]==='--verify-invitation') {
  try {
   const {invitedEmail}=JSON.parse(await readFile('work/admin-device/fixture.json','utf8'));
@@ -139,9 +179,11 @@ if(process.argv[2]==='--verify-invitation') {
  const invitedEmail='device-invite-'+randomUUID()+'@example.invalid';
  await mkdir('work/admin-device',{recursive:true});
  await writeFile('work/admin-device/fixture.json',JSON.stringify({
-  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price,itemId,itemPrice:22,recommendedBuild,photoIds,
+  ...registry,breweryId,positionId,venueId,eventId,breweryEventId,eventImageId:eventArt.id,customBadgeId,price:process.env.KRAPIVA_BUSINESS_ORIGIN===origin?260:price,itemId,itemPrice:22,recommendedBuild,photoIds,
   photoId:photo.id,question,publicCheckin,existingComment,userId:f.a.id,accessToken:f.a.token,invitationUrl,invitedEmail,
  }),{flag:'wx',mode:0o600});
+ if(process.env.KRAPIVA_BUSINESS_ORIGIN===origin)
+  await businessFixture({venueId,venueName:registry.venueName,breweryId,positionId,positionName:registry.positionName});
  console.log('Synthetic changes saved through KraPiva Admin; Android fixture ready.');
 } finally {
  await pool.end();

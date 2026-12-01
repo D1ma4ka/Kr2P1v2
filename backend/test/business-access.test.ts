@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {test} from 'node:test';
@@ -116,6 +117,19 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  const reward=await req('POST',base+'/rewards',200,owner,{id:randomUUID(),title:'Тестовый постер',description:'За участие',
   kind:'poster',eventId:event.eventId});
  assert.equal(reward.json().specification.eligibility,'event_attendance');
+ const itemId='synthetic_business_poster',campaignId=randomUUID();
+ const art=(await sharp({create:{width:24,height:24,channels:4,background:'#7a8f50'}}).webp().toBuffer()).toString('base64');
+ await req('PUT','/admin/api/work/pets/shop/'+itemId,200,admin,{...proof(),version:'',name:'Постер для участников',
+  description:null,kind:'decor',category:'partner',rarity:'rare',price:null,slots:['shelf_slot_01'],enabled:true,availableFrom:null,
+  availableUntil:null,eventId:event.eventId,partnerId:venue.id,art,rightsConfirmed:true});
+ const dates=(await db.pool.query('SELECT starts_at,ends_at FROM discovery_events WHERE id=$1',[event.eventId])).rows[0];
+ await req('POST','/admin/api/work/events/'+event.eventId+'/campaigns',200,admin,{...proof(),id:campaignId,partnerType:'venue',
+  partnerId:venue.id,itemId,title:'Постер за участие',startsAt:dates.starts_at.toISOString(),endsAt:dates.ends_at.toISOString(),
+  supply:2,reason:'Синтетический список участников'});
+ const rewardUrl='/admin/api/business/proposals/'+reward.json().id;
+ await req('PUT',rewardUrl,422,admin,{...proof(),approve:true,reason:'Проверено',campaignId:randomUUID()});
+ assert.equal((await req('PUT',rewardUrl,200,admin,{...proof(),approve:true,reason:'Проверено',campaignId})).json().campaignId,campaignId);
+
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format();
  const params='?from='+today+'&to='+today;
  await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[b.id]);
@@ -136,6 +150,9 @@ test('business claim, employee invitation, transfer and revocation preserve the 
  assert.doesNotMatch(csv.body,/example\.invalid|Приватная запись/);
  await req('GET',base+'/analytics?from=2026-02-31&to='+today,422,owner);
  await req('GET','/business/api/organizations/venue/'+other.id+'/analytics'+params,403,owner);
+ // This scenario spans more privileged actions than one fifteen-minute budget.
+ await db.pool.query("DELETE FROM admin_attempts WHERE kind IN ('confirm_account','confirm_ip')");
+ time+=15*60_000;
  const plan={planCode:'isolated',version:0,name:'Синтетический',publications:false,analyticsExport:false,postsPerDay:1,pendingProposals:1,reason:'Стенд'};
  await req('PUT','/admin/api/business/plans',200,admin,{...proof(),...plan});
  const endsAt=new Date(time+86_400_000).toISOString();

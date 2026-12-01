@@ -164,11 +164,16 @@ export async function writeDraft(db:pg.PoolClient,actor:PlatformOperator,venue:s
   await db.query(`INSERT INTO venue_menus(venue_id,state,revision,source,updated_by) VALUES ($1,'draft',$2,$3,$4)
    ON CONFLICT (venue_id,state) DO UPDATE SET revision=EXCLUDED.revision,source=EXCLUDED.source,updated_by=EXCLUDED.updated_by,updated_at=now()`,
   [venue,revision,draft.source.trim(),consumerActor(actor)]);
+  const previous=await db.query<{position_id:string}>(`SELECT position_id FROM venue_menu_items
+   WHERE venue_id=$1 AND state='draft' AND hidden`,[venue]);
+  const hidden=new Set(previous.rows.map(row=>row.position_id));
   await db.query("DELETE FROM venue_menu_sections WHERE venue_id=$1 AND state='draft'", [venue]);
   for (const [ordinal, section] of draft.sections.entries()) {
    await db.query("INSERT INTO venue_menu_sections VALUES ($1,'draft',$2,$3,$4)", [venue,section.id,section.name.trim(),ordinal]);
   }
-  for (const item of draft.items) await putItem(db,venue,item.positionId,item);
+  for (const item of draft.items) await putItem(db,venue,item.positionId,{
+   ...item,hidden:item.hidden??hidden.has(item.positionId.toLowerCase()),
+  });
   if (typeof actor !== 'string') await auditOperator(db,actor,{action:'menu.save',type:'venue',id:venue,
    after:{revision,items:draft.items.length},reason:draft.source.trim()});
   return {revision};

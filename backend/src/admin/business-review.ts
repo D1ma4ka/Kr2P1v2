@@ -83,7 +83,7 @@ export function changeRepresentative(pool:pg.Pool,actor:AdminPrincipal,kind:Orga
    VALUES($1,$2,$3,$4,$5) ON CONFLICT(business_id,user_id) DO UPDATE SET proposed_role=excluded.proposed_role,
      state=excluded.state,reason=excluded.reason,version=business_representative_reviews.version+1,updated_at=now()
    RETURNING version,state`,[review.id,user,input.proposedRole,input.state,input.reason.trim()]);
-  if(input.state==='revoked') {
+  if(input.state==='revoked'||(input.state==='rejected'&&before?.state==='confirmed')) {
    const revoked=await db.query('UPDATE business_members SET revoked_at=now(),version=version+1 WHERE business_id=$1 AND user_id=$2 AND revoked_at IS NULL',
     [review.id,user]);
    if(revoked.rowCount) {

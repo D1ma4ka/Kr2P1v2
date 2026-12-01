@@ -79,6 +79,8 @@ export function organizationReview(ui,{field,form,lookup}) {
       element('h3',{text:item.name+' · '+item.city}),
       message(status[item.state]+' · '+item.applicant),
       message('Контакт: '+item.contact),message(item.evidence),
+      item.hasEvidence&&element('a',{text:'Открыть подтверждение',attrs:{href:'/admin/api/business/claims/'+item.id+'/evidence',
+        target:'_blank',rel:'noopener'}}),
       item.decision&&message(item.decision),
       item.state==='pending'&&canDecide()&&button('Рассмотреть',()=>decide(item),'primary'))));
     if(!items.length) content.append(message('Заявок пока нет.'));

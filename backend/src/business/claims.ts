@@ -7,13 +7,22 @@ import type {Kind} from '../organizations/repository.js';
 import {activeAccount,audit,card,lockOrganization,organizationFields} from './access.js';
 
 export type Claim = {
- kind:Kind; organizationId:string|null; name:string; city:string; contact:string; evidence:string;
+ kind:Kind; organizationId:string|null; name:string; city:string; contact:string; evidence:string; evidenceImageId?:string|null;
 };
 export type Decision = {approve:boolean; organizationId:string|null; reason:string};
 
 export async function submitClaim(pool:pg.Pool,user:string,input:Claim,allowTest:boolean) {
  return transaction(pool,async db=>{
   await activeAccount(db,user);
+  const proof=input.evidenceImageId??null;
+  if(proof&&!(await db.query(`SELECT 1 FROM business_claim_uploads ev
+   JOIN media_assets a ON a.id=ev.media_id AND a.owner_id=ev.applicant_id
+   WHERE ev.media_id=$1 AND ev.applicant_id=$2 AND a.deleted_at IS NULL AND a.moderation_status<>'hidden' FOR SHARE OF a`,
+  [proof,user])).rowCount) throw notFound();
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220057))',[user]);
+  const {rows:[budget]}=await db.query(`SELECT count(*)::int AS n FROM business_claims
+   WHERE applicant_id=$1 AND created_at>=now()-interval '24 hours'`,[user]);
+  if(budget.n>=10) throw new ApiError(429,'CLAIM_LIMIT','Дневной лимит заявок исчерпан');
   const target=input.organizationId?await card(db,{kind:input.kind,id:input.organizationId},allowTest):null;
   const name=target?.name??input.name.trim(),city=target?.city??input.city.trim();
   const {table,visible}=organizationFields[input.kind];
@@ -22,9 +31,9 @@ export async function submitClaim(pool:pg.Pool,user:string,input:Claim,allowTest
     AND ${visible} AND catalog_normalize(coalesce(city,''))=catalog_normalize($3) LIMIT 1`,[name,allowTest,city]);
    if(matches.rowCount) throw new ApiError(409,'ORGANIZATION_EXISTS','Выберите существующую карточку организации');
   }
-  const {rows:[result]}=await db.query(`INSERT INTO business_claims(applicant_id,kind,organization_id,proposed_name,city,contact,evidence)
-   VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id,state`,
-  [user,input.kind,input.organizationId,name,city,input.contact.trim(),input.evidence.trim()]);
+  const {rows:[result]}=await db.query(`INSERT INTO business_claims(applicant_id,kind,organization_id,proposed_name,city,contact,evidence,evidence_image_id)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id,state`,
+  [user,input.kind,input.organizationId,name,city,input.contact.trim(),input.evidence.trim(),proof]);
   if(!result) throw new ApiError(409,'CLAIM_EXISTS','Такая заявка уже на рассмотрении');
   return result;
  });
@@ -38,7 +47,7 @@ export async function myClaims(pool:pg.Pool,user:string) {
 
 export async function adminClaims(pool:pg.Pool) {
  const {rows}=await pool.query(`SELECT c.id,c.kind,c.organization_id AS "organizationId",c.proposed_name AS name,c.city,
-  c.contact,c.evidence,c.state,c.decision,c.created_at AS "createdAt",u.display_name AS applicant,c.applicant_id AS "applicantId"
+  c.contact,c.evidence,c.evidence_image_id IS NOT NULL AS "hasEvidence",c.state,c.decision,c.created_at AS "createdAt",u.display_name AS applicant,c.applicant_id AS "applicantId"
   FROM business_claims c JOIN users u ON u.id=c.applicant_id
   ORDER BY (c.state='pending') DESC,c.created_at DESC LIMIT 100`);
  return {items:rows};

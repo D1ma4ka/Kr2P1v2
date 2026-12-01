@@ -196,6 +196,20 @@ async function claims() {
   const city=input({required:true,maxLength:120});
   const contact=input({required:true,maxLength:254});
   const evidence=el('textarea',{required:true,maxLength:3000});
+  const proof=input({type:'file',accept:'image/jpeg,image/png,image/webp'});
+  let proofFile,proofId;
+  async function evidenceId() {
+    const file=proof.files[0];
+    if(!file) return null;
+    if(file===proofFile) return proofId;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)
+      throw new Error('Выберите JPEG, PNG или WebP размером до 8 МБ');
+    const response=await fetch('/business/api/claim-evidence',{method:'POST',headers:{'content-type':file.type},body:file});
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error?.message??'Не удалось загрузить подтверждение');
+    proofFile=file;proofId=result.id;
+    return proofId;
+  }
   let selected=null;
   function select(target) {
     selected=target;
@@ -218,9 +232,10 @@ async function claims() {
   return stack(title('Заявки'),card(heading('Управление организацией'),
     field('Тип организации',kind),row(field('Поиск существующей карточки',q),search),results,
     form([row(field('Название',name),field('Город',city)),field('Контакт представителя',contact),
-      field('Подтверждение полномочий или ссылка на документы',evidence)],'Отправить на проверку',async()=>{
+      field('Подтверждение полномочий или ссылка на документы',evidence),
+      state.images&&field('Изображение подтверждения (необязательно)',proof)].filter(Boolean),'Отправить на проверку',async()=>{
       await api('/claims','POST',{kind:kind.value,organizationId:selected?.id??null,name:name.value.trim(),city:city.value.trim(),
-        contact:contact.value.trim(),evidence:evidence.value.trim()});
+        contact:contact.value.trim(),evidence:evidence.value.trim(),evidenceImageId:await evidenceId()});
       notify('Заявка отправлена');
       render();
     })),
