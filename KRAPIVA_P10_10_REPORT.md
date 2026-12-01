@@ -2,7 +2,7 @@
 
 Ветка `p10/admin-panel`, база P10.9 `1c956b961aeb3a354253a22e94a1a07e05803a81`. Рабочие сценарии из раздела 24 реализованы на основе отдельного административного входа и текущей PostgreSQL. [Исходники](https://github.com/D1ma4ka/Kr2P1v2/commit/17107217467b0373e4c2282a6680c737b86ffbc9) · [ТЗ с разделом 24](docs/admin/P10_10_REQUIREMENTS.md) · [Инструкция владельца](docs/admin/KRAPIVA_ADMIN_GUIDE_RU.md)
 
-**Состояние на 30 ноября 2026 года.** Подтверждены 482 из 632 критериев (76,3%). [Текущее состояние](docs/admin/P10_10_HANDOFF.md) · [Матрица](docs/admin/P10_10_MATRIX.md)
+**Состояние на 1 декабря 2026 года.** Подтверждены 490 из 632 критериев (77,5%). [Текущее состояние](docs/admin/P10_10_HANDOFF.md) · [Матрица](docs/admin/P10_10_MATRIX.md)
 
 ## Реализовано
 
@@ -69,3 +69,5 @@
 - Миграция 041 прошла серверный, браузерный и Android-прогон. [Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46509173930) · [Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46509173916)
 
 - Карточки организаций и пользователей, миграция 042. [Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46510430294) · [Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46510430068)
+
+- Афиши и доступность событий, миграция 043. [Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46511807695) · [Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/46511807711)
