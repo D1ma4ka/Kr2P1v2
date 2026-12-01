@@ -11,7 +11,7 @@ import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
 import {bootstrapAdmin} from '../src/admin/auth.js';
-import {factorCode} from '../src/admin/totp.js';
+import {encryptFactor,factorCode} from '../src/admin/totp.js';
 import {hashPassword} from '../src/identity/passwords.js';
 import {reopenProposal} from '../src/catalog/proposals.js';
 import {testDatabase} from './database.js';
@@ -255,4 +255,41 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  for(const action of ['brewery.save','position.save','venue.save','menu.publish','moderation.hide','moderation.restore','catalog.accept',
   'moderation.triage','user.warn','user.restrict_publishing','user.restrict_access'])
   assert.ok(entries.includes(action),action);
+
+ await db.pool.query('INSERT INTO kra_wallets(user_id,balance) VALUES($1,17)',[fixture.b.id]);
+ assert.equal((await request('GET',userPath)).json().balance,17);
+ const adminOnly={cookie,origin};
+ assert.equal((await app.inject({method:'PUT',url:'/v1/social/checkins/'+randomUUID()+'/reaction',
+  headers:adminOnly,payload:{type:'like'}})).statusCode,401);
+ assert.equal((await app.inject({method:'PUT',url:'/v1/organizations/brewery/'+breweryId+'/subscription',
+  headers:adminOnly})).statusCode,401);
+ assert.equal((await app.inject({method:'POST',url:'/v1/checkins',headers:{...adminOnly,'idempotency-key':randomUUID()},
+  payload:{positionId:beerId,ratingQuarters:16,occurredAt:new Date(now).toISOString(),visibility:'public'}})).statusCode,401);
+ const rolePassword=await hashPassword(password);
+ const loginAs=async(role:'administrator'|'moderator'|'content_manager')=>{
+  const id=randomUUID(),secret=randomBytes(20);
+  await db.pool.query('INSERT INTO admin_accounts(id,login,role,password_hash,totp_secret) VALUES($1,$2,$2,$3,$4)',
+   [id,role,rolePassword,encryptFactor(key,id,secret)]);
+  cookie=String((await request('POST','/login',204,{login:role,password,
+   code:factorCode(secret,Math.floor(now/30_000))})).headers['set-cookie']).split(';')[0]!;
+ };
+ await loginAs('administrator');
+ const administrator=(await request('GET',userPath)).json();
+ assert.ok(administrator.email && administrator.lastSession && administrator.eraseAfter);
+ assert.ok(administrator.history.some((entry:{action:string})=>entry.action==='user.deletion.review'));
+ assert.equal(administrator.balance,null);
+ await request('GET',userPath+'/wallet',403);
+ await loginAs('moderator');
+ const moderator=(await request('GET',userPath)).json();
+ for(const field of ['email','lastSession','pet','balance','eraseAfter']) assert.equal(moderator[field],null,field);
+ assert.ok(moderator.lastActivity && moderator.restrictionVersion >= 1);
+ assert.ok(moderator.history.some((entry:{action:string})=>entry.action==='user.warn'));
+ assert.ok(!moderator.history.some((entry:{action:string})=>entry.action==='user.deletion.review'));
+ await request('GET',userPath+'/avatar',403);
+ await request('POST','/work/catalog/'+beerId+'/image',403,imageBody);
+ await loginAs('content_manager');
+ await request('GET',userPath,403);
+ const editedImage=(await request('POST','/work/catalog/'+beerId+'/image',200,imageBody)).json();
+ assert.equal((await mobile('/v1/positions/'+beerId)).imageAssetId,editedImage.id);
+ await request('GET','/work/catalog/'+beerId+'/image');
 });

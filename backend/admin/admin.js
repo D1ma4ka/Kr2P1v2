@@ -232,7 +232,7 @@ function heading(title, description) {
 
 function card(title, rhs, ...content) {
   return element('section',{className:'card stack-sm'},
-    title && layout('card-heading',element('h2',{text:title}),rhs),content);
+    title && layout('card-heading',element('h2',{text:title}),rhs),...content);
 }
 
 function tag(text, kind) {

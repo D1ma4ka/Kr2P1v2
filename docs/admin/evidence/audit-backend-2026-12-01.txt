@@ -1,0 +1,24 @@
+KraPiva Admin P10.10 | 2026-12-01 | isolated PostgreSQL 17.7 and Mailpit
+Node.js v24.22.1, Chromium 155.0.8059.79
+Source base ea882c6, candidate includes the backend and browser fixes in the enclosing commit.
+
+Backend build, OpenAPI regeneration and contract diff: PASS
+Full Node test run, local compiled fixtures keep synthetic databases:
+ℹ tests 76
+ℹ suites 0
+ℹ pass 76
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130315.15802
+
+Focused access regression after the final role assertions:
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+
+Chromium: owner journey PASS, 20 section screenshots after the wallet fix.
+Import: real request PASS, 0 matching rows before send and 1 persisted after the response.
+npm audit --audit-level=high: found 0 vulnerabilities.

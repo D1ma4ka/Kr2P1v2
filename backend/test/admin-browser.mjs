@@ -324,7 +324,23 @@ try {
   await dialog.getByRole('button',{name:'Проверить строки',exact:true}).click();
   await dialog.getByText('Готово: 1 из 1. Ошибок: 0.',{exact:true}).waitFor();
   await screenshot('catalog-import-preview');
-  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await dialog.getByRole('button',{name:'Добавить в каталог',exact:true}).click();
+  let releaseImport;
+  const importGate=new Promise(resolve=>{releaseImport=resolve;});
+  await page.route(/\/admin\/api\/catalog\/imports\/[a-f0-9-]+$/,async route=>{
+    await importGate;
+    await route.continue();
+  });
+  try {
+    await dialog.getByLabel('Пароль',{exact:true}).fill(password);
+    await dialog.getByLabel('Свежий код',{exact:true}).fill(await freshCode());
+    await dialog.getByRole('button',{name:'Добавить',exact:true}).click();
+    await dialog.getByText('Сохраняем позиции…',{exact:true}).waitFor({state:'visible'});
+    assert.equal((await db.pool.query("SELECT 1 FROM beer_releases WHERE name='Новая позиция'")).rowCount,0);
+  } finally {releaseImport();}
+  await dialog.waitFor({state:'hidden'});
+  await page.getByText('Добавлено позиций: 1.',{exact:true}).waitFor();
+  assert.equal((await db.pool.query("SELECT 1 FROM beer_releases WHERE name='Новая позиция'")).rowCount,1);
 
   const eventVenue=randomUUID();
   await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES($1,'Место для браузерной проверки','bar','Тестоград','Синтетика','verified')",[eventVenue]);
@@ -431,6 +447,11 @@ try {
   await page.getByRole('link',{name:'KrapiCoin',exact:true}).click();
   await heading('Монеты платформы').waitFor();
   await heading('Операции для проверки').waitFor();
+  const walletSources=heading('Источники начислений').locator('..').locator('..');
+  for(const label of ['Первая запись дня','Первое сохранение заведения','Первое добавление в список «Хочу попробовать»']) {
+    const row=walletSources.getByText(label,{exact:true}).locator('..');
+    await row.getByText('Включено',{exact:true}).waitFor();
+  }
   await page.getByRole('button',{name:'Настроить',exact:true}).click();
   await dialog.getByLabel('Первая запись дня',{exact:true}).uncheck();
   await dialog.getByLabel('Причина изменения',{exact:true}).fill('Проверка формы на тестовом стенде');
@@ -486,6 +507,7 @@ try {
       await page.goto(url+'/admin/#'+section);
       await main.getByRole('heading',{name:title,level:1,exact:true}).waitFor();
       await page.locator('main[aria-busy="false"]').waitFor();
+      assert.doesNotMatch(await main.innerText(),/\[object /,section);
       await screenshot('section-'+section);
     }
   }

@@ -32,7 +32,7 @@ const status = {type:'string',enum:['active','suspended']};
 const details = {
   users:`SELECT u.id,u.display_name AS name,u.handle,u.status,u.created_at AS "createdAt",
       CASE WHEN $2 THEN u.email ELSE NULL END AS email, u.email_verified_at IS NOT NULL AS "emailVerified",
-      (SELECT max(created_at) FROM sessions WHERE user_id=u.id) AS "lastSession",
+      (CASE WHEN $2 THEN (SELECT max(created_at) FROM sessions WHERE user_id=u.id) END) AS "lastSession",
       greatest((SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id),
         (SELECT window_start FROM request_budgets WHERE user_id=u.id)) AS "lastActivity",
       ($2 AND EXISTS(SELECT 1 FROM user_profiles p JOIN media_assets a ON a.id=p.avatar_asset_id
@@ -43,12 +43,12 @@ const details = {
         AND p.deleted_at IS NULL AND p.hidden_at IS NULL) AS comments,
       (SELECT count(*)::int FROM friendships f WHERE f.user_low=u.id OR f.user_high=u.id) AS friends,
       (SELECT count(*)::int FROM reports WHERE subject_id=u.id AND subject_type='user') AS reports,
-      (SELECT name FROM kra_pets WHERE user_id=u.id ORDER BY acquired_at LIMIT 1) AS pet,
-      (SELECT balance FROM kra_wallets WHERE user_id=u.id) AS balance,
+      (CASE WHEN $2 THEN (SELECT name FROM kra_pets WHERE user_id=u.id ORDER BY acquired_at LIMIT 1) END) AS pet,
+      (CASE WHEN $3 THEN (SELECT balance FROM kra_wallets WHERE user_id=u.id) END) AS balance,
       (CASE WHEN u.access_restricted_until>now() THEN u.access_restricted_until END) AS "accessRestrictedUntil",
       (CASE WHEN u.publishing_restricted_until>now() THEN u.publishing_restricted_until END) AS "publishingRestrictedUntil",
       u.restriction_version AS "restrictionVersion",
-      (SELECT erase_after FROM account_deletion_requests WHERE user_id=u.id AND completed_at IS NULL) AS "eraseAfter"
+      (CASE WHEN $2 THEN (SELECT erase_after FROM account_deletion_requests WHERE user_id=u.id AND completed_at IS NULL) END) AS "eraseAfter"
     FROM users u WHERE id=$1 AND status<>'deleted'`,
   reports:`SELECT r.id,subject_type AS "subjectType",subject_id AS "subjectId",reason,status,version,r.created_at AS "createdAt",
       priority,assigned_admin_id AS "assignedAdminId",a.login AS "assignedLogin",
@@ -183,14 +183,16 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
         const position=await positionEditor(pool,id);
         return {...position,history:await catalogCardHistory(pool,id)};
       }
+      const canReviewAccount=['super_admin','administrator'].includes(actor.role);
       const values= section==='venues' ? [id,allowTest]
-        : section==='users' ? [id,['super_admin','administrator'].includes(actor.role)] : [id];
+        : section==='users' ? [id,canReviewAccount,actor.role==='super_admin'] : [id];
       const row=(await pool.query(details[section],values)).rows[0];
       if (!row) throw notFound();
       if (section==='venues') return {...row,...await organizationCard(pool,section,id,allowTest)};
       if (section==='users') {
         const {rows}=await pool.query(`SELECT action,reason,created_at AS "createdAt",admin_role AS role
-          FROM audit_events WHERE entity_type='user' AND entity_id=$1 ORDER BY created_at DESC LIMIT 20`,[id]);
+          FROM audit_events WHERE entity_type='user' AND entity_id=$1
+            AND ($2 OR action<>'user.deletion.review') ORDER BY created_at DESC LIMIT 20`,[id,canReviewAccount]);
         return {...row,history:rows};
       }
       if (section==='reports') {

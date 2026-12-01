@@ -43,6 +43,7 @@ export function catalogImporter(ui) {
         const selected = file.files[0];
         if (!selected || selected.size>4*1024*1024) throw new Error('Выберите файл до 4 МБ');
         const upload = await loadFile(selected);
+        status.textContent = 'Определяем столбцы файла…';
         const columns = await api(base+'/columns',{method:'POST',body:upload});
         if (actionDialog.open && content.isConnected) mapColumns(content,upload,columns);
       } catch (error) {status.textContent=error.message;}
@@ -81,11 +82,22 @@ export function catalogImporter(ui) {
         } else {
           const requestId=crypto.randomUUID();
           result.append(layout('toolbar',button('Добавить в каталог',()=>{
-            showAction('Добавить позиции',()=>proofForm('После подтверждения в каталоге появятся '+data.accepted+' позиций.',
-              'Добавить',async proof=>{
-                const response=await api(base+'/'+requestId,{method:'POST',body:{...proof,...upload,mapping,checksum:data.checksum}});
-                actionDialog.close();await render('Добавлено позиций: '+response.count+'.');
-              }));
+            showAction('Добавить позиции',()=>{
+              const progress=message('Сохраняем позиции…');
+              progress.hidden=true;
+              const form=proofForm('После подтверждения в каталоге появятся '+data.accepted+' позиций.',
+                'Добавить',async proof=>{
+                  progress.hidden=false;
+                  try {
+                    const response=await api(base+'/'+requestId,{method:'POST',body:{...proof,...upload,mapping,checksum:data.checksum}});
+                    actionDialog.close();await render('Добавлено позиций: '+response.count+'.');
+                  } finally {
+                    progress.hidden=true;
+                  }
+                });
+              form.append(progress);
+              return form;
+            });
           },'primary')));
         }
       } catch (error) {result.replaceChildren(message(error.message,'notice error','alert'));}
