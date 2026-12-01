@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
 import {existsSync} from 'node:fs';
-import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout} from 'node:timers/promises';
@@ -254,6 +254,13 @@ try {
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await heading('Позиция для браузерной проверки').waitFor();
   const positionId=new URL(page.url()).hash.split('/')[1];
+  const syntheticBrewery=(await db.pool.query(`SELECT r.brewery_id AS id FROM beer_positions p
+    JOIN beer_releases r ON p.release_id=r.id WHERE p.id=$1`,[positionId])).rows[0].id;
+  await db.pool.query(`WITH extra AS (
+    INSERT INTO beer_releases(brewery_id,name) SELECT $1::uuid,'Артикул '||lpad(batch::text,2,'0') FROM generate_series(1,27) batch
+    UNION ALL SELECT $1::uuid,'=1+1' UNION ALL SELECT $1::uuid,'Черновик для проверки CSV' RETURNING id,name
+   ) INSERT INTO beer_positions(release_id,source,status)
+   SELECT id,'Синтетика',CASE WHEN name LIKE 'Черновик%' THEN 'pending' ELSE 'verified' END FROM extra`,[syntheticBrewery]);
   await db.pool.query(`INSERT INTO beer_positions(release_id,packaging,volume_ml,source,status,verified_at)
     SELECT release_id,packaging,volume_ml,source,status,verified_at FROM beer_positions WHERE id=$1`,[positionId]);
   await page.getByRole('button',{name:'Похожие позиции',exact:true}).click();
@@ -262,6 +269,23 @@ try {
   await screenshot('duplicate-review');
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
   await page.getByRole('link',{name:'Все записи',exact:true}).click();
+  await page.getByText('Вид списка',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'Показать таблицей',exact:true}).check();
+  const directory=page.getByRole('table',{name:'Каталог пива',exact:true});
+  await directory.getByRole('columnheader',{name:'Упаковка',exact:true}).waitFor();
+  await page.getByRole('checkbox',{name:'Столбец Упаковка',exact:true}).uncheck();
+  assert.equal(await directory.getByRole('columnheader',{name:'Упаковка',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Дальше',exact:true}).click();
+  await page.getByText('Страница 2',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await page.getByText('Страница 1',{exact:true}).waitFor();
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Скачать страницу CSV',exact:true}).click();
+  const catalogCsv=await readFile(await (await download).path(),'utf8');
+  assert.ok(catalogCsv.includes("'=1+1"),catalogCsv);
+  assert.ok(!catalogCsv.includes('Черновик для проверки CSV'),catalogCsv);
+  assert.ok(!catalogCsv.split('\n')[0].includes('Упаковка'),catalogCsv);
+  await screenshot('catalog-columns');
   await page.getByRole('button',{name:'Загрузить каталог',exact:true}).click();
   const csv=Buffer.from('Название;Пивоварня;Источник\nНовая позиция;Пивоварня для браузерной проверки;Синтетический источник');
   await dialog.getByLabel('Файл каталога',{exact:true}).setInputFiles({name:'synthetic.csv',mimeType:'text/csv',buffer:csv});

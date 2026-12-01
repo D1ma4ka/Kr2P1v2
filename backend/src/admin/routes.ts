@@ -130,7 +130,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     querystring:s.object({q:shortSearch,record:{type:'string',maxLength:64},page:integerText,
       state:{type:'string',maxLength:24},subject:{type:'string',enum:reportSubjects},
       priority:{type:'string',enum:reportPriorities},assignment:{type:'string',enum:['mine','unassigned']},
-      sort:{type:'string',enum:['name','recent','active']}},[])}}, async request => {
+      sort:{type:'string',enum:['name','name_desc','recent','active']}},[])}}, async request => {
     const actor = await current(request);
     const {section} = request.params;
     requireSection(actor, section);

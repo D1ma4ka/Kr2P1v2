@@ -74,26 +74,37 @@ export async function duplicates(db:Db,data:ProposalInput) {
  (($2::uuid IS NOT NULL AND b.id=$2) OR ($2::uuid IS NULL AND catalog_normalize(b.name)=catalog_normalize($3)))
  AND p.status='verified' ORDER BY p.id LIMIT 20`,[data.name,data.breweryId??null,data.breweryName])).rows;
 }
-export async function similarPositions(db:Db,input:{name:string;breweryName:string;gtin?:string;abv?:string;packaging?:string|null;volumeMl?:string}) {
+export type SimilarPositionInput={name:string;breweryName:string;gtin?:string;styleName?:string;abv?:string;packaging?:string|null;volumeMl?:string};
+export async function similarPositions(db:Db,input:SimilarPositionInput) {
  const gtin=input.gtin ? normalizeGtin(input.gtin) : null;
  const rows=await db.query(`WITH candidates AS (
-   SELECT p.id,p.id AS "requestedId",p.id AS "canonicalId",r.name,b.name AS "breweryName",st.name AS "styleName",
+   SELECT p.id,r.name,b.name AS "breweryName",st.name AS "styleName",
     r.abv::float8,p.packaging,p.volume_ml AS "volumeMl",
     CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
-    CASE WHEN $3::text IS NOT NULL AND EXISTS(SELECT 1 FROM barcode_mappings bm WHERE bm.position_id=p.id AND bm.gtin=$3 AND bm.status='verified') THEN 'barcode'
-      WHEN catalog_normalize(r.name)=catalog_normalize($1) THEN 'name'
-      WHEN catalog_normalize(b.name)=catalog_normalize($2) THEN 'brewery' ELSE 'similar' END AS "match",
-    CASE WHEN $3::text IS NOT NULL AND EXISTS(SELECT 1 FROM barcode_mappings bm WHERE bm.position_id=p.id AND bm.gtin=$3 AND bm.status='verified') THEN 1.0
-      ELSE greatest(similarity(catalog_normalize(r.name),catalog_normalize($1)),similarity(catalog_normalize(b.name),catalog_normalize($2))*0.7) END AS score
+    EXISTS(SELECT 1 FROM barcode_mappings bm WHERE bm.position_id=p.id AND bm.gtin=$3::text AND bm.status='verified') AS same_barcode,
+    catalog_normalize(r.name)=catalog_normalize($1) AS same_name,
+    catalog_normalize(b.name)=catalog_normalize($2) AS same_brewery,
+    similarity(catalog_normalize(r.name),catalog_normalize($1)) AS name_similarity,
+    similarity(catalog_normalize(b.name),catalog_normalize($2)) AS brewery_similarity,
+    ($4::text IS NOT NULL AND st.id IS NOT NULL AND catalog_normalize(st.name)=catalog_normalize($4)) AS same_style,
+    coalesce(abs(r.abv-$5::numeric)<=0.15,false) AS same_strength,
+    coalesce(p.volume_ml=$6::integer,false) AS same_volume,
+    ($7::text IS NOT NULL AND p.packaging IS NOT NULL AND catalog_normalize(p.packaging)=catalog_normalize($7)) AS same_packaging
    FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id JOIN breweries b ON b.id=r.brewery_id
     LEFT JOIN styles st ON st.id=r.style_id LEFT JOIN media_assets a ON a.id=p.image_asset_id
-   WHERE p.status='verified' AND (
-     ($3::text IS NOT NULL AND EXISTS(SELECT 1 FROM barcode_mappings bm WHERE bm.position_id=p.id AND bm.gtin=$3 AND bm.status='verified'))
-     OR catalog_normalize(r.name)=catalog_normalize($1)
-     OR similarity(catalog_normalize(r.name),catalog_normalize($1))>=0.28
-     OR (catalog_normalize(b.name)=catalog_normalize($2) AND similarity(catalog_normalize(r.name),catalog_normalize($1))>=0.18)
-   )
- ) SELECT * FROM candidates ORDER BY score DESC,id LIMIT 20`,[input.name,input.breweryName,gtin]);
+   WHERE p.status='verified'
+ ), ranked AS (
+  SELECT *,greatest(name_similarity,brewery_similarity*0.7) AS text_score,
+   same_style::int+same_strength::int+same_volume::int+same_packaging::int AS detail_matches
+  FROM candidates
+ ) SELECT id,id AS "requestedId",id AS "canonicalId",name,"breweryName","styleName",abv,packaging,"volumeMl","imageAssetId",
+   CASE WHEN same_barcode THEN 'barcode' WHEN same_name THEN 'name' WHEN same_brewery THEN 'brewery' ELSE 'similar' END AS "match",
+   CASE WHEN same_barcode THEN 1 WHEN $4 IS NULL AND $5 IS NULL AND $6 IS NULL AND $7 IS NULL THEN text_score
+    ELSE least(.99,text_score*.72+same_brewery::int*.08+detail_matches*.0475) END AS score
+  FROM ranked WHERE same_barcode OR same_name OR name_similarity>=.28
+   OR (same_brewery AND (name_similarity>=.18 OR name_similarity>=.12 AND detail_matches>=3))
+  ORDER BY same_barcode DESC,score DESC,id LIMIT 20`,
+  [input.name,input.breweryName,gtin,input.styleName??null,input.abv??null,input.volumeMl??null,input.packaging??null]);
  return rows.rows.map(row=>({...row,score:Number(row.score)}));
 }
 export interface Decision {version:number;action:'accept'|'reject'|'link';reason:string;positionId?:string;breweryId?:string;releaseId?:string;allowDuplicate?:boolean;}

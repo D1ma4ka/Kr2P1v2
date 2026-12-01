@@ -195,7 +195,7 @@ export function manageRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Bu
       return savePosition(pool,actor,req.params.id,position);
     });
   app.get<{Querystring:Parameters<typeof proposals.similarPositions>[1]}>(base+'/similar',{
-    schema:{hide:true,querystring:similarQuery}},async req=>{
+    schema:{hide:true,querystring:s.object({...similarQuery.properties,styleName:{type:'string',minLength:1,maxLength:120}},similarQuery.required)}},async req=>{
     requireSection(await current(req),'catalog');
     return {items:await proposals.similarPositions(pool,req.query)};
   });

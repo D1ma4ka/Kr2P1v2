@@ -70,6 +70,19 @@ test('admin edits shared catalog and venue menus and acts on users and reports w
  await request('PUT','/work/catalog/'+beerId,200,{...position,version:saved.version,volumeMl:450});
  assert.equal((await mobile('/v1/positions/'+variant.id)).volumeMl,500);
  await request('PUT','/work/catalog/'+beerId,409,{...position,version:saved.version});
+ const matchStyle='Другой тестовый стиль';
+ const {rows:[other]}=await db.pool.query(`WITH style AS (INSERT INTO styles(name) VALUES($1) RETURNING id),
+  release AS (INSERT INTO beer_releases(brewery_id,name,abv,style_id) SELECT $2,$3,8,id FROM style RETURNING id)
+  INSERT INTO beer_positions(release_id,packaging,volume_ml,source,status)
+  SELECT id,'Бутылка',500,$4,'verified' FROM release RETURNING id`,[matchStyle,breweryId,position.name,source]);
+ const similar=async(extra:Record<string,string>)=>(await request('GET','/work/similar?'+new URLSearchParams({
+  name:position.name,breweryName:brewery.name,...extra,
+ }))).json().items;
+ assert.equal((await similar({styleName:matchStyle}))[0].id,other.id);
+ assert.equal((await similar({abv:'8.1'}))[0].id,other.id);
+ assert.equal((await similar({volumeMl:'450'}))[0].id,beerId);
+ assert.equal((await similar({packaging:'Банка',volumeMl:'500',styleName:position.styleName,abv:'5'}))[0].id,variant.id);
+ assert.equal((await similar({packaging:'Банка',gtin:'4006381333931'}))[0].id,beerId);
  const photo=await sharp({create:{width:30,height:20,channels:3,background:'#61a25e'}}).png().toBuffer();
  const imageBody={contentType:'image/png',file:photo.toString('base64'),source,rightsConfirmed:true};
  const image=(await request('POST','/work/catalog/'+beerId+'/image',200,imageBody)).json();

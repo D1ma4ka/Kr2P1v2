@@ -169,6 +169,9 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 td, th { padding: .55rem .65rem; border-bottom: 1px solid var(--border); }
 th { font-size: .875rem; }
 .table-scroll { overflow-x: auto; }
+.list-appearance { min-width: 0; }
+.list-appearance summary { width: fit-content; color: var(--green); cursor: pointer; padding: .3rem 0; }
+.list-appearance[open] > .stack-sm { padding: .55rem; background: var(--soft); border-radius: .5rem; }
 .page-controls { display: flex; align-items: center; gap: .6rem; }
 
 dialog {

@@ -18,6 +18,22 @@ export const apiMetricLabels={api_home:'Главная',api_catalog:'Катал�
  api_social:'Лента',api_places:'Места рядом',api_pets:'Питомцы',api_shop:'Магазин'};
 const number=new Intl.NumberFormat('ru-RU');
 
+export function downloadCsv(rows,filename) {
+  const cells=rows.map(row=>row.map(cell=>{
+    const text=String(cell??'');
+    const safe=typeof cell==='string'&&/^\s*[=+@-]/.test(text)?"'"+text:text;
+    return '"'+safe.replaceAll('"','""')+'"';
+  }).join(';')).join('\n');
+  const url=URL.createObjectURL(new Blob(['\ufeff',cells],{type:'text/csv;charset=utf-8'}));
+  const download=document.createElement('a');
+  download.href=url;
+  download.download=filename;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 export function platformTools(ui,{field,form}) {
   const {element,layout,button,message,card,api,proofForm,showAction,actionDialog,session,render}=ui;
   const timestamp=date=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session().timezone}).format(new Date(date));
@@ -134,13 +150,6 @@ export function platformTools(ui,{field,form}) {
     }
   }
 
-  function csv(rows) {
-    const contents=rows.map(row=>row.map(cell=>'"'+String(cell??'').replaceAll('"','""')+'"').join(';')).join('\n');
-    const url=URL.createObjectURL(new Blob(['\ufeff',contents],{type:'text/csv;charset=utf-8'}));
-    element('a',{attrs:{href:url,download:'krapiva-analytics.csv'}}).click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }
-
   const display=value=>value===null||value===undefined?'Нет данных':typeof value==='number'?number.format(value):value;
   const rows=values=>layout('checks',values.map(([label,value])=>layout('check-row',
     element('span',{text:label}),element('strong',{text:display(value)}))));
@@ -232,7 +241,7 @@ export function platformTools(ui,{field,form}) {
         } catch(error) {if(latest()) comparison.replaceChildren(message(error.message,'notice error','alert'));}
         finally {compare.disabled=false;}
       });
-      const exportButton=button('Скачать CSV',()=>csv([['Показатель','Значение'],
+      const exportButton=button('Скачать CSV',()=>downloadCsv([['Показатель','Значение'],
         ...labels.map(([key,label])=>[label,data[key]]),
         ...Object.entries(funnelLabels).map(([key,label])=>[label,data.funnel[key]]),
         ...data.retention.map(row=>['Удержание '+row.day+' день',row.eligible?row.returned/row.eligible:'Нет данных']),
@@ -249,7 +258,7 @@ export function platformTools(ui,{field,form}) {
         ...Object.entries(apiMetricLabels).filter(([key])=>data.measurements[key]).flatMap(([key,label])=>[
           [label+' · запросы',data.measurements[key].events],[label+' · среднее время, мс',data.measurements[key].average],
           [label+' · ошибки сервера',data.measurements[key].failures]]),
-        ...chart.map(row=>['Активные '+row.day,row.active])]));
+        ...chart.map(row=>['Активные '+row.day,row.active])],'krapiva-analytics.csv'));
       target.replaceChildren(card('Активность и социальные функции',layout('toolbar',exportButton,data.range.from&&compare),measures,comparison),
         card('Активность по дням',undefined,...(chart.length?chart.map(row=>layout('analysis-row',
           element('span',{text:row.day.split('-').reverse().join('.')}),

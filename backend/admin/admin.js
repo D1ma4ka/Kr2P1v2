@@ -1,5 +1,5 @@
 import {platformWorkflows,reportPriorityLabels} from './workflows.js';
-import {apiMetricLabels} from './platform.js';
+import {apiMetricLabels,downloadCsv} from './platform.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
@@ -402,13 +402,44 @@ function pagination(page, more, load) {
 }
 
 const listStates = {users:['active','restricted','suspended'],reports:['pending','needs_info','resolved','rejected'],
-  corrections:['pending','needs_info','accepted','rejected'],proposals:['pending','accepted','rejected']};
+  corrections:['pending','needs_info','accepted','rejected'],proposals:['pending','accepted','rejected'],
+  catalog:['verified','pending','rejected','merged'],breweries:['verified','pending','rejected','archived'],
+  venues:['verified','pending','hidden'],events:['draft','published','scheduled','finished','cancelled','archived'],badges:['active','inactive']};
+const listColumns={
+  catalog:{breweryName:'Пивоварня',styleName:'Стиль',abv:'Крепость, %',packaging:'Упаковка',volumeMl:'Объём, мл'},
+  breweries:{city:'Город',country:'Страна'},venues:{city:'Город',address:'Адрес'},
+  users:{detail:'Никнейм',createdAt:'Регистрация',lastActivity:'Последняя активность',emailVerified:'Подтверждена почта'},
+  reports:{priority:'Приоритет',assignedLogin:'Ответственный'},proposals:{detail:'Пивоварня'},events:{detail:'Организатор'},
+};
 
 function listing(container, target, id, latest, signal) {
   const table = card('',undefined,message('Загружаем записи…'));
   const content = layout('stack-sm');
   container.append(table);
   let search = '';
+  let currentPage=null;
+  const columnLabels={title:target==='users'?'Имя':'Название',...listColumns[target],state:'Статус'};
+  const optional=Object.entries(columnLabels).filter(([key])=>key!=='title');
+  const dateFormat=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone});
+  const storageKey='krapiva-admin-list:'+session.environment.id+':'+session.login+':'+target;
+  let preferences;
+  try { preferences=JSON.parse(localStorage.getItem(storageKey)); } catch {}
+  const view=element('input',{attrs:{type:'checkbox'}});
+  view.checked=preferences?.table===true;
+  const toggles=Object.fromEntries(optional.map(([key,label])=>{
+    const control=element('input',{attrs:{type:'checkbox',name:key,'aria-label':'Столбец '+label}});
+    control.checked=Array.isArray(preferences?.columns)?preferences.columns.includes(key):true;
+    return [key,control];
+  }));
+  const canExport=['catalog','breweries','venues'].includes(target)&&['super_admin','administrator','content_manager'].includes(session.role);
+  const exportPage=canExport&&button('Скачать страницу CSV',()=>{
+    if(!currentPage) return;
+    const columns=selectedColumns();
+    const verified=currentPage.items.filter(item=>item.state==='verified');
+    downloadCsv([columns.map(key=>columnLabels[key]),...verified.map(item=>columns.map(key=>columnValue(item,key)))],
+      'krapiva-'+target+'-'+currentPage.page+'.csv');
+  });
+  if(exportPage) exportPage.disabled=true;
   const contact=target==='users'&&['super_admin','administrator'].includes(session.role);
   const searchField = element('input',{attrs:{type:'search',placeholder:contact?'Имя, никнейм или почта':'Найти в разделе',
     'aria-label':'Найти в разделе',maxlength:'100'}});
@@ -420,7 +451,8 @@ function listing(container, target, id, latest, signal) {
     comment:'Комментарии',photo:'Фотографии',venue:'Заведения',position:'Позиции'});
   const priority=target==='reports'&&options('Приоритет',{'':'Все приоритеты',...reportPriorityLabels});
   const assignment=target==='reports'&&options('Ответственный',{'':'Все ответственные',mine:'Назначены мне',unassigned:'Без ответственного'});
-  const order=target==='users'&&options('Сортировка',{name:'По имени',recent:'Сначала новые',active:'По последней активности'});
+  const order=target!=='reports'&&options('Сортировка',{name:'По имени',name_desc:'По имени в обратном порядке',
+    ...(target==='users'?{recent:'Сначала новые',active:'По последней активности'}:{})});
   if (id) table.replaceChildren(link(target,'Все записи'),content);
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
@@ -428,11 +460,23 @@ function listing(container, target, id, latest, signal) {
     for (const filter of filters) filter.addEventListener('change',()=>{void load(1);});
     form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
     const actions = [form, work.add(target)].filter(Boolean);
-    table.replaceChildren(layout('toolbar list-toolbar',actions),...(filters.length?[layout('toolbar list-filters',filters)]:[]),content);
+    const columnsBox=layout('toolbar',optional.map(([key,label])=>element('label',{className:'check-field',text:label},toggles[key])));
+    columnsBox.hidden=!view.checked;
+    const appearance=element('details',{className:'list-appearance'},element('summary',{text:'Вид списка'}),layout('stack-sm',
+      element('label',{className:'check-field',text:'Показать таблицей'},view),columnsBox,
+      exportPage&&layout('toolbar',exportPage,message('В файл попадут подтверждённые записи текущей страницы.','muted small'))));
+    appearance.addEventListener('change',()=>{
+      columnsBox.hidden=!view.checked;
+      try { localStorage.setItem(storageKey,JSON.stringify({table:view.checked,columns:selectedColumns()})); } catch {}
+      if(currentPage) paint(currentPage);
+    });
+    table.replaceChildren(layout('toolbar list-toolbar',actions),...(filters.length?[layout('toolbar list-filters',filters)]:[]),appearance,content);
   }
   let request = 0;
   async function load(page) {
     const count = ++request;
+    currentPage=null;
+    if(exportPage) exportPage.disabled=true;
     content.replaceChildren(message('Загружаем записи…'));
     try {
       const query = new URLSearchParams({page:String(page),q:search,record:id});
@@ -443,9 +487,40 @@ function listing(container, target, id, latest, signal) {
       if(order?.value) query.set('sort',order.value);
       const data = await api('/sections/'+target+'?'+query,{signal});
       if (!latest() || count !== request) return;
-      content.replaceChildren();
-      if (!data.items.length) content.append(message('Записи не найдены.'));
-      const rows = data.items.map(item=>{
+      currentPage=data;
+      paint(data);
+    } catch (error) {
+      if (latest() && count === request && error.name !== 'AbortError')
+        content.replaceChildren(message(error.message,'notice error','alert'),button('Повторить',()=>load(page)));
+    }
+  }
+  function selectedColumns() {
+    return ['title',...Object.entries(toggles).filter(([,control])=>control.checked).map(([key])=>key)];
+  }
+  function columnValue(item,key) {
+    switch(key) {
+      case 'state': return stateLabels[item.state]??'';
+      case 'emailVerified': return item.emailVerified?'Да':'Нет';
+      case 'createdAt':
+      case 'lastActivity': return item[key]?dateFormat.format(new Date(item[key])):'';
+      case 'priority': return reportPriorityLabels[item.priority]??'';
+      default: return item[key]??'';
+    }
+  }
+  function paint(data) {
+    content.replaceChildren();
+    if(exportPage) exportPage.disabled=!data.items.some(item=>item.state==='verified');
+    if(!data.items.length) content.append(message('Записи не найдены.'));
+    else if(!id&&view.checked) {
+      const columns=selectedColumns();
+      const headers=columns.map(key=>element('th',{text:columnLabels[key],attrs:{scope:'col'}}));
+      const rows=data.items.map(item=>element('tr',{},columns.map(key=>key==='title'
+        ? element('th',{attrs:{scope:'row'}},link(target,item.title,undefined,item.id))
+        : element('td',{text:columnValue(item,key)}))));
+      content.append(layout('table-scroll',element('table',{attrs:{'aria-label':titles[target]}},
+        element('thead',{},element('tr',{},headers)),element('tbody',{},rows))));
+    } else {
+      const rows=data.items.map(item=>{
         const detail=target==='reports'
           ? [item.priority==='urgent'?'Срочная':null,item.assignedLogin??'Без ответственного'].filter(Boolean).join(' · ')
           : item.detail;
@@ -457,17 +532,13 @@ function listing(container, target, id, latest, signal) {
         if (!id) title.replaceChildren(link(target,item.title,undefined,item.id));
         return element('li',{className:'record'},info,stateLabels[item.state] && tag(stateLabels[item.state],item.state==='hidden'?'unknown':'ready'));
       });
-      if (rows.length) content.append(element('ul',{className:'record-list'},rows));
-      if (page > 1 || data.more) content.append(pagination(page,data.more,load));
-    } catch (error) {
-      if (latest() && count === request && error.name !== 'AbortError')
-        content.replaceChildren(message(error.message,'notice error','alert'),button('Повторить',()=>load(page)));
+      content.append(element('ul',{className:'record-list'},rows));
     }
+    if (data.page > 1 || data.more) content.append(pagination(data.page,data.more,load));
   }
   function userMeta(item) {
-    const format=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:session.timezone});
-    return ['Регистрация '+format.format(new Date(item.createdAt)),
-      item.lastActivity?'Активность '+format.format(new Date(item.lastActivity)):null,
+    return ['Регистрация '+dateFormat.format(new Date(item.createdAt)),
+      item.lastActivity?'Активность '+dateFormat.format(new Date(item.lastActivity)):null,
       item.emailVerified?'Почта подтверждена':'Почта не подтверждена'].filter(Boolean).join(' · ');
   }
   return load(1);

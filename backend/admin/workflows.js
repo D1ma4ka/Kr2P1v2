@@ -393,15 +393,18 @@ export function platformWorkflows(ui) {
   async function similar(data) {
     const criteria = new URLSearchParams({name:data.name,breweryName:data.breweryName});
     if (data.barcodes?.[0]) criteria.set('gtin',data.barcodes[0]);
+    for (const key of ['styleName','abv','volumeMl','packaging']) if(data[key]!==null&&data[key]!==undefined&&data[key]!=='') criteria.set(key,data[key]);
     const region = layout('stack-sm',message('Ищем похожие позиции…'));
     showAction('Похожие позиции',()=>region);
     try {
       const matches = (await api('/work/similar?'+criteria)).items.filter(item=>item.id!==data.id);
       region.replaceChildren(...(matches.length ? matches.map(item=>{
-        const choice = link('catalog',[item.name,item.breweryName,item.packaging,item.volumeMl && item.volumeMl+' мл']
-          .filter(Boolean).join(' · '),'action-link',item.id);
+        const choice = link('catalog',item.name,'action-link',item.id);
         choice.addEventListener('click',()=>actionDialog.close());
-        return layout('check-row',choice,mayEdit('catalog')&&button('Проверить объединение',()=>checkMerge(data,item.id)));
+        const detail=[item.breweryName,item.styleName,item.abv!=null?item.abv.toLocaleString('ru-RU')+' %':null,
+          item.packaging,item.volumeMl&&item.volumeMl+' мл',item.match==='barcode'?'Совпадает штрихкод':null].filter(Boolean).join(' · ');
+        return layout('check-row',layout('stack-sm',choice,message(detail,'muted small')),
+          mayEdit('catalog')&&button('Проверить объединение',()=>checkMerge(data,item.id)));
       }) : [message('Похожие карточки не найдены.')]));
     } catch (error) {region.replaceChildren(message(error.message,'notice error','alert'));}
   }
