@@ -15,6 +15,7 @@ const noticeTemplates={
 const analyticsLabels={dau:'Активные за день',wau:'Активные за 7 дней',mau:'Активные за 30 дней',
  returning:'Возвращались в разные дни',comments:'Комментарии',reactions:'Реакции',subscriptions:'Действующие новые подписки'};
 const funnelLabels={registered:'Зарегистрировались',verified:'Подтвердили почту',engaged:'Совершили первое полезное действие'};
+const socialRateLabel='Социальные действия, отклонённые по лимиту частоты';
 const sectionLabels={home:'Главная',catalog:'Каталог',diary:'Дневник',social:'Лента',pets:'Питомцы',profile:'Профиль',venues:'Заведения',badges:'Достижения'};
 export const apiMetricLabels={api_home:'Главная',api_catalog:'Каталог',api_barcode:'Штрихкоды',api_diary:'Дневник',
  api_social:'Лента',api_places:'Места рядом',api_pets:'Питомцы',api_shop:'Магазин'};
@@ -182,8 +183,8 @@ export function platformTools(ui,{field,form}) {
       card('Социальные функции',undefined,rows([
         ...(home?Object.entries(analyticsLabels).slice(4).map(([key,label])=>[label,data[key]]):[]),
         ['Публичные чекины',social.publishedCheckins],['Сохранившиеся новые дружбы',social.friendships],
-        ['Регистрации по приглашению',social.invited],
-      ])),
+        ['Регистрации по приглашению',social.invited],[socialRateLabel,measurements.social_rate_limited?.events],
+      ]),message('Срабатывания лимита помогают заметить автоматизированную активность. Причина превышения требует проверки.','muted small')),
       card('Модерация',undefined,rows([
         ['Новые жалобы',moderation.reports],['Новые исправления',moderation.corrections],
         ['Необработанные обращения сейчас',moderation.pending],['Рассмотрено за период',moderation.reviewed],
@@ -258,7 +259,8 @@ export function platformTools(ui,{field,form}) {
         ...Object.entries(funnelLabels).map(([key,label])=>[label,data.funnel[key]]),
         ...data.retention.map(row=>['Удержание '+row.day+' день',row.eligible?row.returned/row.eligible:'Нет данных']),
         ['Заблокированы сейчас',data.accounts.blocked],['Завершено удалений',data.accounts.erased],
-        ['Публичные чекины',data.social.publishedCheckins],['Подтверждённые штрихкоды',data.catalog.barcodes],
+        ['Публичные чекины',data.social.publishedCheckins],[socialRateLabel,data.measurements.social_rate_limited?.events],
+        ['Подтверждённые штрихкоды',data.catalog.barcodes],
         ['Возможные дубли',data.catalog.duplicateCandidates],['Пользователи модуля питомцев',data.pets.active],
         ['Начислено KrapiCoin',data.pets.received],['Списано KrapiCoin',data.pets.spent],
         ['Новые жалобы',data.moderation.reports],['Новые исправления',data.moderation.corrections],

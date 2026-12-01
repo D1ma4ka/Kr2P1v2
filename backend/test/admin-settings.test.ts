@@ -46,6 +46,10 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  await request('POST','/v1/pets/adopt',200,{definitionId:'starter_hop',name:'Тестовый питомец'});
  await request('POST','/v1/pets/visit',204,{view:'room'});
  await request('POST','/v1/pets/visit',204,{view:'wardrobe'});
+ await db.pool.query(`INSERT INTO reports(reporter_id,subject_type,subject_id,reason,status)
+  SELECT $1,'checkin',gen_random_uuid(),'Synthetic quota fixture','rejected' FROM generate_series(1,20)`,[f.a.id]);
+ const throttled=await request('PUT','/v1/reports/'+randomUUID(),429,{subjectType:'checkin',subjectId:checkin,reason:'Synthetic throttled report'});
+ assert.equal(throttled.json().error.code,'RATE_LIMITED');
  const analytics=(await request('GET','/admin/api/analytics/detail?period=30')).json();
  assert.ok(analytics.wau>0&&analytics.mau>=analytics.wau);
  assert.equal(analytics.reactions,1);
@@ -65,6 +69,7 @@ test('platform settings rollback, minimum versions, announcements and aggregate 
  assert.equal(analytics.measurements.search_empty.events,1);
  assert.equal(analytics.measurements.scanner_camera.events,1);
  assert.equal(analytics.measurements.api_barcode.events,2);
+ assert.equal(analytics.measurements.social_rate_limited.events,1);
  const diagnostic=(await request('GET','/admin/api/status')).json();
  assert.match(diagnostic.serverVersion,/^[0-9]+\.[0-9]+\.[0-9]+$/);
  assert.deepEqual(diagnostic.diagnostics,{job:null,errors:[]});

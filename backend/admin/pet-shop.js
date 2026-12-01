@@ -357,7 +357,7 @@ export function petShop(ui, controls) {
     container.append(message('Загружаем операции…'));
     const ledger=await api('/work/wallet',{signal});
     if(!latest()) return;
-    const totals=layout('checks',Object.entries({credited:'Начислено',debited:'Потрачено',balance:'Всего в кошельках'}).map(([key,label])=>
+    const totals=layout('checks wallet-totals',Object.entries({credited:'Начислено',debited:'Потрачено',balance:'Всего в кошельках'}).map(([key,label])=>
       layout('check-row',element('span',{text:label}),element('strong',{text:new Intl.NumberFormat('ru-RU').format(ledger.totals[key])}))));
     const row=(entry,description)=>layout('check-row',link('users',entry.name,undefined,entry.userId),
       message(time(entry.createdAt)+' · '+description),

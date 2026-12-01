@@ -10,6 +10,7 @@
   --green-hover: #19452a;
   --accent: #cde7a8;
   --on-accent: #162719;
+  --wallet-accent: #633996;
   --danger: #9e3028;
   --danger-bg: #fbedea;
   --warn: #744010;
@@ -34,6 +35,7 @@
   --green: #add794;
   --green-hover: #c1eaa8;
   --on-green: #15271a;
+  --wallet-accent: #d3b2fb;
   --danger: #ffc0b5;
   --danger-bg: #492825;
   --warn: #f5d593;
@@ -153,6 +155,7 @@ a.metric:hover { box-shadow: inset 0 0 0 1px var(--green); }
 .action-link small { color: var(--muted); font-weight: 450; text-align: right; }
 .check-row { padding: .45rem 0; min-height: 43px; display: flex; flex-wrap: wrap; gap: .2rem .6rem; justify-content: space-between; align-items: center; }
 .check-row + .check-row { border-top: 1px solid var(--border); }
+.wallet-totals strong { color: var(--wallet-accent); }
 .tag { font-size: .875rem; padding: .12rem .47rem; border-radius: .35rem; background: var(--soft); color: var(--green); }
 .tag[data-kind="unavailable"], .error { background: var(--danger-bg); color: var(--danger); }
 .tag[data-kind="unknown"], .warning { background: var(--warn-bg); color: var(--warn); }

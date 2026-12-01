@@ -19,6 +19,11 @@ const routeMetrics:Record<string,string> = {
  '/v1/pets/state':'api_pets',
  '/v1/pets/catalog':'api_shop',
 };
+const socialActions=new Set([
+ '/v1/checkins','/v1/friend-requests/:id','/v1/friend-requests/:id/decision','/v1/me/checkin-tags/:id',
+ '/v1/social/checkins/:id/comments/:commentId','/v1/social/checkins/:id/reaction',
+ '/v1/organizations/:kind/:id/subscription','/v1/reports/:id',
+]);
 
 type Bucket={hour:string;metric:string;events:number;failures:number;elapsed_ms:number;max_ms:number};
 
@@ -56,8 +61,12 @@ export function trackPlatformMeasurements(app:FastifyInstance,pool:pg.Pool) {
   return running;
  }
  app.addHook('onResponse',(req,reply,done)=>{
-  const key=req.routeOptions.url&&routeMetrics[req.routeOptions.url];
+  const route=req.routeOptions.url;
+  const key=route&&routeMetrics[route];
   if(key) record(key,reply.statusCode>=500,Math.round(reply.elapsedTime));
+  if(route&&socialActions.has(route)&&reply.statusCode===429&&['POST','PUT','DELETE'].includes(req.method)) {
+   record('social_rate_limited');
+  }
   if(reply.statusCode>=200&&reply.statusCode<300&&req.usageEvent) record(req.usageEvent);
   done();
  });
