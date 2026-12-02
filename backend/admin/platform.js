@@ -170,6 +170,24 @@ export function platformTools(ui,{field,form}) {
     element('span',{text:label}),element('strong',{text:display(value)}))));
   const entries=list=>list.length?rows(list.map(item=>[item.name,item.value])):message('За выбранный период записей нет.','muted small');
 
+  const share=(count,total)=>total?number.format(count/total*100)+' %':null;
+  const catalogRows=catalog=>[
+    ['Уникальные активные позиции',catalog.canonical],['Подтверждённые в базе',catalog.verified],
+    ['Подтверждённые с неполными полями',catalog.withMissingFields],
+    ['Подтверждённые штрихкоды',catalog.barcodes],
+    ['Доля позиций со штрихкодом',share(catalog.withBarcodes,catalog.verified)],
+    ['Доля позиций с изображением',share(catalog.verified-catalog.missingImages,catalog.verified)],
+    ['Пивоварни',catalog.breweries],['Возможные дубли',catalog.duplicateCandidates],
+    ['Конфликтующие штрихкоды',catalog.barcodeConflicts],['Предложения на проверке',catalog.pendingProposals],
+    ['Отклонённые позиции',catalog.rejected],['Последнее обновление',catalog.lastUpdate?timestamp(catalog.lastUpdate):null],
+  ];
+  const scanRows=metrics=>[
+    ['Поиски штрихкода с камеры',metrics.scanner_camera?.events],
+    ['Сканирования с карточкой',metrics.scanner_found?.events],
+    ['Сканирования без карточки',metrics.scanner_unmatched?.events],
+    ['Некорректные коды с камеры',metrics.scanner_invalid?.events],
+  ];
+
   function summaryCards(data,home=false) {
     const {accounts,catalog,social,pets,moderation,measurements}=data;
     const cohort=data.retention.map(row=>['Удержание на '+row.day+'-й день',row.eligible?number.format(row.returned/row.eligible*100)+' %':null]);
@@ -178,10 +196,13 @@ export function platformTools(ui,{field,form}) {
         ...(home?[...Object.keys(analyticsLabels).slice(0,4).map(key=>[analyticsLabels[key],data[key]]),...cohort]:[]),
         ['Заблокированы сейчас',accounts.blocked],['Завершено удалений',accounts.erased],
       ])),
-      card('Качество каталога',undefined,rows([
-        ['Подтверждённые штрихкоды',catalog.barcodes],['Позиции без изображения',catalog.missingImages],
-        ['Возможные дубли',catalog.duplicateCandidates],
-      ])),
+      card('Качество каталога',undefined,
+        message('Снимок текущей базы. Подтверждение происхождения ведётся в реестре источников.','muted small'),
+        rows(home?catalogRows(catalog).slice(0,6):catalogRows(catalog))),
+      ...(!home?[
+        card('Страны производителей',undefined,entries(catalog.topCountries)),
+        card('Стили пива',undefined,entries(catalog.topStyles)),
+      ]:[]),
       card('Социальные функции',undefined,rows([
         ...(home?Object.entries(analyticsLabels).slice(4).map(([key,label])=>[label,data[key]]):[]),
         ['Публичные чекины',social.publishedCheckins],['Сохранившиеся новые дружбы',social.friendships],
@@ -202,7 +223,7 @@ export function platformTools(ui,{field,form}) {
         card('Каталог и сканер',undefined,rows([
           ['Поиски с результатами',measurements.search_found?.events??(measurements.search_empty?0:null)],
           ['Поиски без результатов',measurements.search_empty?.events??(measurements.search_found?0:null)],
-          ['Поиски штрихкода с камеры',measurements.scanner_camera?.events],
+          ...scanRows(measurements),
         ])),
         card('Открытия разделов в приложении',undefined,rows(Object.entries(sectionLabels).map(([key,label])=>
           [label,measurements['section_'+key]?.events]))),
@@ -264,14 +285,13 @@ export function platformTools(ui,{field,form}) {
         ['Заблокированы сейчас',data.accounts.blocked],['Завершено удалений',data.accounts.erased],
         ['Публичные чекины',data.social.publishedCheckins],...invitationRows(data.social),
         [socialRateLabel,data.measurements.social_rate_limited?.events],
-        ['Подтверждённые штрихкоды',data.catalog.barcodes],
-        ['Возможные дубли',data.catalog.duplicateCandidates],['Пользователи модуля питомцев',data.pets.active],
+        ...catalogRows(data.catalog),['Пользователи модуля питомцев',data.pets.active],
         ['Начислено KrapiCoin',data.pets.received],['Списано KrapiCoin',data.pets.spent],
         ['Новые жалобы',data.moderation.reports],['Новые исправления',data.moderation.corrections],
         ['Рассмотрено за период',data.moderation.reviewed],['Среднее время рассмотрения, ч',data.moderation.meanHours],
         ['Поиски с результатами',data.measurements.search_found?.events],
         ['Поиски без результатов',data.measurements.search_empty?.events],
-        ['Поиски штрихкода с камеры',data.measurements.scanner_camera?.events],
+        ...scanRows(data.measurements),
         ...Object.entries(sectionLabels).map(([key,label])=>['Открытия раздела «'+label+'»',data.measurements['section_'+key]?.events]),
         ...Object.entries(apiMetricLabels).filter(([key])=>data.measurements[key]).flatMap(([key,label])=>[
           [label+' · запросы',data.measurements[key].events],[label+' · среднее время, мс',data.measurements[key].average],

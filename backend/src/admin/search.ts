@@ -14,7 +14,7 @@ const sources = {
     greatest(b.window_start,(SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id)) AS "lastActivity"
     FROM users u LEFT JOIN request_budgets b ON b.user_id=u.id WHERE u.status<>'deleted'`,
   catalog: `SELECT p.id::text, r.name AS title, concat_ws(' · ',b.name,p.variant,p.edition,p.packaging) AS detail,
-    p.status AS state,b.name AS "breweryName",st.name AS "styleName",r.abv::float8,p.packaging,p.volume_ml AS "volumeMl"
+    p.status AS state,b.name AS "breweryName",st.name AS "styleName",r.abv::float8,p.packaging,p.volume_ml AS "volumeMl",p.image_asset_id,p.duplicate_of
     FROM beer_positions p JOIN beer_releases r ON r.id=p.release_id
     JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles st ON st.id=r.style_id`,
   breweries: `SELECT id::text, name AS title, concat_ws(' · ',city,country) AS detail, verification_status AS state,city,country FROM breweries`,
@@ -43,10 +43,21 @@ const sources = {
 } satisfies Partial<Record<SectionId, string>>;
 
 export const listingSections = Object.keys(sources) as (keyof typeof sources)[];
+const catalogQuality = {
+  incomplete:`(item.abv IS NULL OR item."styleName" IS NULL OR nullif(btrim(item.packaging),'') IS NULL OR item."volumeMl" IS NULL)`,
+  no_barcode:`NOT EXISTS(SELECT 1 FROM barcode_mappings m WHERE m.position_id=item.id::uuid AND m.status='verified')`,
+  no_image:`NOT EXISTS(SELECT 1 FROM media_assets m WHERE m.id=item.image_asset_id AND m.deleted_at IS NULL AND m.moderation_status='approved')`,
+  code_conflict:`EXISTS(SELECT 1 FROM barcode_mappings m JOIN barcode_mappings other ON other.gtin=m.gtin
+    AND other.position_id<>m.position_id AND other.status IN ('pending','verified')
+    WHERE m.position_id=item.id::uuid AND m.status IN ('pending','verified'))`,
+} as const;
+export type CatalogQualityFilter = keyof typeof catalogQuality;
+export const catalogQualityFilters=Object.keys(catalogQuality) as CatalogQualityFilter[];
+
 
 export async function searchSection(
   pool: pg.Pool, section: keyof typeof sources, allowTest: boolean, text: string, limit: number, offset = 0, id = '',
-  options:{contact?:boolean;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string;actorId?:string} = {},
+  options:{contact?:boolean;state?:string;subject?:string;sort?:string;priority?:string;assignment?:string;actorId?:string;quality?:CatalogQualityFilter} = {},
 ) {
   const source = sources[section];
   const isUser=section==='users';
@@ -63,11 +74,13 @@ export async function searchSection(
   const extraFields=section==='catalog'||section==='breweries'||section==='venues'?displayFields[section]:'';
   const reportFilter=isReport?`AND ($7::text='' OR item.subject_type=$7) AND ($8::text='' OR item.priority=$8)
     AND ($9::text='' OR ($9='mine' AND item.reviewer=$10::uuid) OR ($9='unassigned' AND item.reviewer IS NULL))`:'';
+  const qualityFilter=section==='catalog'&&options.quality
+    ?`AND item.state='verified' AND item.duplicate_of IS NULL AND ${catalogQuality[options.quality]}`:'';
   const args=[text,limit,allowTest,offset,id,options.state??''];
   const {rows} = await pool.query<Item>(`SELECT item.id,item.title,item.detail,item.state${reportFields}${userFields}${extraFields} FROM (${source}) AS item WHERE
     ($5::text = '' OR item.id=$5) AND ($1::text = '' OR item.id=lower($1) OR
       strpos(lower(item.title || ' ' || item.detail),lower($1)) > 0 ${email})
-    AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${reportFilter}
+    AND $3::boolean IS NOT NULL AND ($6::text='' OR item.state=$6) ${reportFilter} ${qualityFilter}
     ORDER BY item.id=lower($1) DESC,item.state='pending' DESC,${reportOrder}${timeOrder}${nameOrder},item.id LIMIT $2 OFFSET $4`,
     isReport?[...args,options.subject??'',options.priority??'',options.assignment??'',options.actorId??null]:args);
   return rows;

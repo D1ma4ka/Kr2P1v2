@@ -12,6 +12,8 @@ export async function operationalAnalytics(pool:pg.Pool,timezone:string,range:Ra
    SELECT p.*,r.name,r.brewery_id,r.style_id,r.abv FROM beer_positions p
     JOIN beer_releases r ON r.id=p.release_id
     WHERE p.status='verified' AND p.duplicate_of IS NULL
+  ), codes AS MATERIALIZED (
+   SELECT m.gtin,m.position_id FROM barcode_mappings m JOIN positions p ON p.id=m.position_id WHERE m.status='verified'
   ), purchases AS (
    SELECT d.name,d.kind,count(*) AS value FROM kra_items i
     JOIN kra_item_definitions d ON d.id=i.definition_id,bounds b
@@ -44,7 +46,27 @@ export async function operationalAnalytics(pool:pg.Pool,timezone:string,range:Ra
       OR EXISTS(SELECT 1 FROM telemetry WHERE metric='accounts_erased') THEN
       coalesce((SELECT events FROM telemetry WHERE metric='accounts_erased'),0) END),
    'catalog',jsonb_build_object(
-    'barcodes',(SELECT count(*) FROM barcode_mappings m JOIN positions p ON p.id=m.position_id WHERE m.status='verified'),
+    'canonical',(SELECT count(*) FROM beer_positions WHERE duplicate_of IS NULL AND status NOT IN ('merged','rejected')),
+    'verified',(SELECT count(*) FROM positions),
+    'withMissingFields',(SELECT count(*) FROM positions WHERE abv IS NULL OR style_id IS NULL
+      OR nullif(btrim(packaging),'') IS NULL OR volume_ml IS NULL),
+    'barcodes',(SELECT count(*) FROM codes),
+    'withBarcodes',(SELECT count(DISTINCT position_id) FROM codes),
+    'breweries',(SELECT count(*) FROM breweries WHERE verification_status='verified' AND duplicate_of IS NULL),
+    'lastUpdate',(SELECT max(updated_at) FROM positions),
+    'pendingProposals',(SELECT count(*) FROM position_proposals WHERE status='pending'),
+    'rejected',(SELECT count(*) FROM beer_positions WHERE status='rejected'),
+    'barcodeConflicts',(SELECT count(*) FROM (
+      SELECT gtin FROM barcode_mappings WHERE status IN ('pending','verified')
+      GROUP BY gtin HAVING count(DISTINCT position_id)>1) x),
+    'topCountries',coalesce((SELECT jsonb_agg(x ORDER BY x.value DESC,x.name) FROM (
+      SELECT coalesce(nullif(btrim(b.country),''),'Страна не указана') AS name,count(*) AS value
+      FROM positions p JOIN breweries b ON b.id=p.brewery_id GROUP BY 1
+      ORDER BY value DESC,name LIMIT 10) x),'[]'::jsonb),
+    'topStyles',coalesce((SELECT jsonb_agg(x ORDER BY x.value DESC,x.name) FROM (
+      SELECT coalesce(s.name,'Стиль не указан') AS name,count(*) AS value
+      FROM positions p LEFT JOIN styles s ON s.id=p.style_id GROUP BY 1
+      ORDER BY value DESC,name LIMIT 10) x),'[]'::jsonb),
     'missingImages',(SELECT count(*) FROM positions p WHERE NOT EXISTS(SELECT 1 FROM media_assets m
       WHERE m.id=p.image_asset_id AND m.deleted_at IS NULL AND m.moderation_status='approved')),
     'duplicateCandidates',(SELECT coalesce(sum(n-1),0) FROM (

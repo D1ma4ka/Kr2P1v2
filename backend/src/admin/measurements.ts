@@ -2,7 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 
 export const activitySections=['home','catalog','diary','social','pets','profile','venues','badges'] as const;
-type UsageEvent='search_found'|'search_empty'|'scanner_camera'|`section_${typeof activitySections[number]}`;
+type UsageEvent='search_found'|'search_empty'|'scanner_found'|'scanner_unmatched'|'scanner_invalid'|`section_${typeof activitySections[number]}`;
 declare module 'fastify' {
  interface FastifyRequest { usageEvent: UsageEvent | null; }
 }
@@ -67,7 +67,12 @@ export function trackPlatformMeasurements(app:FastifyInstance,pool:pg.Pool) {
   if(route&&socialActions.has(route)&&reply.statusCode===429&&['POST','PUT','DELETE'].includes(req.method)) {
    record('social_rate_limited');
   }
-  if(reply.statusCode>=200&&reply.statusCode<300&&req.usageEvent) record(req.usageEvent);
+  const event=req.usageEvent;
+  if(reply.statusCode>=200&&reply.statusCode<300&&event) {
+   record(event);
+   if(event==='scanner_found'||event==='scanner_unmatched') record('scanner_camera');
+  }
+  if(reply.statusCode===422&&event==='scanner_invalid') record(event);
   done();
  });
  const timer=setInterval(()=>void flush(),15_000);

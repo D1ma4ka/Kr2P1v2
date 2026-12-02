@@ -31,9 +31,15 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  app.get<{Querystring:{code:string;kind:'gtin'|'qr';source?:'camera'}}>('/v1/barcodes/lookup',{schema:{...schema(s.object({state:{type:'string',enum:['found','not_found','non_beer','unsupported_qr']},gtin:{type:['string','null']},position:{anyOf:[c.position,{type:'null'}]},source:{type:['string','null']}})),querystring:s.object({
    code:{type:'string',minLength:1,maxLength:2048},kind:{type:'string',enum:['gtin','qr']},source:{type:'string',const:'camera'}
   },['code','kind'])}},async request=>{
-   const result=await repo.lookup(pool,request.query.code,request.query.kind);
-   if(request.query.kind==='gtin'&&request.query.source==='camera') request.usageEvent='scanner_camera';
-   return result;
+   const camera=request.method==='GET'&&request.query.kind==='gtin'&&request.query.source==='camera';
+   try {
+    const result=await repo.lookup(pool,request.query.code,request.query.kind);
+    if(camera) request.usageEvent=result.state==='found'?'scanner_found':'scanner_unmatched';
+    return result;
+   } catch(error) {
+    if(camera&&error instanceof ApiError&&error.code==='INVALID_GTIN') request.usageEvent='scanner_invalid';
+    throw error;
+   }
  });
  app.get<{Querystring:{q?:string;limit?:string;cursor?:string}}>('/v1/styles',{schema:{...schema(s.page(s.object({id:s.uuid,name:{type:'string'}}))),querystring:s.object({q:c.query.properties.q,...s.pageQuery.properties},[])}},async request=>{
   const {decodeCursor,encodeCursor}=await import('../http/pagination.js');const after=decodeCursor(request.query.cursor),limit=Number(request.query.limit??20);

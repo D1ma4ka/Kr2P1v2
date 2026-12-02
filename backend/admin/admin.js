@@ -453,6 +453,8 @@ function listing(container, target, id, latest, signal) {
     ...Object.fromEntries(listStates[target].map(key=>[key,stateLabels[key]]))});
   const subject=target==='reports'&&options('Тип жалобы',{'':'Все типы',user:'Профили',checkin:'Чекины',
     comment:'Комментарии',photo:'Фотографии',companion:'Отметки в чекинах',venue:'Заведения',position:'Позиции'});
+  const quality=target==='catalog'&&options('Качество карточек',{'':'Все карточки',incomplete:'С неполными полями',
+    no_barcode:'Без подтверждённого штрихкода',no_image:'Без изображения',code_conflict:'Конфликт штрихкодов'});
   const priority=target==='reports'&&options('Приоритет',{'':'Все приоритеты',...reportPriorityLabels});
   const assignment=target==='reports'&&options('Ответственный',{'':'Все ответственные',mine:'Назначены мне',unassigned:'Без ответственного'});
   const order=target!=='reports'&&options('Сортировка',{name:'По имени',name_desc:'По имени в обратном порядке',
@@ -460,7 +462,7 @@ function listing(container, target, id, latest, signal) {
   if (id) table.replaceChildren(link(target,'Все записи'),content);
   else {
     const form = element('form',{className:'list-form'},searchField,submit('Найти','secondary'));
-    const filters = [states,subject,priority,assignment,order].filter(Boolean);
+    const filters = [states,quality,subject,priority,assignment,order].filter(Boolean);
     for (const filter of filters) filter.addEventListener('change',()=>{void load(1);});
     form.addEventListener('submit',event=>{event.preventDefault(); search = searchField.value.trim(); void load(1);});
     const actions = [form, work.add(target)].filter(Boolean);
@@ -485,6 +487,7 @@ function listing(container, target, id, latest, signal) {
     try {
       const query = new URLSearchParams({page:String(page),q:search,record:id});
       if(states?.value) query.set('state',states.value);
+      if(quality?.value) query.set('quality',quality.value);
       if(subject?.value) query.set('subject',subject.value);
       if(priority?.value) query.set('priority',priority.value);
       if(assignment?.value) query.set('assignment',assignment.value);
