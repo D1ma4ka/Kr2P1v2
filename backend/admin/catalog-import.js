@@ -1,6 +1,7 @@
 const importFields = {
   name:'Название', brewery:'Пивоварня', packaging:'Упаковка', volume:'Объём, мл',
-  abv:'Крепость, %', style:'Стиль', gtin:'Штрихкод', source:'Источник',
+  abv:'Крепость, %', style:'Стиль', gtin:'Штрихкод', source:'Источник', gtinSource:'Источник штрихкода',
+  ibu:'Горечь, IBU', description:'Описание', edition:'Выпуск', variant:'Вариант',
 };
 const required = new Set(['name','brewery','source']);
 

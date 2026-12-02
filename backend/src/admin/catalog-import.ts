@@ -14,12 +14,13 @@ const maxFile = 4*1024*1024;
 const maxRows = 20_000;
 const maxColumns = 80;
 export type Upload = {format:'csv'|'xlsx';file:string};
-export const importColumns = ['name','brewery','packaging','volume','abv','style','gtin','source'] as const;
+export const importColumns = ['name','brewery','packaging','volume','abv','style','gtin','source','gtinSource','ibu','description','edition','variant'] as const;
 type Column = typeof importColumns[number];
 export type Mapping = Partial<Record<Column,number>>;
 type Position = {
  line:number;name:string;brewery:string;packaging:string|null;volume:number|null;abv:number|null;
- style:string|null;gtin:string|null;source:string;
+ style:string|null;gtin:string|null;source:string;gtinSource:string|null;ibu:number|null;
+ description:string|null;edition:string|null;variant:string|null;
 };
 type Checked = Position & {breweryId:string|null;error:string|null};
 type Input = Upload & {mapping:Mapping};
@@ -80,7 +81,7 @@ function zipValidation(bytes:Buffer) {
 }
 
 let importsReading = 0;
-async function parseFile(upload:Upload) {
+export async function readCatalogImportRows(upload:Upload):Promise<unknown[][]> {
  if (importsReading>=2) throw new ApiError(429,'IMPORT_BUSY','Дождитесь окончания предыдущей проверки файла');
  importsReading++;
  try {
@@ -98,11 +99,16 @@ async function parseFile(upload:Upload) {
   }
   if (data.length<2 || data.length>maxRows+1 || data.some(row=>row.length>maxColumns))
    throw badFile('Нужна строка заголовков и до 20 000 позиций, максимум 80 столбцов');
-  return data.map(row=>row.map(value=>value===null?'':String(value??'').trim()));
+  return data;
  } catch(error) {
   if (error instanceof ApiError) throw error;
   throw badFile('Проверьте формат и размер файла. Для CSV используйте UTF-8');
  } finally {importsReading--;}
+}
+
+async function parseFile(upload:Upload) {
+ const rows=await readCatalogImportRows(upload);
+ return rows.map(row=>row.map(value=>String(value??'').trim()));
 }
 
 export async function importHeaders(upload:Upload) {
@@ -123,18 +129,26 @@ function rowFor(raw:string[],line:number,mapping:Mapping):Position {
  const cell=(column:Column)=>raw[mapping[column]??-1]??'';
  const name=cell('name'), brewery=cell('brewery'), source=cell('source');
  const style=cell('style')||null, packaging=cell('packaging')||null;
+ const gtinSource=cell('gtinSource')||null, description=cell('description')||null;
+ const edition=cell('edition')||null, variant=cell('variant')||null;
  if (!name||name.length>200||!brewery||brewery.length>200||!source||source.length>2000)
   throw badFile('Проверьте название, пивоварню и источник');
- if ((style?.length??0)>120 || (packaging?.length??0)>80)
-  throw badFile('Стиль или упаковка слишком длинные');
- if ([name,brewery,source,style,packaging].some(value=>value?.includes('\0')))
+ if ((style?.length??0)>120 || (packaging?.length??0)>80 || (description?.length??0)>5000 ||
+  (gtinSource?.length??0)>2000 || (edition?.length??0)>120 || (variant?.length??0)>120)
+  throw badFile('Проверьте длину стиля, упаковки, варианта, описания и источника GTIN');
+ if ([name,brewery,source,style,packaging,gtinSource,description,edition,variant].some(value=>value?.includes('\0')))
   throw badFile('Строка содержит недопустимые символы');
  const volume=cell('volume'), abv=cell('abv').replace(',','.');
  if (volume && (!/^[1-9]\d{0,5}$/.test(volume)||+volume>100000))
   throw badFile('Укажите объём от 1 до 100 000 мл');
  if (abv && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(abv)||+abv>100))
   throw badFile('Крепость должна быть числом от 0 до 100 с точностью до сотых');
- return {line,name,brewery,source,style,packaging,volume:volume?+volume:null,abv:abv?+abv:null,gtin:cell('gtin')?normalizeGtin(cell('gtin')):null};
+ const ibu=cell('ibu').replace(',','.');
+ if (ibu && (!/^\d{1,4}(?:\.\d{1,2})?$/.test(ibu)||+ibu>1000))
+  throw badFile('Укажите IBU от 0 до 1000 с точностью до сотых');
+ if (gtinSource && !cell('gtin')) throw badFile('Источник штрихкода указан без кода');
+ return {line,name,brewery,source,style,packaging,volume:volume?+volume:null,abv:abv?+abv:null,
+  gtin:cell('gtin')?normalizeGtin(cell('gtin')):null,gtinSource,ibu:ibu?+ibu:null,description,edition,variant};
 }
 
 async function prepared(upload:Input) {
@@ -153,7 +167,7 @@ async function prepared(upload:Input) {
  return {total:data.length-1,rows,errors,checksum:tokenHash(upload.format+':'+tokenHash(upload.file)+':'+JSON.stringify(mapping))};
 }
 
-const recordset = `line int,name text,brewery text,packaging text,volume int,abv numeric,style text,gtin text,source text`;
+const recordset = `line int,name text,brewery text,packaging text,volume int,abv numeric,style text,gtin text,source text,"gtinSource" text,ibu numeric,description text,edition text,variant text`;
 async function inspect(db:pg.Pool|pg.PoolClient,input:Awaited<ReturnType<typeof prepared>>) {
  const {rows} = await db.query<Checked>(`
   WITH incoming AS (SELECT *,catalog_normalize(name) AS beer_key,catalog_normalize(brewery) AS brewery_key
@@ -163,20 +177,29 @@ async function inspect(db:pg.Pool|pg.PoolClient,input:Awaited<ReturnType<typeof 
    FROM breweries WHERE verification_status='verified' AND duplicate_of IS NULL GROUP BY catalog_normalize(name)
   ), matched AS (
    SELECT i.*,b.id AS brewery_id,b.n,
-    count(*) OVER (PARTITION BY b.id,beer_key,lower(packaging),volume) AS same_position,
-    count(*) OVER (PARTITION BY gtin) AS same_barcode
+    count(*) OVER (PARTITION BY b.id,beer_key,lower(packaging),volume,catalog_normalize(edition),catalog_normalize(variant)) AS same_position,
+    count(*) OVER (PARTITION BY gtin) AS same_barcode,
+    count(*) OVER (PARTITION BY b.id,beer_key,lower(packaging),volume) AS same_packaging
    FROM incoming i LEFT JOIN breweries_by_name b ON b.key=i.brewery_key
   )
   SELECT m.*,m.brewery_id AS "breweryId", CASE
    WHEN m.n IS NULL THEN 'В каталоге нет подтверждённой пивоварни'
    WHEN m.n>1 THEN 'Название подходит нескольким пивоварням'
    WHEN m.same_position>1 THEN 'Позиция повторяется в файле'
+   WHEN m.same_packaging>1 AND EXISTS(SELECT 1 FROM incoming q
+    WHERE q.line<>m.line AND q.brewery_key=m.brewery_key AND q.beer_key=m.beer_key
+     AND lower(q.packaging) IS NOT DISTINCT FROM lower(m.packaging) AND q.volume IS NOT DISTINCT FROM m.volume
+     AND (q.edition IS NULL OR m.edition IS NULL OR catalog_normalize(q.edition)=catalog_normalize(m.edition))
+     AND (q.variant IS NULL OR m.variant IS NULL OR catalog_normalize(q.variant)=catalog_normalize(m.variant)))
+    THEN 'Уточните вариант позиции с одинаковой упаковкой'
    WHEN m.gtin IS NOT NULL AND m.same_barcode>1 THEN 'Штрихкод повторяется в файле'
    WHEN EXISTS(SELECT 1 FROM barcode_exclusions x WHERE x.gtin=m.gtin)
      OR EXISTS(SELECT 1 FROM barcode_mappings x WHERE x.gtin=m.gtin AND x.status='verified') THEN 'Штрихкод уже занят или исключён'
    WHEN EXISTS(SELECT 1 FROM catalog_search x JOIN beer_positions p ON p.id=x.position_id
       WHERE x.brewery_id=m.brewery_id AND x.name_key=m.beer_key AND p.status='verified'
-       AND lower(p.packaging) IS NOT DISTINCT FROM lower(m.packaging) AND p.volume_ml IS NOT DISTINCT FROM m.volume)
+       AND lower(p.packaging) IS NOT DISTINCT FROM lower(m.packaging) AND p.volume_ml IS NOT DISTINCT FROM m.volume
+       AND (p.edition IS NULL OR m.edition IS NULL OR catalog_normalize(p.edition)=catalog_normalize(m.edition))
+       AND (p.variant IS NULL OR m.variant IS NULL OR catalog_normalize(p.variant)=catalog_normalize(m.variant)))
       THEN 'Такая позиция уже есть в каталоге'
    END AS error FROM matched m`,[JSON.stringify(input.rows)]);
  const errors=[...input.errors,...rows.filter(row=>row.error).map(row=>({line:row.line,message:row.error!}))].sort((a,b)=>a.line-b.line);
@@ -208,13 +231,13 @@ export async function applyImport(pool:pg.Pool,actor:AdminPrincipal,id:string,in
   await db.query('INSERT INTO admin_catalog_imports(id,digest,admin_id,count) VALUES($1,$2,$3,$4)',[id,checksum,actor.id,rows.length]);
   await db.query(`INSERT INTO styles(name) SELECT DISTINCT style FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
     WHERE style IS NOT NULL ON CONFLICT(name) DO NOTHING`,[content]);
-  await db.query(`INSERT INTO beer_releases(id,brewery_id,name,style_id,abv)
-    SELECT r.release,r."breweryId",r.name,s.id,r.abv FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
+  await db.query(`INSERT INTO beer_releases(id,brewery_id,name,style_id,abv,ibu,description)
+    SELECT r.release,r."breweryId",r.name,s.id,r.abv,r.ibu,r.description FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
      LEFT JOIN styles s ON s.name=r.style`,[content]);
-  await db.query(`INSERT INTO beer_positions(id,release_id,packaging,volume_ml,source,status,verified_at,admin_import_id)
-    SELECT id,release,packaging,volume,source,'verified',now(),$2 FROM jsonb_to_recordset($1::jsonb) AS r(${shape})`,[content,id]);
+  await db.query(`INSERT INTO beer_positions(id,release_id,packaging,volume_ml,edition,variant,source,status,verified_at,admin_import_id)
+    SELECT id,release,packaging,volume,edition,variant,source,'verified',now(),$2 FROM jsonb_to_recordset($1::jsonb) AS r(${shape})`,[content,id]);
   await db.query(`INSERT INTO barcode_mappings(position_id,gtin,source,status)
-    SELECT id,gtin,source,'verified' FROM jsonb_to_recordset($1::jsonb) AS r(${shape}) WHERE gtin IS NOT NULL`,[content]);
+    SELECT id,gtin,coalesce("gtinSource",source),'verified' FROM jsonb_to_recordset($1::jsonb) AS r(${shape}) WHERE gtin IS NOT NULL`,[content]);
   await auditOperator(db,actor,{action:'catalog.import',type:'catalog_import',id,after:{count:rows.length}});
   return {id,count:rows.length,rolledBackAt:null};
  });
