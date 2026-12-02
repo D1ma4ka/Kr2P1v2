@@ -4,6 +4,7 @@ import * as s from '../http/schemas.js';
 import {checkin as diaryCheckin} from '../checkins/routes.js';
 import {publication} from '../organizations/routes.js';
 import * as r from './repository.js';
+import {tasteRoutes} from './taste-routes.js';
 const count={type:'integer',minimum:0};
 const person={userId:s.uuid,displayName:{type:'string'},handle:s.handle,createdAt:s.timestamp};
 const request={id:s.uuid,fromUserId:s.uuid,toUserId:s.uuid,status:{type:'string',enum:['pending','accepted','rejected','cancelled']},createdAt:s.timestamp};
@@ -18,6 +19,7 @@ const socialCheckin=s.object({...diaryCheckin.properties,displayName:{type:'stri
 });
 const comment=s.object({id:s.uuid,userId:s.uuid,displayName:{type:'string'},handle:s.handle,checkinId:s.uuid,body:{type:'string'},createdAt:s.timestamp});
 export async function socialRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean){
+ tasteRoutes(app,pool);
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  app.get<{Querystring:r.PageQuery}>('/v1/me/blocks',{
   schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(s.object(person))}}

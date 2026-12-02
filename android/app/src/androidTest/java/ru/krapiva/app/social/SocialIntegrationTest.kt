@@ -71,6 +71,80 @@ class SocialIntegrationTest {
         scrollTo(text)
         compose.onNodeWithText(text).performScrollTo().assertIsEnabled().performClick()
     }
+    @Test fun tasteComparisonRespectsSharingAndOpensDetails() {
+        val feature = request("v1/client-settings").optBoolean("tasteCompatibility")
+        val runRequired = InstrumentationRegistry.getArguments().getString("tasteAcceptance") == "true"
+        if (runRequired) assertTrue("Taste comparison is enabled on the isolated CI server", feature)
+        org.junit.Assume.assumeTrue(feature)
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        val a = register("Синтетический пользователь")
+        val b = register("Синтетический друг")
+        val ta = a.getString("accessToken")
+        val tb = b.getString("accessToken")
+        val target = b.getString("userId")
+        privacy(ta, "public")
+        privacy(tb, "public")
+        val invite = "v1/friend-requests/${UUID.randomUUID()}"
+        request(invite, ta, "PUT", JSONObject().put("userId", target))
+        request("$invite/decision", tb, "PUT", JSONObject().put("status", "accepted"))
+        val sharing = "v1/me/taste-visibility"
+        request(sharing, tb, "PUT", JSONObject().put("visibility", "friends"))
+        for ((index, field) in listOf("positionId", "secondPositionId", "thirdPositionId").withIndex()) {
+            for ((token, offset) in listOf(ta to 0, tb to 4)) {
+                request("v1/checkins", token, "POST", JSONObject()
+                    .put("positionId", fixture.getString(field))
+                    .put("ratingQuarters", 8 + index * 4 + offset)
+                    .put("body", "Синтетический чекин")
+                    .put("occurredAt", "2026-11-07T12:00:00Z")
+                    .put("visibility", "friends"))
+            }
+        }
+        val store = AccountStore(instrumentation.targetContext)
+        store.clear()
+        val api = AccountApi(store)
+        runBlocking { api.accept(a) }
+        val model = SocialViewModel(api) { error("Expired synthetic session") }
+        val settings = mutableStateOf(true)
+        val theme = mutableStateOf(ru.krapiva.app.designsystem.ThemeMode.LIGHT)
+        try {
+            compose.setContent {
+                KraPivaTheme(mode = theme.value) {
+                    if (settings.value) Column(Modifier.padding(16.dp)) {
+                        TasteVisibilitySetting(api) { error("Expired synthetic session") }
+                    } else {
+                        SocialApp(api, a.getString("userId"), {}, {}, {}, {},
+                            initialTarget = target, providedModel = model, initialPage = SocialPage.PROFILE)
+                    }
+                }
+            }
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("Друзьям").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Никому").assertIsSelected()
+            compose.onNodeWithText("Друзьям").performClick()
+            compose.waitUntil(20_000) {
+                compose.onAllNodes(hasText("Друзьям") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            TestEvidence.screenshot("p12-7-taste-privacy.png")
+            compose.runOnIdle { settings.value = false }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.taste?.optString("status") == "ready" }
+            scrollTo("Наши вкусы")
+            compose.onNodeWithText("100%").assertIsDisplayed()
+            TestEvidence.screenshot("p12-7-taste-profile-light.png")
+            compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.DARK }
+            click("Сравнить подробнее")
+            ready(model)
+            scrollTo("Общие оценённые позиции · 3")
+            compose.onNodeWithText("Средняя разница оценок · 1,0 из 5").assertExists()
+            TestEvidence.screenshot("p12-7-taste-details-dark.png")
+            request(sharing, tb, "PUT", JSONObject().put("visibility", "nobody"))
+            click("Обновить")
+            ready(model)
+            scrollTo("Сравнение доступно, когда оба друга делятся вкусовым профилем.")
+            compose.onNodeWithText("100%").assertDoesNotExist()
+        } finally {
+            runBlocking { api.clear() }
+        }
+    }
+
     @Test fun brewerySubscriptionPersistsAndCanBeManaged() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val account = register("P10.9 Подписки")

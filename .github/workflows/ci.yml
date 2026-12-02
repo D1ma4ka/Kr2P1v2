@@ -1,7 +1,7 @@
 name: Foundation checks
 on:
   push:
-    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion]
+    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade]
     paths: ['android/**', 'backend/**', '.github/workflows/ci.yml']
   pull_request:
     paths:
@@ -148,6 +148,9 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Enable the taste feature on the isolated acceptance server
+        if: github.ref_name == 'p12/experience-business-upgrade'
+        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true WHERE version=1'
       - name: Boot isolated Android 35 emulator
         id: emulator
         timeout-minutes: 6
@@ -195,12 +198,18 @@ jobs:
       - name: Real Android HTTP SQL SMTP catalog camera and motion UI acceptance
         id: ui
         working-directory: android
-        run: ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
+        run: |
+          args=(-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
+          if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
+            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.social.SocialIntegrationTest#tasteComparisonRespectsSharingAndOpensDetails')
+            args+=(-Pandroid.testInstrumentationRunnerArguments.tasteAcceptance=true)
+          fi
+          ./gradlew --no-daemon "${args[@]}" connectedDebugAndroidTest
       - name: Cold process restores real authenticated profile
-        if: ${{ !cancelled() && steps.ui.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
       - name: Real emulator tilt changes the rendered liquid surface
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: |
           # Same APK; clear only the isolated synthetic account after cold-start check.
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk

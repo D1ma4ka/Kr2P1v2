@@ -559,6 +559,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Видимость профиля и фото") }
     ru.krapiva.app.diary.CheckinTaggingSetting(model.api)
+    ru.krapiva.app.social.TasteVisibilitySetting(model.api, model::sessionExpired)
     Text("Кто видит новые чекины", style = MaterialTheme.typography.titleMedium)
     Text("Выбор применяется на этом устройстве. Видимость отдельной записи можно изменить перед публикацией.")
     visibilityError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

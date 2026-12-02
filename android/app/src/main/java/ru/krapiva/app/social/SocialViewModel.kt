@@ -18,11 +18,12 @@ import java.util.UUID
 enum class FeedScope(val wire: String, val label: String) {
     ALL("all", "Все"), FRIENDS("friends", "Друзья"), SUBSCRIPTIONS("subscriptions", "Подписки")
 }
-enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, BLOCKS, PROFILE, DETAIL }
+enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, BLOCKS, PROFILE, DETAIL, TASTE }
 data class SocialState(
     val page: SocialPage = SocialPage.FEED, val target: String? = null,
     val items: List<JSONObject> = emptyList(), val next: String? = null,
     val data: JSONObject? = null, val statistics: JSONObject? = null, val relationship: JSONObject? = null,
+    val taste: JSONObject? = null, val tasteError: Boolean = false,
     val feedScope: FeedScope = FeedScope.ALL, val query: String = "", val busy: Boolean = false, val error: String? = null,
     val comment: String = "", val pendingComment: Boolean = false, val revision: Int = 0,
 )
@@ -40,7 +41,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
     }
     private var commentId = UUID.randomUUID().toString()
     private var invitation: Pair<String,String>? = null
-    private fun clearContent() { mutable.value = mutable.value.copy(items = emptyList(),next = null,data = null,statistics = null,relationship = null,revision = mutable.value.revision + 1) }
+    private fun clearContent() { mutable.value = mutable.value.copy(items = emptyList(),next = null,data = null,statistics = null,relationship = null,taste = null,tasteError = false,revision = mutable.value.revision + 1) }
     fun hide() { generation++;job?.cancel();clearContent();mutable.value = mutable.value.copy(busy = false) }
     private fun task(block: suspend () -> Unit) {
         if(mutable.value.busy) return
@@ -70,6 +71,12 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         mutable.value = SocialState(page = page,target = target,revision = mutable.value.revision)
         refresh()
     }
+    fun leaveTaste() {
+        val friend = mutable.value.target
+        hide()
+        open(SocialPage.PROFILE, friend)
+    }
+
     fun selectFeed(scope: FeedScope) {
         if (mutable.value.busy || mutable.value.feedScope == scope) return
         mutable.value = mutable.value.copy(feedScope = scope)
@@ -90,6 +97,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             SocialPage.REQUESTS -> "v1/friend-requests?$params"
             SocialPage.PROFILE -> "v1/users/${old.target}/checkins?$params"
             SocialPage.DETAIL -> "v1/social/checkins/${old.target}/comments?$params"
+            SocialPage.TASTE -> null
         }
         var data: JSONObject? = null;var stats: JSONObject? = null;var relationship: JSONObject? = null
         if(old.page == SocialPage.PROFILE) {
@@ -103,8 +111,20 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         val items = if (old.page == SocialPage.FEED) rows.mapNotNull {
             it.optJSONObject("checkin") ?: it.optJSONObject("publication")
         } else rows
+        var taste: JSONObject? = null
+        var tasteError = false
+        if (old.page == SocialPage.TASTE || relationship?.optBoolean("friends") == true) {
+            try {
+                taste = api.json("v1/users/${old.target}/taste-compatibility")
+            } catch (error: ApiFailure) {
+                if (error.status == 401) throw error
+                tasteError = error.status != 404 && error.code != "FEATURE_UNAVAILABLE"
+            } catch (_: java.io.IOException) {
+                tasteError = true
+            }
+        }
         mutable.value = mutable.value.copy(data = data, statistics = stats, relationship = relationship,
-            items = items, next = result?.text("nextCursor"))
+            items = items, next = result?.text("nextCursor"), taste = taste, tasteError = tasteError)
     }
     fun invite() = task {
         val target = mutable.value.target ?: return@task

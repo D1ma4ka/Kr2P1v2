@@ -49,7 +49,13 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
-    BackHandler { if(state.page == SocialPage.FEED) onHome() else model.open(SocialPage.FEED) }
+    BackHandler {
+        when (state.page) {
+            SocialPage.FEED -> onHome()
+            SocialPage.TASTE -> model.leaveTaste()
+            else -> model.open(SocialPage.FEED)
+        }
+    }
     var remove by remember { mutableStateOf<Pair<String,Boolean>?>(null) }
     var blockTarget by remember(userId) { mutableStateOf<String?>(null) }
     KraPivaBackdrop {
@@ -63,9 +69,13 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.weight(1f).testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина" }) }
+                item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина";SocialPage.TASTE -> "Наши вкусы" }) }
                 item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
                 state.error?.let { error -> item { Text(error,color = MaterialTheme.colorScheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) } }
+                if (state.page == SocialPage.TASTE) item {
+                    TextButton(model::leaveTaste) { Text("К профилю друга") }
+                    if (!state.busy && state.error == null) TasteDetails(state.taste, state.tasteError)
+                }
                 if (state.page == SocialPage.FEED) item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (scope in FeedScope.entries) FilterChip(state.feedScope == scope,
@@ -107,6 +117,11 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                         else -> DiaryButton("Добавить в друзья",!state.busy,model::invite)
                     } }
                 } }
+                if (state.page == SocialPage.PROFILE && (state.taste != null || state.tasteError)) item {
+                    TasteSummary(state.taste, state.tasteError, enabled = !state.busy) {
+                        model.open(SocialPage.TASTE, state.target)
+                    }
+                }
                 if(state.page == SocialPage.DETAIL) state.data?.let { row -> item {
                     val reportPhotos = row.text("visibility") == "public" && row.getString("userId") != userId
                     SocialCheckin(row,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,row.getString("userId")) },null,
@@ -124,7 +139,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     OutlinedTextField(state.comment,model::comment,label = { Text("Ваш комментарий") },enabled = !state.busy && !state.pendingComment,modifier = Modifier.fillMaxWidth(),maxLines = 6)
                     DiaryButton(if(state.pendingComment)"Повторить отправку" else "Отправить комментарий",!state.busy && state.comment.isNotBlank(),model::sendComment)
                 }
-                if(state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> if (state.feedScope == FeedScope.SUBSCRIPTIONS) "Здесь появятся публикации организаций, на которые вы подписаны." else "В ленте пока пусто.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
+                if(state.page != SocialPage.TASTE && state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> if (state.feedScope == FeedScope.SUBSCRIPTIONS) "Здесь появятся публикации организаций, на которые вы подписаны." else "В ленте пока пусто.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
                 items(state.items,key = { it.optString("type") + ":" + it.optString("id",it.optString("userId")) }) { item ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> if (item.has("organizationId")) {

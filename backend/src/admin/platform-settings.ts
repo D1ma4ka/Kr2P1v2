@@ -5,7 +5,7 @@ import type {AdminPrincipal} from './access.js';
 import {authorizeOperator,auditOperator} from './operator.js';
 
 const featureColumns={catalogSubmissions:'catalog_submissions',shopSales:'shop_sales',comments:'comments',
- companionInvites:'companion_invites',organizationFollows:'organization_follows'} as const;
+ companionInvites:'companion_invites',organizationFollows:'organization_follows',tasteCompatibility:'taste_compatibility'} as const;
 export type PlatformFeature=keyof typeof featureColumns;
 type FeatureSettings=Record<PlatformFeature,boolean>;
 type CoreSettings={social:boolean;pets:boolean;nearby:boolean;minimum:number;recommended:number};
@@ -13,7 +13,7 @@ export type PlatformSettings=CoreSettings&FeatureSettings&{version:number};
 export type ChangeSettings=CoreSettings&Partial<FeatureSettings>;
 const columns=`s.version,s.social,s.pets,s.nearby,s.minimum,s.recommended,
  s.catalog_submissions AS "catalogSubmissions",s.shop_sales AS "shopSales",s.comments,
- s.companion_invites AS "companionInvites",s.organization_follows AS "organizationFollows"`;
+ s.companion_invites AS "companionInvites",s.organization_follows AS "organizationFollows", s.taste_compatibility AS "tasteCompatibility"`;
 const platformEntity='00000000-0000-4000-8000-000000000001';
 
 export async function platformState(db:pg.Pool|pg.PoolClient) {
@@ -42,10 +42,10 @@ export function saveSettings(pool:pg.Pool,actor:AdminPrincipal,expected:number,r
   if (settings.recommended<settings.minimum)
    throw new ApiError(422,'VERSION_ORDER','Рекомендуемая версия должна быть не ниже минимальной');
   const {rows}=await db.query<PlatformSettings>(`INSERT INTO platform_settings AS s(version,social,pets,nearby,minimum,recommended,
-   catalog_submissions,shop_sales,comments,companion_invites,organization_follows)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${columns}`,
+   catalog_submissions,shop_sales,comments,companion_invites,organization_follows,taste_compatibility)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${columns}`,
   [before.version+1,settings.social,settings.pets,settings.nearby,settings.minimum,settings.recommended,
-   settings.catalogSubmissions,settings.shopSales,settings.comments,settings.companionInvites,settings.organizationFollows]);
+   settings.catalogSubmissions,settings.shopSales,settings.comments,settings.companionInvites,settings.organizationFollows,settings.tasteCompatibility]);
   const after=rows[0]!;
   await auditOperator(db,actor,{action:'undoTo' in input?'platform.settings.rollback':'platform.settings.save',
    type:'platform',id:platformEntity,reason:reason.trim(),before,after});
