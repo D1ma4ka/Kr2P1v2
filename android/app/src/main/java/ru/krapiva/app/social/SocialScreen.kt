@@ -71,7 +71,10 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             LazyColumn(Modifier.weight(1f).testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина";SocialPage.TASTE -> "Наши вкусы" }) }
                 item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
-                state.error?.let { error -> item { Text(error,color = MaterialTheme.colorScheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) } }
+                state.error?.let { error -> item {
+                    Text(error,color = MaterialTheme.colorScheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                    ru.krapiva.app.support.FeedbackEntry(api)
+                } }
                 if (state.page == SocialPage.TASTE) item {
                     TextButton(model::leaveTaste) { Text("К профилю друга") }
                     if (!state.busy && state.error == null) TasteDetails(state.taste, state.tasteError)

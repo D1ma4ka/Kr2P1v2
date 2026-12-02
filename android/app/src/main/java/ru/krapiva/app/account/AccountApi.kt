@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.krapiva.app.BuildConfig
+import ru.krapiva.app.support.Diagnostics
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -83,11 +84,20 @@ class AccountApi(private val store: AccountStore) {
             try {
                 return raw(path, method, body, contentType, token, requestId)
             } catch (error: java.io.IOException) {
-                if (method !in setOf("GET", "HEAD") || attempt >= 2) throw error
+                if (method !in setOf("GET", "HEAD") || attempt >= 2) {
+                    if (token != null && !path.startsWith("v1/me/diagnostics")) Diagnostics.record("network")
+                    throw error
+                }
                 delay(250L shl attempt)
                 attempt++
             } catch (error: ApiFailure) {
-                if (method !in setOf("GET", "HEAD") || error.status !in 502..504 || attempt >= 2) throw error
+                if (method !in setOf("GET", "HEAD") || error.status !in 502..504 || attempt >= 2) {
+                    if (token != null && error.status >= 500 && !path.startsWith("v1/me/diagnostics") &&
+                        error.code !in setOf("FEATURE_UNAVAILABLE", "MAINTENANCE")) {
+                        Diagnostics.record(if (method == "GET") "loading" else "operation")
+                    }
+                    throw error
+                }
                 delay(250L shl attempt)
                 attempt++
             }

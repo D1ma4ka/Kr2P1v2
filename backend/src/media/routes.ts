@@ -9,6 +9,19 @@ export async function mediaRoutes(app:FastifyInstance,media:MediaService) {
    response:{...s.errors,201:s.object({id:s.uuid,width:{type:'integer'},height:{type:'integer'},sizeBytes:{type:'integer'},contentType:{type:'string',enum:['image/jpeg']}})}},
   validatorCompiler:()=>data=>Buffer.isBuffer(data)?{value:data}:{error:new Error('Binary image required')},
  },async(request,reply)=>reply.code(201).send(await media.upload(request.userId,request.body,request.headers['content-type']!.split(';')[0]!)));
+ app.post<{Params:{id:string};Body:Buffer}>('/v1/me/feedback/:id/screenshot',{bodyLimit:8*1024*1024,
+  schema:{...secure,params:s.idParams,consumes:['image/jpeg','image/png','image/webp'],body:{type:'string',format:'binary'},
+   response:{...s.errors,204:{type:'null'}}},
+  validatorCompiler:({httpPart})=>data=>{
+   const valid=httpPart==='body'?Buffer.isBuffer(data):
+    typeof data==='object'&&data!==null&&'id' in data&&typeof data.id==='string'&&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.id);
+   return valid?{value:data}:{error:new Error('Invalid screenshot request')};
+  },
+ },async(request,reply)=>{
+  await media.uploadFeedbackScreenshot(request.userId,request.params.id,request.body,request.headers['content-type']!.split(';')[0]!);
+  return reply.code(204).send();
+ });
  app.get<{Params:{id:string};Querystring:{size?:string}}>('/v1/media/:id',{schema:{...secure,params:s.idParams,
   querystring:s.object({size:{type:'string',enum:['original','thumbnail']}},[]),produces:['image/jpeg'],response:{...s.errors,200:{type:'string',format:'binary'}}}},
   async(request,reply)=>reply.type('image/jpeg').send(await media.get(request.userId,request.params.id,request.query.size==='thumbnail')));

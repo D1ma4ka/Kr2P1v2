@@ -1,15 +1,16 @@
 import {platformWorkflows,reportPriorityLabels} from './workflows.js';
 import {apiMetricLabels,downloadCsv} from './platform.js';
+import {supportTools} from './support.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
   events:'Мероприятия', badges:'Достижения', pets:'Питомцы', wallet:'KrapiCoin', status:'Состояние сервисов',
-  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда', settings:'Настройки платформы', announcements:'Объявления',
+  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда', settings:'Настройки платформы', announcements:'Объявления',support:'Ошибки и обратная связь',
 };
 const groups = [
   ['', ['overview','analytics']],
   ['Платформа', ['users','catalog','breweries','venues','events','badges','pets','wallet']],
-  ['Модерация', ['reports','corrections','proposals']],
+  ['Модерация', ['reports','corrections','proposals','support']],
   ['Управление', ['announcements','status','maintenance','settings','team','audit','advanced']],
 ];
 const roleLabels = {
@@ -332,7 +333,7 @@ async function dashboard(container, latest, signal, target) {
         status.lastElementChild.replaceWith(message(error.message,'notice error','alert'));
     });
     const actions = [
-      ['reports','Открыть жалобы','reports'],['corrections','Посмотреть исправления','corrections'],
+      ['reports','Открыть жалобы','reports'],['support','Ошибки и обратная связь'],['corrections','Посмотреть исправления','corrections'],
       ['catalog','Найти позицию в каталоге'],['maintenance','Управлять техработами'],
       ['analytics','Посмотреть аналитику'],['status','Проверить сервисы'],['events','Посмотреть мероприятия'],
     ];
@@ -344,6 +345,16 @@ async function dashboard(container, latest, signal, target) {
       quick.append(layout('action-links',items));
     };
     renderShortcuts();
+    if (session.sections.includes('support')) {
+      const summary=card('Критические ошибки за 24 часа',shortcut('support','Открыть центр ошибок'),message('Загружаем…'));
+      container.append(summary);
+      api('/support/critical',{signal}).then(result=>{
+        if(latest()) summary.lastElementChild.replaceWith(message(
+          result.occurrences+' событий · '+result.groups+' групп ошибок'));
+      }).catch(error=>{
+        if(latest()&&error.name!=='AbortError') summary.lastElementChild.replaceWith(message(error.message,'notice error','alert'));
+      });
+    }
     analyticsCard.addEventListener('metrics:ready',event=>renderShortcuts(event.detail));
   }
   let data;
@@ -768,6 +779,7 @@ async function render(notification) {
     else if (target==='pets'&&!id) await work.shop.page(container,latest,signal);
     else if (target==='settings') await work.platform.settings(container,latest,signal);
     else if (target==='announcements') await work.platform.announcements(container,latest,signal);
+    else if (target==='support') await support.page(container,latest,signal);
     else if (target==='wallet') await work.shop.walletPage(container,latest,signal);
     else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);
@@ -885,6 +897,7 @@ window.addEventListener('hashchange',()=>{
   if (session) main.focus();
 });
 
+const support = supportTools({element,layout,button,message,card,api,proofForm,showAction,actionDialog,session:()=>session});
 const work = platformWorkflows({element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,
   session:()=>session,render});
 storeTheme(saved('krapiva-admin-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));

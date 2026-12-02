@@ -14,6 +14,7 @@ import ru.krapiva.app.widgets.COLLECTION_DOCUMENT
 import ru.krapiva.app.widgets.WIDGET_MOOD
 import ru.krapiva.app.widgets.WIDGET_PREFS
 import ru.krapiva.app.widgets.WidgetViews
+import ru.krapiva.app.support.Diagnostics
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -132,12 +133,14 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
         if (session()?.optString("userId") == owner) {
             sessionFile.delete()
             WidgetViews.clear(appContext)
+            Diagnostics.signOut()
         }
         db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
     }
     @Synchronized fun clear(preserveDrafts: Boolean = false) {
         sessionFile.delete()
         WidgetViews.clear(appContext)
+        Diagnostics.signOut()
         if (preserveDrafts) writableDatabase.delete("local_documents", "name=?", arrayOf(WIDGET_MOOD))
         if (!preserveDrafts) {
             writableDatabase.delete("diary_drafts", null, null)

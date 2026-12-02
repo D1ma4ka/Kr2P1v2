@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {test} from 'node:test';
+import sharp from 'sharp';
+import {buildApp} from '../src/app.js';
+import {readConfig} from '../src/config.js';
+import {migrate} from '../src/db/migrate.js';
+import {bootstrapAdmin} from '../src/admin/auth.js';
+import {factorCode} from '../src/admin/totp.js';
+import {MediaService} from '../src/media/service.js';
+import {FileStorage} from '../src/media/storage.js';
+import {fixtures} from './fixtures.js';
+import {testDatabase} from './database.js';
+
+test('Private feedback, screenshot ownership, anonymous crash grouping, deduplication and triage',async t=>{
+  const db=await testDatabase();
+  const directory=await mkdtemp(join(tmpdir(),'krapiva-support-'));
+  const storage=new FileStorage(directory);
+  await storage.initialize();
+  const key=randomBytes(32),factor=randomBytes(20),password=randomBytes(24).toString('base64url');
+  const origin='http://127.0.0.1:53000';
+  const config=readConfig({NODE_ENV:'test',LOG_LEVEL:'silent',KRAPIVA_ADMIN_ORIGIN:origin,KRAPIVA_ADMIN_TOTP_KEY:key.toString('hex')});
+  const app=buildApp(config,db.pool,new MediaService(db.pool,storage));
+  t.after(async()=>{await app.close();await db.close();await rm(directory,{recursive:true,force:true});});
+  await migrate(db.pool);
+  const {a,b}=await fixtures(db.pool);
+  await bootstrapAdmin(db.pool,key,'support-owner',password,factor);
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const proof=()=>({password,code:factorCode(factor,Math.floor(now/30_000))});
+  const loggedIn=await app.inject({url:'/admin/api/login',method:'POST',headers:{origin},payload:{login:'support-owner',...proof()}});
+  assert.equal(loggedIn.statusCode,204);
+  const cookie=String(loggedIn.headers['set-cookie']).split(';')[0]!;
+  const admin={origin,cookie};
+  const user={authorization:'Bearer '+a.token};
+  const other={authorization:'Bearer '+b.token};
+  const reportId=randomUUID();
+  const report='/v1/me/feedback/'+reportId;
+  const body={title:'Synthetic account support',details:'Synthetic reporter description',category:'account',diagnostics:null};
+  assert.equal((await app.inject({url:report,method:'PUT',headers:user,payload:body})).statusCode,503);
+  await db.pool.query('UPDATE platform_settings SET customer_support=true');
+  const ticket=await app.inject({url:report,method:'PUT',headers:user,payload:body});
+  assert.equal(ticket.statusCode,200,ticket.body);
+  const replay=await app.inject({url:report,method:'PUT',headers:user,payload:{...body,details:'ignored retry'}});
+  assert.deepEqual(replay.json(),ticket.json());
+  assert.equal((await app.inject({url:'/v1/me/feedback',headers:other})).json().items.length,0);
+  assert.equal((await app.inject({url:report,method:'PUT',headers:other,payload:body})).statusCode,409);
+  const image=await sharp({create:{width:24,height:24,channels:3,background:'#345645'}}).png().toBuffer();
+  const upload=(headers:Record<string,string>)=>app.inject({url:report+'/screenshot',method:'POST',
+    headers:{...headers,'content-type':'image/png'},payload:image});
+  assert.equal((await upload(other)).statusCode,404);
+  assert.equal((await upload(user)).statusCode,204);
+  assert.equal((await upload(user)).statusCode,409);
+  const screenshot=await app.inject({url:'/admin/api/support/reports/'+reportId+'/screenshot',headers:admin});
+  assert.equal(screenshot.statusCode,200);
+  assert.equal((await sharp(screenshot.rawPayload).metadata()).format,'jpeg');
+
+  const deviceId=randomUUID();
+  const event={id:randomUUID(),kind:'crash',section:'catalog',appVersion:'0.1.0',osVersion:'15',
+    exceptionType:'java.lang.IllegalStateException',frames:['ru.krapiva.app.catalog.Test.load:42']};
+  const ingest=(id:string,data:object)=>app.inject({url:'/v1/me/diagnostics',method:'POST',headers:user,
+    payload:{deviceId:id,events:[data]}});
+  assert.equal((await ingest(deviceId,{...event,message:'must not be accepted'})).statusCode,400);
+  assert.equal((await ingest(deviceId,event)).statusCode,204);
+  assert.equal((await ingest(deviceId,event)).statusCode,204);
+  assert.equal((await ingest(randomUUID(),{...event,id:randomUUID(),appVersion:'0.1.1'})).statusCode,204);
+  const list=await app.inject({url:'/admin/api/support/failures?period=7&status=new',headers:admin});
+  assert.equal(list.statusCode,200,list.body);
+  assert.ok(!list.body.includes(deviceId));
+  assert.ok(!list.body.includes(body.details));
+  const group=list.json().items[0];
+  assert.equal(group.occurrences,2);
+  assert.equal(group.devices,2);
+  assert.deepEqual(group.versions,['0.1.0','0.1.1']);
+  assert.deepEqual((await app.inject({url:'/admin/api/support/critical',headers:admin})).json(),{occurrences:2,groups:1});
+  now+=30_000;
+  const decision=await app.inject({url:'/admin/api/support/reports/'+reportId,method:'PUT',headers:admin,
+    payload:{...proof(),status:'working',priority:'high',version:1}});
+  assert.equal(decision.statusCode,200,decision.body);
+  const own=await app.inject({url:'/v1/me/feedback',headers:user});
+  assert.equal(own.json().items[0].status,'working');
+  assert.equal(own.json().items[0].hasScreenshot,true);
+  await db.pool.query('DELETE FROM user_profiles WHERE user_id=$1',[a.id]);
+  assert.equal((await db.pool.query('SELECT 1 FROM support_reports WHERE user_id=$1',[a.id])).rowCount,0);
+});

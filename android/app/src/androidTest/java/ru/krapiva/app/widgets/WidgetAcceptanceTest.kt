@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.view.Gravity
@@ -40,6 +41,7 @@ class WidgetAcceptanceTest {
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json")
         ).use { JSONObject(String(it.readBytes())) }
         val activity = compose.activity
+        val launchIntent = Intent(activity.intent)
         val manager = AppWidgetManager.getInstance(activity)
         val host = AppWidgetHost(activity, 1273)
         val ids = mutableListOf<Int>()
@@ -117,6 +119,8 @@ class WidgetAcceptanceTest {
             compose.runOnIdle {
                 ids.forEach(host::deleteAppWidgetId)
                 host.stopListening()
+                // ActivityScenario matches lifecycle callbacks to its original launch intent.
+                activity.intent = launchIntent
             }
         }
     }

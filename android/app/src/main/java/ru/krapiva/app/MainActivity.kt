@@ -27,6 +27,7 @@ import ru.krapiva.app.widgets.WIDGET_ACTION
 import ru.krapiva.app.widgets.WIDGET_DESTINATION
 import ru.krapiva.app.widgets.WidgetDestination
 import ru.krapiva.app.widgets.WidgetViews
+import ru.krapiva.app.support.Diagnostics
 
 class MainActivity : ComponentActivity() {
     private var profileLink by mutableStateOf<ProfileLink?>(null)
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        Diagnostics.install(applicationContext)
         readReminder(intent)
         readWidget(intent)
         if (savedInstanceState == null) readProfileLink(intent)

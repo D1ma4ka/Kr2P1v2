@@ -72,11 +72,15 @@ import ru.krapiva.app.experience.TrainingPage
 import ru.krapiva.app.widgets.WidgetDestination
 import ru.krapiva.app.widgets.WidgetSettings
 import ru.krapiva.app.widgets.refreshWidgetData
+import ru.krapiva.app.support.DiagnosticLifecycle
+import ru.krapiva.app.support.Diagnostics
+import ru.krapiva.app.support.FeedbackEntry
 
 @Composable
 fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null, widgetRequest: WidgetDestination? = null, consumeWidget: () -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = state.profile?.optString("userId")
+    DiagnosticLifecycle(model.api, owner)
     val widgetContext = LocalContext.current
     LaunchedEffect(owner, state.offline) {
         if (owner != null && !state.offline) {
@@ -216,6 +220,14 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
         AccountScreen.BADGES -> "badges"
         else -> null
     }
+    SideEffect {
+        Diagnostics.section = when (activitySection) {
+            "venues" -> "places"
+            "badges" -> "profile"
+            null -> if (owner == null) "auth" else "profile"
+            else -> activitySection
+        }
+    }
     LaunchedEffect(owner, activitySection) {
         if (owner != null && activitySection != null) {
             try {
@@ -340,6 +352,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 state.error?.let {
                     val message = if (!authenticated) visibleAuthError(it) else it
                     Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                    if (authenticated && state.screen != AccountScreen.SETTINGS) FeedbackEntry(model.api)
                 }
                 state.notice?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -701,6 +714,8 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Action("Выйти из аккаунта", !state.busy, model::logout)
     if (state.error != null || state.offline) ClearLocalAction("Очистить данные на этом телефоне",!state.busy,model::clearLocally)
     Link("Запросить удаление аккаунта", !state.busy) { deleteDialog = true }
+    Text("Помощь", style = MaterialTheme.typography.titleLarge)
+    FeedbackEntry(model.api, offerConsent = true)
     Text("О приложении", style = MaterialTheme.typography.titleLarge)
     Text("KraPiva ${BuildConfig.VERSION_NAME}")
     var showDocuments by remember { mutableStateOf(false) }

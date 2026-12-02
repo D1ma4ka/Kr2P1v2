@@ -150,7 +150,7 @@ jobs:
           exit 1
       - name: Enable experience features on the isolated acceptance server
         if: github.ref_name == 'p12/experience-business-upgrade'
-        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true, experience_training=true, home_widgets=true, pet_expressions=true WHERE version=1'
+        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true, home_widgets=true, pet_expressions=true, customer_support=true WHERE version=1'
       - name: Boot isolated Android 35 emulator
         id: emulator
         timeout-minutes: 6
@@ -203,11 +203,11 @@ jobs:
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
-            classes=ru.krapiva.app.widgets.WidgetAcceptanceTest,ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet
+            classes=ru.krapiva.app.widgets.WidgetAcceptanceTest,ru.krapiva.app.support.SupportAcceptanceTest
             runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
             adb shell am instrument --user 0 -w -r -e class "$classes" \
-              -e widgetsAcceptance true -e petExpressionsAcceptance true "$runner" | tee ../work/p12-7-android-result.txt
-            grep -Fx 'OK (2 tests)' ../work/p12-7-android-result.txt
+              -e widgetsAcceptance true -e supportAcceptance true "$runner" | tee ../work/p12-7-android-result.txt
+            grep -Fq 'OK (2 tests)' ../work/p12-7-android-result.txt
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi

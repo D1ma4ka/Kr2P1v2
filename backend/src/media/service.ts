@@ -9,6 +9,7 @@ import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
 import {requirePublishing} from '../moderation/restrictions.js';
 import {publishedEvent} from '../discovery/visibility.js';
+import {assertFeedbackScreenshot} from '../support/routes.js';
 import {attachVenuePhoto,galleryVenue} from '../venues/photos.js';
 import type { Storage } from './storage.js';
 export interface Media { id:string;width:number;height:number;sizeBytes:number;contentType:string; }
@@ -30,6 +31,21 @@ export class MediaService {
  }
  async upload(owner:string,input:Buffer,contentType:string):Promise<Media> {
   return this.store(input,contentType,(db,stored)=>this.insertUserImage(db,owner,stored));
+ }
+ async uploadFeedbackScreenshot(owner:string,report:string,input:Buffer,contentType:string):Promise<Media> {
+  return this.store(input,contentType,async(db,stored)=>{
+   await assertFeedbackScreenshot(db,owner,report);
+   const asset=await this.insertUserImage(db,owner,stored);
+   await db.query("UPDATE media_assets SET moderation_status='hidden' WHERE id=$1",[asset.id]);
+   await db.query('UPDATE support_reports SET screenshot_id=$2 WHERE id=$1',[report,asset.id]);
+   return asset;
+  });
+ }
+ async getFeedbackScreenshot(report:string) {
+  const {rows:[asset]}=await this.pool.query(`SELECT a.storage_key FROM support_reports r
+   JOIN media_assets a ON a.id=r.screenshot_id AND a.owner_id=r.user_id WHERE r.id=$1 AND a.deleted_at IS NULL`,[report]);
+  if(!asset?.storage_key) throw notFound();
+  return this.storage.get(asset.storage_key);
  }
  async uploadClaimEvidence(owner:string,input:Buffer,contentType:string):Promise<Media> {
   return this.store(input,contentType,async(db,stored)=>{
