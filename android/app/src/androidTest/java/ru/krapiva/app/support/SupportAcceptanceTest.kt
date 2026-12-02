@@ -41,7 +41,9 @@ class SupportAcceptanceTest {
         }
         fun click(label: String) {
             await(label)
-            compose.onNodeWithText(label).performScrollTo().performClick()
+            val target = compose.onNodeWithText(label)
+            if (!target.isDisplayed()) target.performScrollTo()
+            target.performClick()
         }
         click("Сообщить об ошибке")
         await("Краткое описание")
