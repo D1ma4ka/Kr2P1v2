@@ -37,8 +37,10 @@ import ru.krapiva.app.diary.objects
 
 @Composable
 fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}) {
+    val styles = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
+    val suggestedFilters = styles.firstOrNull()?.let { CatalogFilters(styleId = it.id, styleLabel = it.name) }
     val model: CatalogViewModel = providedModel ?: viewModel(key = "catalog-$userId-$standalonePosition", factory = object : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = CatalogViewModel(CatalogRepository(api), upload, expired, standalonePosition) as T
+        @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = CatalogViewModel(CatalogRepository(api), upload, expired, standalonePosition, suggestedFilters) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
     var firstComparisonId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
@@ -117,6 +119,19 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(state.page != CatalogPage.POSITIONS) CatalogTitle(when (state.page) { CatalogPage.BREWERIES -> "Пивоварни"; CatalogPage.STYLES -> "Выбрать стиль"; CatalogPage.PROPOSALS -> "Мои предложения"; else -> "Каталог пива" })
                 if (state.page == CatalogPage.POSITIONS) {
+                    ru.krapiva.app.experience.TrainingHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.")
+                    val interests = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
+                    if (interests.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (style in interests) {
+                            val selected = state.filters.styleId == style.id
+                            FilterChip(selected, {
+                                model.filters(state.filters.copy(styleId = if (selected) "" else style.id,
+                                    styleLabel = if (selected) "" else style.name))
+                                search()
+                            }, { Text(style.name) }, enabled = !state.busy)
+                        }
+                    }
                     OutlinedTextField(
                         state.filters.q,
                         { model.filters(state.filters.copy(q = it.take(120))) },

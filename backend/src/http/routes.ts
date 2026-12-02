@@ -12,6 +12,7 @@ import {venueRoutes} from '../venues/routes.js';
 import {moderationRoutes} from '../moderation/routes.js';
 import {organizationRoutes} from '../organizations/routes.js';
 import {socialRoutes} from '../social/routes.js';
+import {experienceRoutes} from '../experience/routes.js';
 import {catalogRoutes} from '../catalog/routes.js';
 import { mediaRoutes } from "../media/routes.js";
 import type { MediaService } from "../media/service.js";
@@ -74,6 +75,7 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
   await catalogRoutes(app,pool,environment!=='production');
   await petRoutes(app,pool,environment!=='production');
   await diaryRoutes(app,pool,environment!=='production');
+  experienceRoutes(app,pool);
   await socialRoutes(app,pool,environment!=='production');
   await businessSocialRoutes(app,pool,environment!=='production');
   await organizationRoutes(app,pool,environment!=='production');

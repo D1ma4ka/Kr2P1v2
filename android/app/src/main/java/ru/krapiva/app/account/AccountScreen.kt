@@ -63,11 +63,38 @@ import ru.krapiva.app.diary.saveDefaultCheckinVisibility
 import ru.krapiva.app.places.NearbyPreference
 import ru.krapiva.app.places.NearbyRadiusDialog
 import ru.krapiva.app.places.hasLocationPermission
+import ru.krapiva.app.experience.LocalTraining
+import ru.krapiva.app.experience.Training
+import ru.krapiva.app.experience.TrainingGuide
+import ru.krapiva.app.experience.TrainingHint
+import ru.krapiva.app.experience.TrainingPage
 
 @Composable
 fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = state.profile?.optString("userId")
+    val training = remember(owner, model.api) { owner?.let { Training(model.api, it) } }
+    LaunchedEffect(training, state.offline) {
+        if (training != null && !state.offline) {
+            try {
+                training.load()
+                if (training.enabled && model.discoveryCity == null) {
+                    model.selectDiscoveryCity(training.preferences.discoveryCity())
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
+        }
+    }
+    CompositionLocalProvider(LocalTraining provides training) {
+        AccountContent(model, state, reminderRequest, consumeReminder, profileLink, consumeProfileLink, invitationId)
+    }
+}
+
+@Composable
+private fun AccountContent(model: AccountViewModel, state: AccountState, reminderRequest: Pair<String,String>?, consumeReminder: () -> Unit, profileLink: String?, consumeProfileLink: () -> Unit, invitationId: String?) {
+    val owner = state.profile?.optString("userId")
+    val training = LocalTraining.current
     var documentsOpen by remember(owner) { mutableStateOf(false) }
     LaunchedEffect(owner) {
         if (owner != null) {
@@ -79,6 +106,14 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
     }
     if (documentsOpen) LegalDocuments(model.api, owner != null) { documentsOpen = false }
+    if (training?.enabled == true && !documentsOpen && profileLink == null && !state.busy) {
+        LaunchedEffect(training.offerIntro, state.screen) {
+            if (state.screen == AccountScreen.HOME && training.offerIntro && training.page == null) {
+                training.open(TrainingPage.INTRO)
+            }
+        }
+        TrainingGuide(model.api, training) { model.selectDiscoveryCity(it.discoveryCity()) }
+    }
     val activity = LocalActivity.current
     LaunchedEffect(activity, state.profile?.optString("userId")) {
         if (activity != null && state.profile != null) {
@@ -185,6 +220,7 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
                 savedScreens.SaveableStateProvider("places-$userId") {
                     ru.krapiva.app.places.PlacesApp(model.api,userId,model.placesRequest,model.venueId,{model.navigate(model.placesReturn)},model::checkinAt,model::sessionExpired,
                         chooseCityOnEntry = model.chooseCityOnPlacesEntry, onDiscoveryCity = model::selectDiscoveryCity,
+                        initialCity = training?.takeIf { it.enabled }?.preferences?.city,
                         openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu, uploadCorrection = model::upload) { navigation { it() } }
                 }
             }
@@ -554,8 +590,37 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     Text("Профиль", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Имя, аватар и информация о себе") }
+    val training = LocalTraining.current
+    if (training?.enabled == true) {
+        var trainingNotice by remember { mutableStateOf<String?>(null) }
+        Text("Знакомство и предпочтения", style = MaterialTheme.typography.titleMedium)
+        OutlinedButton({ training.open(TrainingPage.PREFERENCES) }, Modifier.fillMaxWidth(), enabled = !state.offline) {
+            Text("Интересующие стили и город")
+        }
+        TextButton({ training.open(TrainingPage.INTRO) }, enabled = !state.offline) { Text("Повторить знакомство") }
+        TextButton({
+            scope.launch {
+                try { training.replayHints(); trainingNotice = "Подсказки снова включены." }
+                catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    trainingNotice = "Не удалось сохранить выбор."
+                }
+            }
+        }) { Text("Перезапустить подсказки") }
+        TextButton({
+            scope.launch {
+                try { training.hideHints(); trainingNotice = "Подсказки скрыты." }
+                catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    trainingNotice = "Не удалось сохранить выбор."
+                }
+            }
+        }) { Text("Пропустить подсказки") }
+        trainingNotice?.let { Text(it) }
+    }
     OutlinedButton(openPetGuide, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Знакомство с питомцем") }
     Text("Конфиденциальность", style = MaterialTheme.typography.titleLarge)
+    TrainingHint("privacy", "Настрой видимость профиля и отдельно выбери, кто видит новые записи дневника.")
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Видимость профиля и фото") }
     ru.krapiva.app.diary.CheckinTaggingSetting(model.api)

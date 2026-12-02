@@ -88,6 +88,12 @@ export async function russianCityCenters(query:string) {
  }));
 }
 
+export async function russianCityCenter(id:number,name:string) {
+ const entry=(await cityIndex()).byId.get(id);
+ if(!entry||entry.countryId!=='RU'||name!==entry.name&&!entry.cyrillicNames.includes(name)) return null;
+ return {id:entry.id,city:name,regionCode:entry.regionCode,latitude:entry.latitude,longitude:entry.longitude};
+}
+
 export async function resolveLocation(countryId:string|null,cityId:number|null) {
  const country=countryId===null?null:countries.get(countryId);
  if(country===undefined) throw new ApiError(422,'INVALID_COUNTRY','Выберите страну из списка');

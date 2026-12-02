@@ -35,7 +35,7 @@ import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.menu.checkinSeed
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, uploadCorrection: (suspend (android.net.Uri) -> String)? = null, bottomBar: @Composable ()->Unit) {
+@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, uploadCorrection: (suspend (android.net.Uri) -> String)? = null, initialCity: JSONObject? = null, bottomBar: @Composable ()->Unit) {
     val model=viewModel<PlacesViewModel>(key="places-$userId",factory=object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T=PlacesViewModel(api,expired) as T
     })
@@ -111,7 +111,10 @@ import ru.krapiva.app.menu.checkinSeed
     }
     LaunchedEffect(nearby.radius) { model.radius(nearby.radius) }
     LaunchedEffect(request) {
-        if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city.isBlank() && !emulatedDevice && hasLocationPermission(context)) locate()
+        if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city.isBlank()) {
+            if (initialCity != null) model.chooseCity(initialCity)
+            else if (!emulatedDevice && hasLocationPermission(context)) locate()
+        }
     }
     DisposableEffect(owner, locationJob) {
         val observer = LifecycleEventObserver { _, event ->
@@ -144,6 +147,9 @@ import ru.krapiva.app.menu.checkinSeed
     KraPivaBackdrop {Column(Modifier.safeDrawingPadding()) {
         if (!showingMenu) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {TextButton(back) {Text("Назад")};Text("Места и карта",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=12.dp))}
+            if (selected == null) ru.krapiva.app.experience.TrainingHint("places",
+                "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.",
+                Modifier.padding(horizontal = 12.dp))
             if (openMenuPosition != null && selected == null) {
                 TextButton({ findsRequest = request }, Modifier.padding(horizontal = 8.dp).testTag("nearby-finds")) {
                     Text("Находки рядом")

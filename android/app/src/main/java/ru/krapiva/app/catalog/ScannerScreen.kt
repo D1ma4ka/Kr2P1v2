@@ -52,6 +52,7 @@ internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel, api: ru
                 }
             }
         }
+        ru.krapiva.app.experience.TrainingHint("scanner", "Без камеры введи цифры штрихкода в поле ниже.")
         Text("Наведите камеру на EAN или UPC. QR не является товарным штрихкодом.")
         if (permission && !state.busy && state.lookupState == null && state.error == null) key(scanVersion) {
             Box(Modifier.fillMaxWidth().height(220.dp).clipToBounds()) {

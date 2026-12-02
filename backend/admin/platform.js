@@ -1,7 +1,7 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
 const actionLabels={catalogSubmissions:'Новые предложения и исправления каталога',shopSales:'Новые покупки в магазине питомцев',
  comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации',
- tasteCompatibility:'Сравнение вкусов друзей'};
+ tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const noticeStates={draft:'Черновик',published:'Опубликовано',cancelled:'Отменено'};
 const noticeKinds={custom:'Своё объявление',maintenance:'Технические работы',release:'Обновление приложения',

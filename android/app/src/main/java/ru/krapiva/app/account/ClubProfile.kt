@@ -49,6 +49,7 @@ import ru.krapiva.app.diary.*
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
             LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                item { ru.krapiva.app.experience.TrainingHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.") }
                 item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     ClubBrand()
                     Row(verticalAlignment = Alignment.CenterVertically) {

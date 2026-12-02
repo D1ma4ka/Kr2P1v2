@@ -145,6 +145,85 @@ class SocialIntegrationTest {
         }
     }
 
+    @Test fun trainingOffersPreferencesAfterConfirmationAndRemembersCompletion() {
+        val feature = request("v1/client-settings").optBoolean("experienceTraining")
+        if (InstrumentationRegistry.getArguments().getString("tasteAcceptance") == "true") {
+            assertTrue("Training is enabled on the isolated CI server", feature)
+        }
+        org.junit.Assume.assumeTrue(feature)
+        val context = instrumentation.targetContext
+        AccountStore(context).clear()
+        val model = ru.krapiva.app.account.AccountViewModel(context.applicationContext as android.app.Application)
+        val theme = mutableStateOf(ru.krapiva.app.designsystem.ThemeMode.LIGHT)
+        try {
+            compose.setContent {
+                KraPivaTheme(mode = theme.value) { ru.krapiva.app.account.AccountApp(model) }
+            }
+            fun waitFor(label: String) = compose.waitUntil(20_000) {
+                compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+            }
+            fun choose(label: String) {
+                waitFor(label)
+                compose.onNodeWithText(label).performClick()
+            }
+            fun confirmNewAccount(): String {
+                val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
+                val email = "training-$suffix@example.invalid"
+                compose.runOnIdle { model.register(email, "Training Synthetic!", "guide_$suffix", true) }
+                compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.screen.name == "VERIFY" }
+                val results = JSONObject(URL("http://10.0.2.2:58025/api/v1/search?query=to:$email").readText())
+                val messageId = results.getJSONArray("messages").getJSONObject(0).getString("ID")
+                val mail = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/$messageId").readText())
+                val code = Regex("Код подтверждения: ([0-9]{6})").find(mail.getString("Text"))!!.groupValues[1]
+                compose.runOnIdle { model.verifyCode(email, code) }
+                waitFor("Знакомство с KraPiva")
+                return email
+            }
+            compose.waitUntil(20_000) { !model.state.value.busy }
+            confirmNewAccount()
+            TestEvidence.screenshot("p12-7-training-welcome.png")
+            choose("Далее")
+            choose("Synthetic Android Stout")
+            choose("Далее")
+            waitFor("Заведения рядом")
+            compose.onNodeWithText("Найти город").performTextInput("Москва")
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithText("Москва", substring = true).fetchSemanticsNodes().size >= 2
+            }
+            compose.onNodeWithText("Москва · регион 48").performScrollTo().performClick()
+            compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.DARK }
+            TestEvidence.screenshot("p12-7-training-city-dark.png")
+            choose("Далее")
+            choose("Далее")
+            choose("Готово")
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithText("Знакомство с KraPiva").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodesWithText("Готово").fetchSemanticsNodes().isEmpty()
+            }
+            val saved = runBlocking { model.api.json("v1/me/experience") }
+            assertFalse(saved.getBoolean("offerIntro"))
+            assertEquals("Москва", saved.getJSONObject("city").getString("city"))
+            assertEquals("Synthetic Android Stout", saved.getJSONArray("styles").getJSONObject(0).getString("name"))
+            compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG) }
+            waitFor("Synthetic Android Stout")
+            TestEvidence.screenshot("p12-7-training-catalog.png")
+            compose.runOnIdle { model.logout() }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.profile == null }
+
+            val skippedEmail = confirmNewAccount()
+            choose("Пропустить")
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("Знакомство с KraPiva").fetchSemanticsNodes().isEmpty() }
+            assertFalse(runBlocking { model.api.json("v1/me/experience") }.getBoolean("offerIntro"))
+            compose.runOnIdle { model.logout() }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.profile == null }
+            compose.runOnIdle { model.login(skippedEmail, "Training Synthetic!") }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.profile != null }
+            compose.onNodeWithText("Знакомство с KraPiva").assertDoesNotExist()
+        } finally {
+            runBlocking { model.api.clear() }
+        }
+    }
+
     @Test fun brewerySubscriptionPersistsAndCanBeManaged() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val account = register("P10.9 Подписки")

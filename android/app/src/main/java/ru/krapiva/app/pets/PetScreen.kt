@@ -294,6 +294,10 @@ internal fun PetScreen(
                         }
                     }
                 } else {
+                    if (page == PetPage.ROOM) ru.krapiva.app.experience.TrainingHint("pet-room",
+                        "Нажми на питомца в комнате. Одежду можно поменять через гардероб.")
+                    if (page == PetPage.SHOP) ru.krapiva.app.experience.TrainingHint("pet-shop",
+                        "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.")
                     val header: @Composable (Modifier) -> Unit = { modifier ->
                         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

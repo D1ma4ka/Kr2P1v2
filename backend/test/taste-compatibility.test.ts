@@ -62,7 +62,7 @@ test('Taste comparison upgrades existing accounts and enforces consent, visibili
   const dir = await mkdtemp(join(tmpdir(), 'krapiva-taste-'));
   const app = buildApp(readConfig({NODE_ENV: 'test', LOG_LEVEL: 'silent'}), db.pool);
   try {
-    await cp('migrations', dir, {recursive: true, filter: path => !path.endsWith('059_taste_compatibility.sql')});
+    await cp('migrations', dir, {recursive: true, filter: path => !/\/\d{3}_.*\.sql$/.test(path) || path.split('/').at(-1)!.slice(0,3) < '059'});
     await migrate(db.pool, dir);
     const {a, b, position} = await fixtures(db.pool);
     await migrate(db.pool);

@@ -27271,9 +27271,634 @@ paths:
                       - message
                 required:
                   - error
-  /v1/me/taste-visibility:
+  /v1/me/experience:
     get:
       security: &a7
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  trainingEnabled:
+                    type: boolean
+                  trainingVersion:
+                    type: integer
+                  offerIntro:
+                    type: boolean
+                  styles:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                      required:
+                        - id
+                        - name
+                  city:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: integer
+                        minimum: 1
+                        maximum: 2147483647
+                      city:
+                        type: string
+                      regionCode:
+                        type: string
+                        maxLength: 20
+                        nullable: true
+                      latitude:
+                        type: number
+                      longitude:
+                        type: number
+                    required:
+                      - id
+                      - city
+                      - regionCode
+                      - latitude
+                      - longitude
+                    nullable: true
+                required:
+                  - trainingEnabled
+                  - trainingVersion
+                  - offerIntro
+                  - styles
+                  - city
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "413":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "415":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "500":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                styleIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  maxItems: 5
+                  uniqueItems: true
+                city:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    id:
+                      type: integer
+                      minimum: 1
+                      maximum: 2147483647
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 120
+                  required:
+                    - id
+                    - name
+                  nullable: true
+                finishIntro:
+                  type: boolean
+              required:
+                - styleIds
+                - city
+                - finishIntro
+      security: *a7
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  trainingEnabled:
+                    type: boolean
+                  trainingVersion:
+                    type: integer
+                  offerIntro:
+                    type: boolean
+                  styles:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                      required:
+                        - id
+                        - name
+                  city:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      id:
+                        type: integer
+                        minimum: 1
+                        maximum: 2147483647
+                      city:
+                        type: string
+                      regionCode:
+                        type: string
+                        maxLength: 20
+                        nullable: true
+                      latitude:
+                        type: number
+                      longitude:
+                        type: number
+                    required:
+                      - id
+                      - city
+                      - regionCode
+                      - latitude
+                      - longitude
+                    nullable: true
+                required:
+                  - trainingEnabled
+                  - trainingVersion
+                  - offerIntro
+                  - styles
+                  - city
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "413":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "415":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "500":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+  /v1/me/taste-visibility:
+    get:
+      security: &a8
         - bearerAuth: []
       responses:
         "200":
@@ -27538,7 +28163,7 @@ paths:
                     - nobody
               required:
                 - visibility
-      security: *a7
+      security: *a8
       responses:
         "200":
           description: Default Response
@@ -27795,7 +28420,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a7
+      security: *a8
       responses:
         "200":
           description: Default Response
@@ -28136,7 +28761,7 @@ paths:
           in: query
           name: cursor
           required: false
-      security: &a8
+      security: &a9
         - bearerAuth: []
       responses:
         "200":
@@ -28415,7 +29040,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "204":
           description: Default Response
@@ -28658,7 +29283,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "204":
           description: Default Response
@@ -28916,7 +29541,7 @@ paths:
           in: query
           name: q
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -29194,7 +29819,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -29471,7 +30096,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -29762,7 +30387,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -30037,7 +30662,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "204":
           description: Default Response
@@ -30294,7 +30919,7 @@ paths:
           in: query
           name: q
           required: false
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -30584,7 +31209,7 @@ paths:
           in: query
           name: cursor
           required: false
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -30889,7 +31514,7 @@ paths:
           in: query
           name: cursor
           required: false
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -31402,7 +32027,7 @@ paths:
           in: query
           name: scope
           required: false
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -31978,7 +32603,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -32475,7 +33100,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -32747,7 +33372,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -33232,7 +33857,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -33716,7 +34341,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -34219,7 +34844,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -34703,7 +35328,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -35201,7 +35826,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -35481,7 +36106,7 @@ paths:
                   - error
   /v1/me/reaction-notifications:
     get:
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -35748,7 +36373,7 @@ paths:
                   - error
   /v1/me/reaction-notification-settings:
     get:
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -36006,7 +36631,7 @@ paths:
                   type: boolean
               required:
                 - enabled
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -36273,7 +36898,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -36582,7 +37207,7 @@ paths:
           in: path
           name: commentId
           required: true
-      security: *a8
+      security: *a9
       responses:
         "200":
           description: Default Response
@@ -36864,7 +37489,7 @@ paths:
           in: path
           name: commentId
           required: true
-      security: *a8
+      security: *a9
       responses:
         "204":
           description: Default Response
@@ -37108,7 +37733,7 @@ paths:
           in: path
           name: id
           required: true
-      security: &a9
+      security: &a10
         - bearerAuth: []
       responses:
         "200":
@@ -37419,7 +38044,7 @@ paths:
           in: path
           name: commentId
           required: true
-      security: *a9
+      security: *a10
       responses:
         "200":
           description: Default Response
@@ -37692,7 +38317,7 @@ paths:
           in: path
           name: commentId
           required: true
-      security: *a9
+      security: *a10
       responses:
         "400":
           description: Default Response
@@ -37950,7 +38575,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a9
+      security: *a10
       responses:
         "200":
           description: Default Response
@@ -38216,7 +38841,7 @@ paths:
           in: path
           name: id
           required: true
-      security: &a10
+      security: &a11
         - bearerAuth: []
       responses:
         "200":
@@ -38501,7 +39126,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -38785,7 +39410,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -39088,7 +39713,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -39386,7 +40011,7 @@ paths:
           in: query
           name: q
           required: false
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -39671,7 +40296,7 @@ paths:
                   - error
   /v1/me/organization-notifications:
     get:
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -39975,7 +40600,7 @@ paths:
                   - error
   /v1/me/organization-notification-settings:
     get:
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -40233,7 +40858,7 @@ paths:
                   type: boolean
               required:
                 - enabled
-      security: *a10
+      security: *a11
       responses:
         "200":
           description: Default Response
@@ -40530,7 +41155,7 @@ paths:
           in: query
           name: scope
           required: false
-      security: &a11
+      security: &a12
         - bearerAuth: []
       responses:
         "200":
@@ -40958,7 +41583,7 @@ paths:
                 - latitude
                 - longitude
                 - radiusKm
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -41378,7 +42003,7 @@ paths:
           in: query
           name: scope
           required: false
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -41668,7 +42293,7 @@ paths:
           in: query
           name: includeCenters
           required: false
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -41967,7 +42592,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -42372,7 +42997,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -42625,7 +43250,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -42922,7 +43547,7 @@ paths:
           in: query
           name: status
           required: false
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -43308,7 +43933,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -43763,7 +44388,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a11
+      security: *a12
       responses:
         "200":
           description: Default Response
@@ -44137,7 +44762,7 @@ paths:
           in: path
           name: id
           required: true
-      security: &a12
+      security: &a13
         - bearerAuth: []
       responses:
         "200":
@@ -44557,7 +45182,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -45063,7 +45688,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -45375,7 +46000,7 @@ paths:
           in: path
           name: positionId
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -45642,7 +46267,7 @@ paths:
           in: path
           name: positionId
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -45912,7 +46537,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -46191,7 +46816,7 @@ paths:
           in: path
           name: userId
           required: true
-      security: *a12
+      security: *a13
       responses:
         "200":
           description: Default Response
@@ -46613,7 +47238,7 @@ paths:
                 - radiusKm
                 - mode
                 - sort
-      security: &a13
+      security: &a14
         - bearerAuth: []
       responses:
         "200":
@@ -47165,7 +47790,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a13
+      security: *a14
       responses:
         "200":
           description: Default Response
@@ -47716,7 +48341,7 @@ paths:
                   - error
   /v1/me/badges:
     get:
-      security: &a14
+      security: &a15
         - bearerAuth: []
       responses:
         "200":
@@ -48037,7 +48662,7 @@ paths:
                     format: uuid
               required:
                 - ids
-      security: *a14
+      security: *a15
       responses:
         "200":
           description: Default Response
@@ -48347,7 +48972,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a14
+      security: *a15
       responses:
         "200":
           description: Default Response
@@ -48679,7 +49304,7 @@ paths:
                 - latitude
                 - longitude
                 - radiusKm
-      security: &a15
+      security: &a16
         - bearerAuth: []
       responses:
         "200":
@@ -49189,7 +49814,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a15
+      security: *a16
       responses:
         "200":
           description: Default Response
@@ -49515,7 +50140,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a15
+      security: *a16
       responses:
         "200":
           description: Default Response
@@ -49890,7 +50515,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a15
+      security: *a16
       responses:
         "200":
           description: Default Response
@@ -50194,7 +50819,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a15
+      security: *a16
       responses:
         "200":
           description: Default Response
@@ -50472,7 +51097,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a15
+      security: *a16
       responses:
         "200":
           description: Default Response
@@ -50758,7 +51383,7 @@ paths:
           in: path
           name: id
           required: true
-      security: &a16
+      security: &a17
         - bearerAuth: []
       responses:
         "200":
@@ -51039,7 +51664,7 @@ paths:
                   - error
   /v1/me/report-questions:
     get:
-      security: *a16
+      security: *a17
       responses:
         "200":
           description: Default Response
@@ -51327,7 +51952,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a16
+      security: *a17
       responses:
         "204":
           description: Default Response
@@ -51587,7 +52212,7 @@ paths:
           in: query
           name: status
           required: false
-      security: *a16
+      security: *a17
       responses:
         "200":
           description: Default Response
@@ -51917,7 +52542,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a16
+      security: *a17
       responses:
         "200":
           description: Default Response
@@ -52221,7 +52846,7 @@ paths:
           in: query
           name: entityId
           required: false
-      security: *a16
+      security: *a17
       responses:
         "200":
           description: Default Response
@@ -52542,7 +53167,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a16
+      security: *a17
       responses:
         "200":
           description: Default Response
@@ -52797,7 +53422,7 @@ paths:
                   - error
   /v1/me/platform-announcements:
     get:
-      security: &a17
+      security: &a18
         - bearerAuth: []
       responses:
         "200":
@@ -53073,7 +53698,7 @@ paths:
                   - error
   /v1/me/platform-announcement-preference:
     get:
-      security: *a17
+      security: *a18
       responses:
         "200":
           description: Default Response
@@ -53331,7 +53956,7 @@ paths:
                   type: boolean
               required:
                 - enabled
-      security: *a17
+      security: *a18
       responses:
         "200":
           description: Default Response
@@ -53581,13 +54206,13 @@ paths:
       requestBody:
         required: true
         content:
-          image/jpeg: &a18
+          image/jpeg: &a19
             schema:
               type: string
               format: binary
-          image/png: *a18
-          image/webp: *a18
-      security: &a19
+          image/png: *a19
+          image/webp: *a19
+      security: &a20
         - bearerAuth: []
       responses:
         "201":
@@ -53865,7 +54490,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a19
+      security: *a20
       responses:
         "200":
           description: Default Response
@@ -54113,7 +54738,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a19
+      security: *a20
       responses:
         "204":
           description: Default Response
@@ -54379,7 +55004,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a19
+      security: *a20
       responses:
         "200":
           description: Default Response
@@ -54642,7 +55267,7 @@ paths:
           in: path
           name: id
           required: true
-      security: *a19
+      security: *a20
       responses:
         "200":
           description: Default Response
@@ -54938,6 +55563,8 @@ paths:
                     type: boolean
                   tasteCompatibility:
                     type: boolean
+                  experienceTraining:
+                    type: boolean
                   maintenance:
                     type: boolean
                 required:
@@ -54953,6 +55580,7 @@ paths:
                   - companionInvites
                   - organizationFollows
                   - tasteCompatibility
+                  - experienceTraining
                   - maintenance
         "400":
           description: Default Response

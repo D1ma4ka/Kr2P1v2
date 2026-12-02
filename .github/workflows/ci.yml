@@ -148,9 +148,9 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Enable the taste feature on the isolated acceptance server
+      - name: Enable experience features on the isolated acceptance server
         if: github.ref_name == 'p12/experience-business-upgrade'
-        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true WHERE version=1'
+        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true, experience_training=true WHERE version=1'
       - name: Boot isolated Android 35 emulator
         id: emulator
         timeout-minutes: 6
@@ -201,7 +201,7 @@ jobs:
         run: |
           args=(-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
-            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.social.SocialIntegrationTest#tasteComparisonRespectsSharingAndOpensDetails')
+            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.social.SocialIntegrationTest#tasteComparisonRespectsSharingAndOpensDetails,ru.krapiva.app.social.SocialIntegrationTest#trainingOffersPreferencesAfterConfirmationAndRemembersCompletion')
             args+=(-Pandroid.testInstrumentationRunnerArguments.tasteAcceptance=true)
           fi
           ./gradlew --no-daemon "${args[@]}" connectedDebugAndroidTest

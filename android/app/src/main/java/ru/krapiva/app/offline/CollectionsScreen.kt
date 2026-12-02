@@ -39,6 +39,7 @@ import ru.krapiva.app.diary.objects
         Text("Подборки доступны только в вашем аккаунте на этом устройстве.",color=KraPivaColors.Muted)
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it,color=KraPivaColors.Error) }
+        ru.krapiva.app.experience.TrainingHint("collections", "Дай подборке имя, затем добавляй в неё позиции из каталога.")
         OutlinedTextField(name,{name=it.take(80)},label={Text("Название новой подборки")},modifier=Modifier.fillMaxWidth())
         Button({action {repository.create(name);name=""}},enabled=!busy&&name.isNotBlank()){Text("Создать подборку")}
         TextButton(openCatalog){Text("Добавить позиции из каталога")}

@@ -77,6 +77,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     if (!state.busy && state.error == null) TasteDetails(state.taste, state.tasteError)
                 }
                 if (state.page == SocialPage.FEED) item {
+                    ru.krapiva.app.experience.TrainingHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (scope in FeedScope.entries) FilterChip(state.feedScope == scope,
                             { model.selectFeed(scope) }, enabled = !state.busy, label = { Text(scope.label) })

@@ -99,6 +99,7 @@ import java.time.OffsetDateTime
             OutlinedButton({ rating = DiaryNumbers.rating(((quarters ?: 0)+1).coerceIn(1,20)) },enabled = !state.busy,contentPadding = PaddingValues(8.dp),modifier = Modifier.sizeIn(minWidth = 48.dp,minHeight = 48.dp)) { Text("+") }
         }
         TextButton({ rating = "" },enabled = !state.busy,modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Без оценки") }
+        ru.krapiva.app.experience.TrainingHint("editor", "Оценка необязательна. Для незаконченной записи доступна кнопка «Сохранить черновик на устройстве».")
         OutlinedTextField(rating,{ rating = it },enabled = !state.busy,label = { Text("Оценка 0,25–5 · пусто = без оценки") },modifier = Modifier.fillMaxWidth(),singleLine = true)
         DiaryTitle("Как подали пиво")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
