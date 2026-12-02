@@ -8,6 +8,7 @@ import {configurationHistory,platformState,saveSettings,type ChangeSettings} fro
 import {adminAnnouncements,announcementHistory,announcementKinds,announcementPreference,saveAnnouncement,userAnnouncements,type Announcement} from './announcements.js';
 import {activityAnalytics} from './activity-analytics.js';
 import type {PeriodQuery} from './analytics.js';
+import {androidUpdateSchema} from './android-update.js';
 
 const bool={type:'boolean'};
 const limit={type:'integer',minimum:0,maximum:999999999};
@@ -15,7 +16,7 @@ const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\
 const reason=text(1000);
 const configuration={social:bool,pets:bool,nearby:bool,minimum:limit,recommended:limit};
 const specificFeatures={catalogSubmissions:bool,shopSales:bool,comments:bool,companionInvites:bool,organizationFollows:bool,tasteCompatibility:bool,experienceTraining:bool,homeWidgets:bool,petExpressions:bool,customerSupport:bool};
-export const clientConfiguration=s.object({version:s.version,...configuration,...specificFeatures,maintenance:bool});
+export const clientConfiguration=s.object({version:s.version,...configuration,...specificFeatures,androidUpdate:androidUpdateSchema,maintenance:bool});
 
 export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,timezone:string,allowTest:boolean,
  current:(request:FastifyRequest)=>Promise<AdminPrincipal>,periodSchema:ReturnType<typeof s.object>,flushMeasurements:()=>Promise<void>) {
@@ -32,7 +33,7 @@ export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
  });
  app.post<{Body:Credentials&{version:number;reason:string;settings:ChangeSettings|{undoTo:number}}}>(path+'/settings',{
   schema:{...hidden,body:s.object({...proofFields,version:s.version,reason,
-   settings:{oneOf:[s.object({...configuration,...specificFeatures},Object.keys(configuration)),s.object({undoTo:s.version})]}})}},async req=>{
+   settings:{oneOf:[s.object({...configuration,...specificFeatures,androidUpdate:androidUpdateSchema},Object.keys(configuration)),s.object({undoTo:s.version})]}})}},async req=>{
   const actor=await current(req);
   requireSection(actor,'settings');
   await confirmAdmin(pool,key,req.ip,actor,req.body);

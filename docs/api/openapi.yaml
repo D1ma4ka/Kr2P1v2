@@ -57197,6 +57197,81 @@ paths:
                     type: boolean
                   customerSupport:
                     type: boolean
+                  androidUpdate:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - optional
+                          - recommended
+                          - required
+                      versionName:
+                        type: string
+                        minLength: 1
+                        maxLength: 40
+                        pattern: ^[a-zA-Z0-9._-]+$
+                      minimumName:
+                        type: string
+                        minLength: 1
+                        maxLength: 40
+                        pattern: ^[a-zA-Z0-9._-]+$
+                        nullable: true
+                      recommendedName:
+                        type: string
+                        minLength: 1
+                        maxLength: 40
+                        pattern: ^[a-zA-Z0-9._-]+$
+                        nullable: true
+                      build:
+                        type: integer
+                        minimum: 1
+                        maximum: 999999999
+                      minimumSdk:
+                        type: integer
+                        minimum: 26
+                        maximum: 100
+                      packageName:
+                        type: string
+                        enum:
+                          - ru.krapiva.app
+                          - ru.krapiva.app.debug
+                          - ru.krapiva.app.staging
+                      source:
+                        type: string
+                        minLength: 1
+                        maxLength: 400
+                      publishedAt:
+                        type: string
+                        format: date-time
+                      notes:
+                        type: string
+                        minLength: 1
+                        maxLength: 2000
+                        pattern: \S
+                      checksum:
+                        type: string
+                        pattern: ^[a-f0-9]{64}$
+                        nullable: true
+                      certificate:
+                        type: string
+                        pattern: ^[a-f0-9]{64}$
+                        nullable: true
+                    required:
+                      - type
+                      - versionName
+                      - minimumName
+                      - recommendedName
+                      - build
+                      - minimumSdk
+                      - packageName
+                      - source
+                      - publishedAt
+                      - notes
+                      - checksum
+                      - certificate
+                    nullable: true
                   maintenance:
                     type: boolean
                 required:
@@ -57216,6 +57291,7 @@ paths:
                   - homeWidgets
                   - petExpressions
                   - customerSupport
+                  - androidUpdate
                   - maintenance
         "400":
           description: Default Response

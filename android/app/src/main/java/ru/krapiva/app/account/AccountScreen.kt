@@ -75,6 +75,10 @@ import ru.krapiva.app.widgets.refreshWidgetData
 import ru.krapiva.app.support.DiagnosticLifecycle
 import ru.krapiva.app.support.Diagnostics
 import ru.krapiva.app.support.FeedbackEntry
+import ru.krapiva.app.home.LocalUpdateNotice
+import ru.krapiva.app.home.LocalUpdateRefresh
+import ru.krapiva.app.home.RecommendedUpdateNotice
+import ru.krapiva.app.home.rememberAndroidUpdate
 
 @Composable
 fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null, widgetRequest: WidgetDestination? = null, consumeWidget: () -> Unit = {}) {
@@ -101,7 +105,10 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
             }
         }
     }
-    CompositionLocalProvider(LocalTraining provides training) {
+    var updateRefresh by remember { mutableIntStateOf(0) }
+    val update = rememberAndroidUpdate(model.api, updateRefresh)
+    CompositionLocalProvider(LocalTraining provides training,
+        LocalUpdateNotice provides update, LocalUpdateRefresh provides { updateRefresh++ }) {
         AccountContent(model, state, reminderRequest, consumeReminder, profileLink, consumeProfileLink, invitationId, widgetRequest, consumeWidget)
     }
 }
@@ -354,6 +361,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                     Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
                     if (authenticated && state.screen != AccountScreen.SETTINGS) FeedbackEntry(model.api)
                 }
+                LocalUpdateNotice.current?.takeIf { it.mandatory }?.let { RecommendedUpdateNotice(it) }
                 state.notice?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 key(state.screen) {

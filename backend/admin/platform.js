@@ -3,6 +3,9 @@ const actionLabels={catalogSubmissions:'Новые предложения и и�
  comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации',
  tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
+const releaseTypes={optional:'Необязательное',recommended:'Рекомендуемое',required:'Обязательное'};
+const releasePackages={'ru.krapiva.app':'Основное приложение','ru.krapiva.app.debug':'Проверочная сборка',
+ 'ru.krapiva.app.staging':'Стендовая сборка'};
 const noticeStates={draft:'Черновик',published:'Опубликовано',cancelled:'Отменено'};
 const noticeKinds={custom:'Своё объявление',maintenance:'Технические работы',release:'Обновление приложения',
  rules:'Изменение правил сообщества',feature:'Новая возможность',event:'Событие KraPiva'};
@@ -72,14 +75,45 @@ export function platformTools(ui,{field,form}) {
       layout('checks',optional.map(([name,label])=>layout('check-row',message(label),
         element('strong',{text:current[name]?'Доступно':'Приостановлено'})))));
     actions.open=optional.some(([key])=>!current[key]);
+    const release=current.androidUpdate;
+    const releaseSummary=release?layout('checks',
+      layout('check-row',message('Выпуск Android'),element('strong',{text:release.versionName+' · '+release.build})),
+      layout('check-row',message('Тип обновления'),element('strong',{text:releaseTypes[release.type]})),
+      layout('check-row',message('Дата публикации'),element('strong',{text:timestamp(release.publishedAt)}))):
+      message('Сведения о выпуске Android пока не заданы.');
     container.replaceChildren(card('Доступность функций',button('Изменить настройки',edit,'primary'),desc,actions),
-      card('Версии приложения',undefined,versions),
+      card('Версии приложения',button('Настроить Android-выпуск',editRelease),versions,releaseSummary),
       card('История настроек',undefined,...(history.length?history.map(entry=>layout('check-row',
         element('span',{text:'Версия '+entry.version+' · '+timestamp(entry.createdAt)}),
         button('Восстановить',()=>confirmation('Восстановить настройки',
           'Настройки версии '+entry.version+' снова будут действовать в окружении «'+session().environment.label+'».',
           (proof,reason)=>api('/settings',{method:'POST',body:{...proof,reason,version:current.version,settings:{undoTo:entry.version}}})))))
         :[message('Предыдущих версий пока нет.')])));
+    function editRelease() {
+      const currentRelease=release??{minimumSdk:26,type:'optional',packageName:'ru.krapiva.app'};
+      const definitions=[
+        ['versionName','Актуальная версия','required'],['build','Номер сборки выпуска','number'],
+        ['minimumName','Имя минимальной версии','text'],['minimum','Номер минимальной сборки','number'],
+        ['recommendedName','Имя рекомендуемой версии','text'],['recommended','Номер рекомендуемой сборки','number'],
+        ['type','Тип обновления','select',releaseTypes],['packageName','Пакет Android','select',releasePackages],
+        ['source','Доверенная ссылка обновления','required'],['publishedAt','Дата публикации по времени браузера','datetimeRequired'],
+        ['notes','Что нового','memoRequired'],['minimumSdk','Минимальный API Android','number'],
+        ['checksum','SHA-256 APK','text'],['certificate','SHA-256 сертификата подписи','text'],
+      ];
+      const initial={...currentRelease,minimum:current.minimum,recommended:current.recommended};
+      const controls=definitions.map(def=>[def[0],field(def,initial[def[0]])]);
+      const platform={social:current.social,pets:current.pets,nearby:current.nearby};
+      const save=body=>confirmation('Сохранить выпуск Android',
+        'Обязательное обновление применяется только для технической несовместимости или критического исправления.',
+        (proof,reason)=>api('/settings',{method:'POST',body:{...proof,reason,version:current.version,settings:body}}));
+      const panel=form(controls.map(([,control])=>control.node),()=>{
+        const {minimum,recommended,...androidUpdate}=Object.fromEntries(controls.map(([id,control])=>[id,control.get()]));
+        save({...platform,minimum:minimum??0,recommended:recommended??0,androidUpdate});
+      },'Продолжить');
+      if(release) panel.append(button('Снять сведения о выпуске',()=>save({...platform,minimum:current.minimum,
+        recommended:current.recommended,androidUpdate:null})));
+      showAction('Настроить Android-выпуск',()=>panel);
+    }
     function edit() {
       const changes=[
         ...labels.map(([id,title])=>[id,title,'checkbox']),

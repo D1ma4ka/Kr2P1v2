@@ -3,18 +3,19 @@ import {transaction} from '../db/pool.js';
 import {ApiError,conflict,notFound} from '../http/errors.js';
 import type {AdminPrincipal} from './access.js';
 import {authorizeOperator,auditOperator} from './operator.js';
+import {validateAndroidUpdate,type AndroidUpdate} from './android-update.js';
 
 const featureColumns={catalogSubmissions:'catalog_submissions',shopSales:'shop_sales',comments:'comments',
  companionInvites:'companion_invites',organizationFollows:'organization_follows',tasteCompatibility:'taste_compatibility',experienceTraining:'experience_training',homeWidgets:'home_widgets',petExpressions:'pet_expressions',customerSupport:'customer_support'} as const;
 export type PlatformFeature=keyof typeof featureColumns;
 type FeatureSettings=Record<PlatformFeature,boolean>;
 type CoreSettings={social:boolean;pets:boolean;nearby:boolean;minimum:number;recommended:number};
-export type PlatformSettings=CoreSettings&FeatureSettings&{version:number};
-export type ChangeSettings=CoreSettings&Partial<FeatureSettings>;
+export type PlatformSettings=CoreSettings&FeatureSettings&{version:number;androidUpdate:AndroidUpdate|null};
+export type ChangeSettings=CoreSettings&Partial<FeatureSettings>&{androidUpdate?:AndroidUpdate|null};
 const columns=`s.version,s.social,s.pets,s.nearby,s.minimum,s.recommended,
  s.catalog_submissions AS "catalogSubmissions",s.shop_sales AS "shopSales",s.comments,
  s.companion_invites AS "companionInvites",s.organization_follows AS "organizationFollows", s.taste_compatibility AS "tasteCompatibility",
- s.experience_training AS "experienceTraining",s.home_widgets AS "homeWidgets",s.pet_expressions AS "petExpressions",s.customer_support AS "customerSupport"`;
+ s.experience_training AS "experienceTraining",s.home_widgets AS "homeWidgets",s.pet_expressions AS "petExpressions",s.customer_support AS "customerSupport",s.android_update AS "androidUpdate"`;
 const platformEntity='00000000-0000-4000-8000-000000000001';
 
 export async function platformState(db:pg.Pool|pg.PoolClient) {
@@ -42,11 +43,12 @@ export function saveSettings(pool:pg.Pool,actor:AdminPrincipal,expected:number,r
   if ('undoTo' in input && input.undoTo>=before.version) throw conflict();
   if (settings.recommended<settings.minimum)
    throw new ApiError(422,'VERSION_ORDER','Рекомендуемая версия должна быть не ниже минимальной');
+  if(settings.androidUpdate) validateAndroidUpdate(settings.androidUpdate,settings.minimum,settings.recommended);
   const {rows}=await db.query<PlatformSettings>(`INSERT INTO platform_settings AS s(version,social,pets,nearby,minimum,recommended,
-   catalog_submissions,shop_sales,comments,companion_invites,organization_follows,taste_compatibility,experience_training,home_widgets,pet_expressions,customer_support)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING ${columns}`,
+   catalog_submissions,shop_sales,comments,companion_invites,organization_follows,taste_compatibility,experience_training,home_widgets,pet_expressions,customer_support,android_update)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING ${columns}`,
   [before.version+1,settings.social,settings.pets,settings.nearby,settings.minimum,settings.recommended,
-   settings.catalogSubmissions,settings.shopSales,settings.comments,settings.companionInvites,settings.organizationFollows,settings.tasteCompatibility,settings.experienceTraining,settings.homeWidgets,settings.petExpressions,settings.customerSupport]);
+   settings.catalogSubmissions,settings.shopSales,settings.comments,settings.companionInvites,settings.organizationFollows,settings.tasteCompatibility,settings.experienceTraining,settings.homeWidgets,settings.petExpressions,settings.customerSupport,settings.androidUpdate]);
   const after=rows[0]!;
   await auditOperator(db,actor,{action:'undoTo' in input?'platform.settings.rollback':'platform.settings.save',
    type:'platform',id:platformEntity,reason:reason.trim(),before,after});
