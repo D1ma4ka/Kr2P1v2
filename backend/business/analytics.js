@@ -47,7 +47,8 @@ export function analyticsPages(ui) {
       text('Данные за последние 7 дней','muted'),quick,
       blocks([['Активные подписчики',data.followers],['Изменение подписок',data.followerChange],
         ['Средняя оценка',data.rating],['Публичные отзывы',data.reviews],['Публичные записи',data.checkins],
-        ['Просмотры карточки',data.views]]),context(data,org));
+        ['Просмотры карточки',data.views]]),
+      text('Просмотры учитываются с '+data.viewCoverage+'.','muted'),context(data,org));
   }
   async function analytics() {
     const org=state.org;
@@ -71,10 +72,11 @@ export function analyticsPages(ui) {
       results.replaceChildren(
         card(row(heading('Сравнение периодов'),exportData),
           text('Предыдущий период: '+data.previous.from+' — '+data.previous.to+' · время Москвы','muted'),
-          table(details,[['Прирост подписок',data.followerChange,data.previousFollowerChange],
+          table(details,[['Просмотры карточки',data.views,data.previousViews],['Прирост подписок',data.followerChange,data.previousFollowerChange],
             ['Новые публичные записи',data.checkins,data.previousCheckins],['Публичные отзывы',data.reviews,data.previousReviews],
             ['Средняя оценка',data.rating,data.previousRating]]),
-          text('Динамика подписок доступна с '+data.followerCoverage+'. В первый день учитываются операции с момента включения.','muted')),
+          text('Динамика подписок доступна с '+data.followerCoverage+'. В первый день учитываются операции с момента включения.','muted'),
+          text('Просмотры учитываются с '+data.viewCoverage+'.','muted')),
         context(data,org),
         grid(card(heading('Динамика аудитории'),table(['Дата','Подписались','Отписались'],data.followerDays.map(item=>[
           item.day,item.followed,item.unfollowed])),!data.followerDays.length&&text('За период нет зарегистрированных изменений.','muted')),

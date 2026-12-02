@@ -3,6 +3,7 @@ import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import * as c from './schemas.js';
 import * as repo from './repository.js';
+import {countCardView} from '../organizations/card-views.js';
 import * as p from './proposals.js';
 import {correctionRoutes} from './corrections.js';
 import {normalizeGtin} from './gtin.js';
@@ -23,7 +24,7 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  app.get<{Querystring:{name:string;breweryName:string;gtin?:string;abv?:string;packaging?:string|null;volumeMl?:string}}>('/v1/positions/similar',{schema:{...schema(s.object({items:{type:'array',maxItems:20,items:c.similarCandidate}})),querystring:c.similarQuery}},async request=>({items:await p.similarPositions(pool,request.query)}));
  app.get<{Params:{id:string}}>('/v1/positions/:id',{schema:{...schema(c.position),params:s.idParams}},request=>repo.position(pool,request.params.id));
  app.get<{Querystring:repo.CatalogQuery}>('/v1/breweries',{schema:{...schema(s.page(c.brewery)),querystring:simpleQuery}},request=>repo.breweries(pool,request.query));
- app.get<{Params:{id:string}}>('/v1/breweries/:id',{schema:{...schema(c.brewery),params:s.idParams}},request=>repo.brewery(pool,request.params.id));
+ app.get<{Params:{id:string}}>('/v1/breweries/:id',{onSend:countCardView(pool,'brewery'),schema:{...schema(c.brewery),params:s.idParams}},request=>repo.brewery(pool,request.params.id));
  app.get<{Params:{id:string};Querystring:repo.CatalogQuery}>('/v1/breweries/:id/positions',{schema:{...schema(s.page(c.position)),params:s.idParams,querystring:c.query}},async request=>{
   await repo.brewery(pool,request.params.id);return repo.positions(pool,{...request.query,breweryId:request.params.id});
  });

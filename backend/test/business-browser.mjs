@@ -138,9 +138,14 @@ try {
   await page.screenshot({path:screenshots+'/events.png',fullPage:true});
  }
  if(process.env.BUSINESS_ANALYTICS_BROWSER==='1') {
+  const opened=await page.request.get(origin+'/v1/venues/'+venue.id,{headers:{authorization:'Bearer '+a.token}});
+  assert.equal(opened.status(),200);
   await page.getByRole('button',{name:'Аналитика',exact:true}).click();
   await page.getByRole('heading',{name:'Сравнение периодов'}).waitFor();
+  assert.equal(await page.getByRole('row',{name:/Просмотры карточки/}).getByRole('cell').first().textContent(),'1');
+  const refreshed=page.waitForResponse(response=>response.url().includes('/analytics?')&&response.ok());
   await page.getByLabel('Период',{exact:true}).selectOption({label:'Сегодня'});
+  await refreshed;
   await page.getByRole('link',{name:'Скачать CSV'}).waitFor();
   await page.screenshot({path:screenshots+'/analytics.png',fullPage:true});
  }

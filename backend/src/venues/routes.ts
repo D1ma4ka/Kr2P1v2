@@ -2,6 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import * as r from './repository.js';
+import {countCardView} from '../organizations/card-views.js';
 import {russianCityCenters} from '../profiles/locations.js';
 import {directoryLinkFields,operatingStates} from '../organizations/directory-fields.js';
 const nullableDate={anyOf:[s.timestamp,{type:'null'}]},nullableNumber={type:['number','null']};
@@ -36,7 +37,7 @@ export async function venueRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boo
   return req.query.includeCenters==='true'?{...directory,centers:await russianCityCenters(q)}:directory;
  });
  const stats=s.object({scope:{type:'string',const:'visible_to_viewer'},totalCheckins:{type:'integer'},ratedCheckins:{type:'integer'},averageRating:nullableNumber});
- app.get<{Params:{id:string}}>('/v1/venues/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({...venue.properties,statistics:stats,
+ app.get<{Params:{id:string}}>('/v1/venues/:id',{onSend:countCardView(pool,'venue'),schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({...venue.properties,statistics:stats,
   saved:{type:'boolean'},photoIds:{type:'array',maxItems:8,items:s.uuid}})}}},req=>r.detail(pool,req.userId,req.params.id,allowTest));
  for(const method of ['PUT','DELETE'] as const) app.route<{Params:{id:string}}>({
   method,url:'/v1/me/saved-venues/:id',

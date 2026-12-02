@@ -56,6 +56,14 @@ async function analytics(db:pg.PoolClient,org:Identity,business:string,period:Pe
   return followerDays.filter(row=>row.day>=start&&row.day<stop)
    .reduce((sum,row)=>sum+row.followed-row.unfollowed,0);
  }
+ const {rows:[cardViews]}=await db.query<{views:number|null;previousViews:number|null;viewCoverage:string}>(`
+  SELECT e.first_day::text AS "viewCoverage",
+   CASE WHEN $4::date>e.first_day THEN coalesce(sum(v.views) FILTER(WHERE v.day>=$3),0)::float8 END AS views,
+   CASE WHEN $3::date>e.first_day THEN coalesce(sum(v.views) FILTER(WHERE v.day<$3),0)::float8 END AS "previousViews"
+  FROM business_card_view_epoch e
+  LEFT JOIN business_card_view_days v ON v.kind=$1 AND v.organization_id=$2
+   AND v.day>=greatest($5::date,e.first_day) AND v.day<$4
+  WHERE e.singleton GROUP BY e.first_day`,[org.kind,org.id,from,end,previousStart]);
  const {rows:[metrics]}=await db.query(`WITH observations AS MATERIALIZED (
   SELECT c.occurred_at,c.rating_quarters,c.body,p.id,r.name,s.name AS style
    FROM checkins c JOIN users u ON u.id=c.user_id AND u.status='active'
@@ -83,7 +91,7 @@ async function analytics(db:pg.PoolClient,org:Identity,business:string,period:Pe
  const plan=await activePlan(db,business);
  return {period,previous:{from:previousStart,to:day(Date.parse(from+'T00:00:00Z')-milliseconds)},timezone:zone,...summary,...metrics,
   followerDays: followerDays.filter(row=>row.day>=from),followerCoverage:coverage.from,
-  followerChange:changes(from,end),previousFollowerChange:changes(previousStart,from),views:null,comments,notices,menuStatus,plan};
+  followerChange:changes(from,end),previousFollowerChange:changes(previousStart,from),...cardViews,comments,notices,menuStatus,plan};
 }
 
 export function analyticsRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,
@@ -103,6 +111,8 @@ export function analyticsRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boole
    ['Период с',data.period.from,data.previous.from],['Период по',data.period.to,data.previous.to],
    ['Активные подписчики на момент запроса',data.followers,null],
    ['Изменение подписок',data.followerChange,data.previousFollowerChange],
+   ['Просмотры карточки',data.views,data.previousViews],
+   ['Начало учёта просмотров',data.viewCoverage,null],
    ['Публичные записи',data.checkins,data.previousCheckins],['Публичные отзывы',data.reviews,data.previousReviews],
    ['Средняя оценка',data.rating,data.previousRating],['Подтверждённое участие в мероприятиях',data.eventParticipations,null],
   ];
