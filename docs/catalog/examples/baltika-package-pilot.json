@@ -1,0 +1,11 @@
+{
+  "file": "baltika-package-pilot.csv",
+  "format": "csv",
+  "source": {
+    "id": "baltika-package-pilot",
+    "kind": "real",
+    "url": "https://corporate.baltika.ru/products/catalog/baltika/baltika-3-klassicheskoe/",
+    "retrievedOn": "2026-12-02",
+    "reuseEvidence": "Ручной контрольный пример из пяти фактов об упаковках, указанных производителем. Тексты описаний, брендинг и изображения не перенесены."
+  }
+}
