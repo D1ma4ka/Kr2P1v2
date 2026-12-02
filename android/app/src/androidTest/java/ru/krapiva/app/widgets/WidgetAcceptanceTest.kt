@@ -9,7 +9,6 @@ import android.os.ParcelFileDescriptor
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
