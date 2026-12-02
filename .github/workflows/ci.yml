@@ -199,15 +199,18 @@ jobs:
         id: ui
         working-directory: android
         run: |
-          args=(-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
-            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.widgets.WidgetAcceptanceTest,ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet')
-            args+=(-Pandroid.testInstrumentationRunnerArguments.widgetsAcceptance=true)
-            args+=(-Pandroid.testInstrumentationRunnerArguments.petExpressionsAcceptance=true)
+            classes=ru.krapiva.app.widgets.WidgetAcceptanceTest,ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet
+            runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
+            adb shell am instrument --user 0 -w -r -e class "$classes" \
+              -e widgetsAcceptance true -e petExpressionsAcceptance true "$runner" | tee ../work/p12-7-android-result.txt
+            grep -Fx 'OK (2 tests)' ../work/p12-7-android-result.txt
+          else
+            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
-          ./gradlew --no-daemon "${args[@]}" connectedDebugAndroidTest
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
@@ -235,6 +238,7 @@ jobs:
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
             work/screenshots/
+            work/p12-7-android-result.txt
           retention-days: 7
       - name: Stop isolated test services
         if: always()
