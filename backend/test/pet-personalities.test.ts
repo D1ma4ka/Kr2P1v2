@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import {bootstrapAdmin} from '../src/admin/auth.js';
+import {buildApp} from '../src/app.js';
+import {readConfig} from '../src/config.js';
+import {migrate} from '../src/db/migrate.js';
+import {savePersonality,savePhrase} from '../src/pets/personality.js';
+import {fixtures} from './fixtures.js';
+import {testDatabase} from './database.js';
+
+test('500 distinct pet lines, safe settings, access roles and rollback on duplicate edit',async()=>{
+  const db=await testDatabase();
+  const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
+  try {
+    await migrate(db.pool);
+    const {a}=await fixtures(db.pool);
+    await bootstrapAdmin(db.pool,randomBytes(32),'pet-tester','Synthetic pet admin password!',randomBytes(20));
+    const {rows:[owner]}=await db.pool.query("SELECT id,login,role FROM admin_accounts WHERE login='pet-tester'");
+    const {rows:[counts]}=await db.pool.query('SELECT count(*)::int AS all,count(DISTINCT phrase)::int AS unique FROM kra_pet_lines');
+    assert.deepEqual(counts,{all:500,unique:500});
+    const type='starter_cap';
+    const headers={authorization:'Bearer '+a.token};
+    const request=(suffix:string,method:'GET'|'POST'='GET',payload?:object)=>app.inject({method,url:'/v1/pets/'+suffix,headers,...(payload?{payload}:{})});
+    assert.equal((await request('personality/'+type)).statusCode,404);
+    await db.pool.query('UPDATE platform_settings SET pet_expressions=true');
+    const before=(await request('personality/'+type)).json();
+    assert.equal(before.phrases.length,100);
+    assert.deepEqual(new Set(before.phrases.map((line:{context:string})=>line.context)),new Set(['greet','touch','treat','wardrobe','room']));
+    const adopted=await request('adopt','POST',{definitionId:type,name:'Синтетический питомец'});
+    assert.equal(adopted.statusCode,200,adopted.body);
+    const petState=adopted.json();
+    await assert.rejects(savePersonality(db.pool,{...owner,role:'moderator'},type,before),{statusCode:403});
+    const updated=await savePersonality(db.pool,owner,type,{...before,idleSeconds:120,touch:false});
+    assert.equal(updated.version,before.version+1);
+    assert.equal(updated.touch,false);
+    await assert.rejects(savePersonality(db.pool,owner,type,before),{statusCode:409});
+    const line=before.phrases[0];
+    const hidden=await savePhrase(db.pool,owner,type,line.id,{...line,enabled:false});
+    assert.equal(hidden.enabled,false);
+    const read=(await request('personality/'+type)).json();
+    assert.equal(read.phrases.length,99);
+    assert.equal(read.touch,false);
+    const added=await savePhrase(db.pool,owner,type,randomUUID(),{version:0,enabled:true,context:'greet',phrase:'Новая синтетическая реплика.'});
+    assert.equal(added.version,1);
+    await assert.rejects(savePhrase(db.pool,owner,type,randomUUID(),{...added,version:0}),{statusCode:409});
+    assert.deepEqual((await request('state')).json(),petState);
+    const audit=await db.pool.query("SELECT count(*)::int AS n FROM audit_events WHERE action IN ('pet.personality.save','pet.phrase.save')");
+    assert.equal(audit.rows[0].n,3);
+  } finally {await app.close();await db.close();}
+});

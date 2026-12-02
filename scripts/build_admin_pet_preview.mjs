@@ -7,6 +7,9 @@ const base = new URL('../assets/pets/rigs/',import.meta.url);
 const output = new URL('../backend/admin/pet-preview/',import.meta.url);
 const pets = ['starter_hop','starter_cap','starter_bottle','starter_nettle','starter_tap'];
 const manifest = {};
+const previews = {};
+const motion=JSON.parse(await readFile(new URL('../assets/pets/motion.json',import.meta.url),'utf8'));
+const previewClips=['greet','react','look','stretch','yawn','adjust_clothes','adjust_hat','eat'];
 await mkdir(output,{recursive:true});
 for (const pet of pets) {
   const path = new URL(pet+'/',base);
@@ -19,6 +22,11 @@ for (const pet of pets) {
     await writeFile(new URL(src,output),preview);
     layers.push({src,offset:layer.offset,size:layer.size,depth:layer.depth});
   }
+  const clips={...motion,...rig.clips};
+  previews[pet]={pivot:rig.bones.root.pivot,clips:Object.fromEntries(previewClips.map(name=>[name,{
+    duration:clips[name].duration, keys:clips[name].tracks?.root??[],
+  }]))};
   manifest[pet] = {name:rig.name,canvas:rig.canvas,layers,anchors:rig.anchors};
 }
 await writeFile(new URL('rigs.json',output),JSON.stringify(manifest)+'\n');
+await writeFile(new URL('motions.json',output),JSON.stringify(previews)+'\n');

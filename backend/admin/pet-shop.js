@@ -95,7 +95,94 @@ export function petShop(ui, controls) {
     container.append(card('Стартовые питомцы',undefined,layout('stack-sm',data.pets.map(pet=>layout('check-row',
       layout('stack-sm',element('strong',{text:pet.name}),message(pet.personality,'muted small')),
       message(pet.enabled?'Доступен новым пользователям':'Скрыт при выборе'),
-      canEdit()&&button('Редактировать',()=>editStarter(pet)))))));
+      layout('toolbar',canEdit()&&button('Редактировать',()=>editStarter(pet)),
+        button('Характер и фразы',()=>openPersonality(pet))))))));
+  }
+
+  const phraseContexts={greet:'Приветствие',touch:'Прикосновение',treat:'Лакомство',wardrobe:'Наряд',room:'Комната'};
+  const motions={greet:'Приветствие',react:'Реакция',look:'Взгляд',stretch:'Разминка',yawn:'Сонливость',
+    adjust_clothes:'Поправить одежду',adjust_hat:'Поправить головной убор',eat:'Лакомство'};
+  async function gesturePreview(pet) {
+    const [manifest, response]=await Promise.all([rigs(),fetch('/admin/pet-preview/motions.json',{credentials:'same-origin'})]);
+    if(!response.ok) throw new Error('Предпросмотр недоступен');
+    const rig=manifest[pet.id], preview=(await response.json())[pet.id];
+    const canvas=element('canvas',{attrs:{width:240,height:240,role:'img','aria-label':'Предпросмотр движения питомца'}});
+    await draw(canvas,rig,{},[],false,()=>true);
+    let animation;
+    const play=Object.entries(preview.clips).map(([name,clip])=>button(motions[name],()=>{
+      animation?.cancel();
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches||!clip.keys.length) return;
+      canvas.style.transformOrigin=(preview.pivot[0]/rig.canvas[0]*100)+'% '+(preview.pivot[1]/rig.canvas[1]*100)+'%';
+      animation=canvas.animate(clip.keys.map(frame=>({
+        offset:frame.time/clip.duration,
+        transform:'translate('+((frame.x??0)*240/rig.canvas[0])+'px,'+((frame.y??0)*240/rig.canvas[1])+
+          'px) rotate('+(frame.rotation??0)+'deg) scale('+(frame.scaleX??1)+','+(frame.scaleY??1)+')',
+      })),{duration:clip.duration,iterations:1});
+    }));
+    return layout('stack-sm',canvas,layout('toolbar',...play));
+  }
+
+  async function openPersonality(pet) {
+    const resource='/work/pets/personality/'+pet.id;
+    const panel=layout('stack-sm',message('Загружаем настройки характера…'));
+    showAction(pet.name+' · характер и фразы',()=>panel);
+    try {
+      const current=await api(resource);
+      const context=field(['context','Сценарий','select',phraseContexts],'greet');
+      const search=element('input',{attrs:{type:'search',placeholder:'Найти фразу','aria-label':'Найти фразу'}});
+      const rows=layout('stack-sm');
+      function filter() {
+        const query=search.value.trim().toLocaleLowerCase('ru');
+        const phrases=current.phrases.filter(line=>line.context===context.get()&&line.phrase.toLocaleLowerCase('ru').includes(query));
+        rows.replaceChildren(...(phrases.length?phrases.map(line=>layout('check-row',
+          message(line.phrase),message(line.enabled?'Доступна':'Скрыта','muted small'),
+          canEdit()&&button('Изменить',()=>editPhrase(line)))):[message('Фразы не найдены')]));
+      }
+      function confirmChange(title,send) {
+        showAction(title,()=>proofForm('Изменение применяется при следующем открытии комнаты.', 'Сохранить',async proof=>{
+          await send(proof);
+          actionDialog.close();
+          await openPersonality(pet);
+        }));
+      }
+      function editPhrase(line={context:context.get(),version:0,enabled:true}) {
+        const id=line.id??crypto.randomUUID();
+        const fields=[
+          ['phrase','Фраза','required'],
+          ['context','Сценарий','select',phraseContexts],
+          ['enabled','Доступна','checkbox'],
+        ].map(def=>[def[0],field(def,line[def[0]])]);
+        showAction('Редактировать фразу',()=>form(fields.map(([,control])=>control.node),()=>{
+          const body=Object.fromEntries(fields.map(([key,control])=>[key,control.get()]));
+          confirmChange('Сохранить фразу',proof=>api(resource+'/phrases/'+id,{method:'PUT',body:{...body,...proof,version:line.version}}));
+        },'Продолжить'));
+      }
+      function editOptions() {
+        const fields=[
+          ['idleSeconds','Пауза перед случайной реакцией, секунды','number'],
+          ['touch','Прикосновение','checkbox'],['treat','Лакомство','checkbox'],
+          ['wardrobe','Изменение одежды','checkbox'],['room','Предметы комнаты','checkbox'],
+          ['idle','Случайные реакции','checkbox'],
+        ].map(def=>[def[0],field(def,current[def[0]])]);
+        showAction('Настройки реакций',()=>form(fields.map(([,control])=>control.node),()=>{
+          const body=Object.fromEntries(fields.map(([key,control])=>[key,control.get()]));
+          confirmChange('Сохранить настройки',proof=>api(resource,{method:'PUT',body:{...body,...proof,version:current.version}}));
+        },'Продолжить'));
+      }
+      const preview=layout('stack-sm');
+      panel.replaceChildren(
+        message('Эмоции: радость, любопытство, удивление, спокойствие, сонливость, вдохновение, игривость, удовлетворение.'),
+        layout('toolbar',canEdit()&&button('Настроить реакции',editOptions),canEdit()&&button('Добавить фразу',()=>editPhrase()),
+          button('Предпросмотр движений',async()=>{
+            try { preview.replaceChildren(await gesturePreview(pet)); }
+            catch(error) { preview.replaceChildren(message(error.message,'notice error','alert')); }
+          })),
+        preview,context.node,search,rows,
+      );
+      context.node.addEventListener('change',filter);
+      search.addEventListener('input',filter);
+      filter();
+    } catch(error) { panel.replaceChildren(message(error.message,'notice error','alert')); }
   }
 
   function archive(item) {

@@ -282,6 +282,7 @@ internal fun AnimatedPet(
     modifier: Modifier,
     fits: List<PetFit> = emptyList(),
     room: Boolean = false,
+    automaticIdle: Boolean = true,
 ) {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active=state.isAtLeast(Lifecycle.State.STARTED)
@@ -289,7 +290,7 @@ internal fun AnimatedPet(
     var elapsed by remember(rig) { mutableFloatStateOf(0f) }
     var idleTime by remember(rig) { mutableFloatStateOf(0f) }
     var idleClip by remember(rig) { androidx.compose.runtime.mutableStateOf("idle") }
-    LaunchedEffect(rig,gesture,active,motion) {
+    LaunchedEffect(rig,gesture,active,motion,automaticIdle) {
         elapsed=0f
         idleTime=0f
         if(!active || !motion) return@LaunchedEffect
@@ -311,6 +312,7 @@ internal fun AnimatedPet(
             }
             return@LaunchedEffect
         }
+        if (!automaticIdle) return@LaunchedEffect
         val options=listOf("blink","look","scratch","stretch","yawn")
         var previous=""
         while(true) {
@@ -330,7 +332,7 @@ internal fun AnimatedPet(
         val staticSeat = room && !motion && gesture.clip == "sit"
         val clip = when {
             staticSeat || event -> gesture.clip
-            animated -> idleClip
+            animated && automaticIdle -> idleClip
             else -> ""
         }
         val time = when {

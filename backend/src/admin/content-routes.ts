@@ -4,6 +4,7 @@ import * as s from '../http/schemas.js';
 import {ApiError,notFound} from '../http/errors.js';
 import {requireSection,type AdminPrincipal,type SectionId} from './access.js';
 import {canEdit} from './operator.js';
+import {personality,phraseContexts,savePersonality,savePhrase,type PhraseContext} from '../pets/personality.js';
 import {confirmAdmin,type Credentials} from './auth.js';
 import {proofFields} from './team-routes.js';
 import {saveBadge,saveEvent,type BadgeInput,type EventInput} from '../discovery/repository.js';
@@ -166,6 +167,26 @@ export function contentRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:B
   slots:{type:'array',maxItems:20,uniqueItems:true,items:{type:'string',enum:[...wearSlots,...decorSlots]}},
   enabled:{type:'boolean'},availableFrom:nullable(s.timestamp),availableUntil:nullable(s.timestamp),partnerId:nullable({anyOf:[petId,s.uuid]}),
  };
+ const persona=base+'/pets/personality/:id';
+ const bool={type:'boolean'};
+ app.get<{Params:{id:string}}>(persona,{schema:{...schema,params:s.object({id:petId})}},
+  async req=>{requireSection(await current(req),'pets');return personality(pool,req.params.id,true);});
+ app.put<{Params:{id:string};Body:Credentials&Parameters<typeof savePersonality>[3]}>(persona,{
+  schema:{...schema,params:s.object({id:petId}),body:s.object({...proofFields,version:s.version,
+   idleSeconds:{type:'integer',minimum:30,maximum:900},touch:bool,treat:bool,wardrobe:bool,room:bool,idle:bool})},
+ },async req=>{
+  const actor=editable(await current(req),'pets');
+  await confirm(req,actor,req.body);
+  return savePersonality(pool,actor,req.params.id,req.body);
+ });
+ app.put<{Params:{id:string;lineId:string};Body:Credentials&{context:PhraseContext;phrase:string;enabled:boolean;version:number}}>(persona+'/phrases/:lineId',{
+  schema:{...schema,params:s.object({id:petId,lineId:s.uuid}),body:s.object({...proofFields,version:{...s.version,minimum:0},
+   context:{type:'string',enum:phraseContexts},phrase:text(160),enabled:bool})},
+ },async req=>{
+  const actor=editable(await current(req),'pets');
+  await confirm(req,actor,req.body);
+  return savePhrase(pool,actor,req.params.id,req.params.lineId,req.body);
+ });
  app.get(base+'/pets/shop',{schema},async req=>{requireSection(await current(req),'pets');return shopList(pool);});
  app.get<{Params:{hash:string}}>(base+'/pets/art/:hash',{schema:{...schema,params:s.object({hash})}},async (req,reply)=>{
   requireSection(await current(req),'pets');

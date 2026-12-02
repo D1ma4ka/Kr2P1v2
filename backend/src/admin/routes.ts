@@ -88,7 +88,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   }
 
   const rigRoot = new URL('pet-preview/',root);
-  const rigFiles = new Set((await readdir(rigRoot)).filter(file=>/^starter_[a-z]+-[a-z_]+\.webp$|^rigs\.json$/.test(file)));
+  const rigFiles = new Set((await readdir(rigRoot)).filter(file=>/^starter_[a-z]+-[a-z_]+\.webp$|^(?:rigs|motions)\.json$/.test(file)));
   app.get<{Params:{file:string}}>('/admin/pet-preview/:file',{schema},async (req,reply)=>{
     requireSection(await current(req),'pets');
     if (!rigFiles.has(req.params.file)) throw new ApiError(404,'NOT_FOUND','Изображение не найдено');

@@ -150,7 +150,7 @@ jobs:
           exit 1
       - name: Enable experience features on the isolated acceptance server
         if: github.ref_name == 'p12/experience-business-upgrade'
-        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true, experience_training=true, home_widgets=true WHERE version=1'
+        run: docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -c 'UPDATE platform_settings SET taste_compatibility=true, experience_training=true, home_widgets=true, pet_expressions=true WHERE version=1'
       - name: Boot isolated Android 35 emulator
         id: emulator
         timeout-minutes: 6
@@ -203,8 +203,9 @@ jobs:
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
-            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.widgets.WidgetAcceptanceTest')
+            args+=('-Pandroid.testInstrumentationRunnerArguments.class=ru.krapiva.app.widgets.WidgetAcceptanceTest,ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet')
             args+=(-Pandroid.testInstrumentationRunnerArguments.widgetsAcceptance=true)
+            args+=(-Pandroid.testInstrumentationRunnerArguments.petExpressionsAcceptance=true)
           fi
           ./gradlew --no-daemon "${args[@]}" connectedDebugAndroidTest
       - name: Cold process restores real authenticated profile

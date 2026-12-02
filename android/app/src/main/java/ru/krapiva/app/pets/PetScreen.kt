@@ -24,6 +24,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import org.json.JSONArray
+import ru.krapiva.app.diary.strings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -91,6 +95,28 @@ internal fun PetScreen(
     val byDefinition=items.associateBy { it.getString("id") }
     val byInstance=inventory.associateBy { it.getString("id") }
     val petId=pet?.getString("definitionId")
+    val activePetId = pet?.optString("id")
+    var currentMood by remember(activePetId) { mutableStateOf<PetEmotion?>(null) }
+    var petPhrase by remember(activePetId) { mutableStateOf<PetPhrase?>(null) }
+    var recentPhrases by remember(owner) { mutableStateOf(emptyList<String>()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val personality by produceState<JSONObject?>(null, petId, owner, reviewGuide) {
+        value = null
+        if (petId != null && !reviewGuide) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            value = try { api.catalogGet(Api + "personality/$petId").first }
+            catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+        }
+    }
+    LaunchedEffect(owner) {
+        try {
+            recentPhrases = api.localDocument("pet-phrases-v1", owner).optJSONArray("recent")?.strings().orEmpty()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+        }
+    }
 
     val rig by produceState<PetRig?>(null,petId) {
         value=null
@@ -106,6 +132,37 @@ internal fun PetScreen(
         if(priority>=gesture.priority || (gestureCanEnd && now-lastGesture>duration)) {
             lastGesture=now
             gesture=PetGesture(clip,priority,gesture.sequence+1,followUp)
+        }
+    }
+    fun express(action: PetAction, animate: Boolean = true) {
+        val definition = petId ?: return
+        val config = personality ?: return
+        if (!config.enables(action)) return
+        val reaction = petExpression(definition, action)
+        currentMood = reaction.mood
+        if (animate) act(reaction.clip, if (action == PetAction.IDLE) 1 else 2)
+        val options = config.optJSONArray("phrases")?.objects().orEmpty()
+            .filter { it.optString("context") == action.context }
+            .map { PetPhrase(it.getString("id"), it.getString("phrase")) }
+        petPhrase = choosePetPhrase(options, recentPhrases)
+        val chosen = petPhrase ?: return
+        recentPhrases = (listOf(chosen.id) + recentPhrases.filterNot { it == chosen.id }).take(12)
+        val seen = recentPhrases
+        scope.launch {
+            try { api.editLocalDocument("pet-phrases-v1", owner) { it.put("recent", JSONArray(seen)) } }
+            catch (error: Exception) { if (error is CancellationException) throw error }
+        }
+    }
+    LaunchedEffect(personality, activePetId) {
+        if (personality != null && activePetId != null) express(PetAction.GREET)
+    }
+    LaunchedEffect(personality, page, gesture.sequence) {
+        val config = personality ?: return@LaunchedEffect
+        if (page == PetPage.ROOM && config.enables(PetAction.IDLE) && ValueAnimator.areAnimatorsEnabled()) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                delay(config.getInt("idleSeconds") * 1000L)
+                if (ValueAnimator.areAnimatorsEnabled()) express(PetAction.IDLE)
+            }
         }
     }
     LaunchedEffect(gesture, page, rig) {
@@ -210,6 +267,13 @@ internal fun PetScreen(
                     act("gift",3,followUp=clip)
                 } else act(clip,3)
             }
+            when {
+                path == "consume" -> express(PetAction.TREAT, animate = false)
+                path == "purchase" && byDefinition[body.optString("definitionId")]?.optString("kind") == "wear" ->
+                    express(PetAction.WARDROBE, animate = false)
+                path.startsWith("wear/") -> express(PetAction.WARDROBE, animate = false)
+                path.startsWith("decor/") -> express(PetAction.ROOM, animate = false)
+            }
             onDone()
         }
     }
@@ -226,12 +290,12 @@ internal fun PetScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if(snapshot!=null && !busy) run { load() }
     }
-    LaunchedEffect(pet?.optString("id"), gesture.clip) {
+    LaunchedEffect(pet?.optString("id"), gesture.clip, currentMood, personality) {
         val activePet = pet ?: return@LaunchedEffect
         if (!ru.krapiva.app.widgets.WidgetViews.hasPersonalWidgets(context)) return@LaunchedEffect
         try {
             if (api.localDocument(ru.krapiva.app.widgets.WIDGET_PREFS, owner).optBoolean("pet")) {
-                val mood = when (gesture.clip) {
+                val mood = currentMood?.takeIf { personality != null }?.caption ?: when (gesture.clip) {
                     "greet", "return", "celebrate", "gift" -> "Радость"
                     "sit", "eat" -> "Спокойствие"
                     else -> "Игривость"
@@ -351,11 +415,20 @@ internal fun PetScreen(
                             api, rig, gesture, displayedWear, displayedDecor, offline, false, serving,
                             maxSceneWidth = if (interactive) maxSceneWidth else 188.dp,
                             interactive = interactive,
-                            onPet = { tapped = !tapped; act(if (tapped) "react" else "alternate", 2) },
+                            automaticIdle = personality == null,
+                            onPet = {
+                                if (personality == null) {
+                                    tapped = !tapped
+                                    act(if (tapped) "react" else "alternate", 2)
+                                } else express(PetAction.TOUCH)
+                            },
                             onWardrobe = { drill(PetPage.WARDROBE) },
                             onShelf = { drill(PetPage.COLLECTION) },
                             onFood = { drill(PetPage.FOOD) },
-                            onInterior = { drill(PetPage.DECOR) },
+                            onInterior = {
+                                express(PetAction.ROOM)
+                                drill(PetPage.DECOR)
+                            },
                         )
                     }
                     if (page == PetPage.ROOM && shareRoom && petId != null) {
@@ -364,6 +437,11 @@ internal fun PetScreen(
                         }
                     }
                     val roomActions: @Composable () -> Unit = {
+                        if (personality?.enables(PetAction.TOUCH) == true) {
+                            TextButton({ express(PetAction.TOUCH) }, enabled = rig != null && !busy) {
+                                Text("Погладить питомца")
+                            }
+                        }
                         TextButton({ shareRoom = true }, enabled = rig != null && !busy) { Text("Поделиться комнатой") }
                         TextButton({ drill(PetPage.EVENTS) }, Modifier.testTag("pet-page-EVENTS")) {
                             Text("Партнёрские награды")
@@ -399,6 +477,10 @@ internal fun PetScreen(
                                 roomActions()
                             }
                         }
+                    }
+                    if (personality != null && currentMood != null) {
+                        Text(currentMood!!.caption, style = MaterialTheme.typography.labelLarge)
+                        petPhrase?.let { Text(it.text, Modifier.testTag("pet-phrase"), style = MaterialTheme.typography.bodyMedium) }
                     }
                     when(page) {
                         PetPage.ROOM -> Unit

@@ -2,6 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import * as r from './repository.js';
+import {personality,phraseContexts} from './personality.js';
 
 const id={type:'string',pattern:'^[a-z][a-z0-9_]{2,63}$'};
 const secure={security:[{bearerAuth:[]}],response:s.errors};
@@ -15,6 +16,14 @@ export async function petRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boole
     return reply.code(204).send();
   });
   app.get(root+'/definitions',{schema:secure},()=>r.petDefinitions(pool));
+  const bool={type:'boolean'};
+  app.get<{Params:{id:string}}>(root+'/personality/:id',{schema:{...secure,params:s.object({id}),
+    response:{...s.errors,200:s.object({
+      version:s.version,idleSeconds:{type:'integer'},touch:bool,treat:bool,wardrobe:bool,room:bool,idle:bool,
+      phrases:{type:'array',items:s.object({id:s.uuid,context:{type:'string',enum:phraseContexts},
+        phrase:{type:'string'},enabled:bool,version:s.version})},
+    })},
+  }},req=>personality(pool,req.params.id));
   app.get(root+'/state',{schema:secure},req=>r.state(pool,req.userId));
   app.get(root+'/catalog',{schema:secure},()=>r.catalog(pool,allowTest));
   app.get<{Params:{hash:string}}>(root+'/art/:hash',{schema:{...secure,params:s.object({

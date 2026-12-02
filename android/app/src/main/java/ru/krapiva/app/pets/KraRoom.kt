@@ -96,6 +96,7 @@ internal fun KraRoom(
     onFood: () -> Unit,
     onInterior: () -> Unit,
     interactive: Boolean = true,
+    automaticIdle: Boolean = true,
 ) {
     val fits = rememberPetFits(api, rig, adornments, offline)
     val artwork = decor.mapNotNull { (slot, item) ->
@@ -122,7 +123,7 @@ internal fun KraRoom(
                 drawKraBar(dark, wardrobeOpen, artwork)
             }
             rig?.let {
-                AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true)
+                AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true, automaticIdle = automaticIdle)
                 if (interactive) RoomTarget(
                     petArea.modifier(this).testTag("pet-gesture-${gesture.clip}"),
                     "Питомец", onPet,

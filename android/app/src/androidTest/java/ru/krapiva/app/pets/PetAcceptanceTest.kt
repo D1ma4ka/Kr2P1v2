@@ -106,6 +106,37 @@ class PetAcceptanceTest {
         else -> 0f
     }
 
+    @Test fun personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet() {
+        val device=InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("petExpressionsAcceptance") == "true")
+        val data=ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"))
+            .use { JSONObject(String(it.readBytes())) }
+        lateinit var model:AccountViewModel
+        compose.runOnIdle { model=ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(20_000) { !model.state.value.busy }
+        compose.runOnIdle { model.login(data.getString("email"),data.getString("password")) }
+        compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.profile!=null }
+        val adopted = runBlocking {
+            val state = model.api.json("v1/pets/state")
+            if (state.optJSONObject("pet") != null) state else model.api.json("v1/pets/adopt","POST",
+                JSONObject().put("definitionId","starter_nettle").put("name","Синтетическая Крапивка"))
+        }
+        compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
+        awaitTag("pet-phrase")
+        clickText("Погладить питомца")
+        awaitText("Любопытство")
+        val first = tag("pet-phrase").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+        clickText("Погладить питомца")
+        compose.waitUntil(10_000) {
+            tag("pet-phrase").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString() != first
+        }
+        reveal(tag("pet-phrase"))
+        TestEvidence.screenshot("p12-7-pet-personality.png")
+        val after=runBlocking { model.api.json("v1/pets/state") }
+        assertEquals(adopted.getInt("balance"),after.getInt("balance"))
+        assertEquals(adopted.getJSONArray("inventory").length(),after.getJSONArray("inventory").length())
+    }
+
     @Test fun realRoomCatalogWalletAndPartnerReward() {
         val device=InstrumentationRegistry.getInstrumentation()
         val data=ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json"))
