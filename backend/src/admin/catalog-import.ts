@@ -14,13 +14,13 @@ const maxFile = 4*1024*1024;
 const maxRows = 20_000;
 const maxColumns = 80;
 export type Upload = {format:'csv'|'xlsx';file:string};
-export const importColumns = ['name','brewery','packaging','volume','abv','style','gtin','source','gtinSource','ibu','description','edition','variant'] as const;
+export const importColumns = ['name','brewery','packaging','volume','abv','style','gtin','source','gtinSource','ibu','description','edition','variant','originalName','aliases','substyle'] as const;
 type Column = typeof importColumns[number];
 export type Mapping = Partial<Record<Column,number>>;
 type Position = {
  line:number;name:string;brewery:string;packaging:string|null;volume:number|null;abv:number|null;
  style:string|null;gtin:string|null;source:string;gtinSource:string|null;ibu:number|null;
- description:string|null;edition:string|null;variant:string|null;
+ description:string|null;edition:string|null;variant:string|null;originalName:string|null;aliases:string[];substyle:string|null;
 };
 type Checked = Position & {breweryId:string|null;error:string|null};
 type Input = Upload & {mapping:Mapping};
@@ -131,12 +131,15 @@ function rowFor(raw:string[],line:number,mapping:Mapping):Position {
  const style=cell('style')||null, packaging=cell('packaging')||null;
  const gtinSource=cell('gtinSource')||null, description=cell('description')||null;
  const edition=cell('edition')||null, variant=cell('variant')||null;
+ const originalName=cell('originalName')||null,substyle=cell('substyle')||null;
+ const aliases=[...new Set(cell('aliases').split('|').map(value=>value.trim()).filter(Boolean))];
  if (!name||name.length>200||!brewery||brewery.length>200||!source||source.length>2000)
   throw badFile('Проверьте название, пивоварню и источник');
  if ((style?.length??0)>120 || (packaging?.length??0)>80 || (description?.length??0)>5000 ||
+  (originalName?.length??0)>200 || (substyle?.length??0)>120 || aliases.length>20 || aliases.some(alias=>alias.length>200) ||
   (gtinSource?.length??0)>2000 || (edition?.length??0)>120 || (variant?.length??0)>120)
   throw badFile('Проверьте длину стиля, упаковки, варианта, описания и источника GTIN');
- if ([name,brewery,source,style,packaging,gtinSource,description,edition,variant].some(value=>value?.includes('\0')))
+ if ([name,brewery,source,style,packaging,gtinSource,description,edition,variant,originalName,substyle,...aliases].some(value=>value?.includes('\0')))
   throw badFile('Строка содержит недопустимые символы');
  const volume=cell('volume'), abv=cell('abv').replace(',','.');
  if (volume && (!/^[1-9]\d{0,5}$/.test(volume)||+volume>100000))
@@ -148,7 +151,7 @@ function rowFor(raw:string[],line:number,mapping:Mapping):Position {
   throw badFile('Укажите IBU от 0 до 1000 с точностью до сотых');
  if (gtinSource && !cell('gtin')) throw badFile('Источник штрихкода указан без кода');
  return {line,name,brewery,source,style,packaging,volume:volume?+volume:null,abv:abv?+abv:null,
-  gtin:cell('gtin')?normalizeGtin(cell('gtin')):null,gtinSource,ibu:ibu?+ibu:null,description,edition,variant};
+  gtin:cell('gtin')?normalizeGtin(cell('gtin')):null,gtinSource,ibu:ibu?+ibu:null,description,edition,variant,originalName,aliases,substyle};
 }
 
 async function prepared(upload:Input) {
@@ -167,7 +170,7 @@ async function prepared(upload:Input) {
  return {total:data.length-1,rows,errors,checksum:tokenHash(upload.format+':'+tokenHash(upload.file)+':'+JSON.stringify(mapping))};
 }
 
-const recordset = `line int,name text,brewery text,packaging text,volume int,abv numeric,style text,gtin text,source text,"gtinSource" text,ibu numeric,description text,edition text,variant text`;
+const recordset = `line int,name text,brewery text,packaging text,volume int,abv numeric,style text,gtin text,source text,"gtinSource" text,ibu numeric,description text,edition text,variant text,"originalName" text,aliases text[],substyle text`;
 async function inspect(db:pg.Pool|pg.PoolClient,input:Awaited<ReturnType<typeof prepared>>) {
  const {rows} = await db.query<Checked>(`
   WITH incoming AS (SELECT *,catalog_normalize(name) AS beer_key,catalog_normalize(brewery) AS brewery_key
@@ -231,8 +234,8 @@ export async function applyImport(pool:pg.Pool,actor:AdminPrincipal,id:string,in
   await db.query('INSERT INTO admin_catalog_imports(id,digest,admin_id,count) VALUES($1,$2,$3,$4)',[id,checksum,actor.id,rows.length]);
   await db.query(`INSERT INTO styles(name) SELECT DISTINCT style FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
     WHERE style IS NOT NULL ON CONFLICT(name) DO NOTHING`,[content]);
-  await db.query(`INSERT INTO beer_releases(id,brewery_id,name,style_id,abv,ibu,description)
-    SELECT r.release,r."breweryId",r.name,s.id,r.abv,r.ibu,r.description FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
+  await db.query(`INSERT INTO beer_releases(id,brewery_id,name,style_id,abv,ibu,description,original_name,alternative_names,substyle)
+    SELECT r.release,r."breweryId",r.name,s.id,r.abv,r.ibu,r.description,r."originalName",r.aliases,r.substyle FROM jsonb_to_recordset($1::jsonb) AS r(${shape})
      LEFT JOIN styles s ON s.name=r.style`,[content]);
   await db.query(`INSERT INTO beer_positions(id,release_id,packaging,volume_ml,edition,variant,source,status,verified_at,admin_import_id)
     SELECT id,release,packaging,volume,edition,variant,source,'verified',now(),$2 FROM jsonb_to_recordset($1::jsonb) AS r(${shape})`,[content,id]);

@@ -67,6 +67,7 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
   assert.equal(similar.items[0].id,id);assert.equal(similar.items[0].match,'barcode');
   assert.equal((await call('/v1/barcodes/lookup?kind=gtin&code=4006381333931')).position.id,id);
   assert.equal((await call('/v1/positions?q='+encodeURIComponent('темный ЕЖ stout ПИВОВАРНЯ'))).items[0].id,id);
+  assert.equal((await call('/v1/positions?q=temnyy+ezh+pivovarnya')).items[0].id,id);
   assert.equal((await call('/v1/positions?q=absent')).items.length,0);
   assert.equal((await call('/v1/positions?abvMin=7')).items.length,0);
   await call('/v1/positions?abvMin=10&abvMax=2','GET',undefined,a,422);

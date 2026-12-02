@@ -8,6 +8,7 @@ import {migrate} from '../src/db/migrate.js';
 import {bootstrapAdmin} from '../src/admin/auth.js';
 import {factorCode} from '../src/admin/totp.js';
 import {testDatabase} from './database.js';
+import {positions} from '../src/catalog/repository.js';
 
 function zip(entries:Record<string,string>) {
  const locals:Buffer[]=[],directories:Buffer[]=[];
@@ -91,20 +92,26 @@ test('platform validates 10,000 CSV and XLSX rows, applies once, and safely roll
  const excelJob=await call(randomUUID(),{...excel,mapping,checksum:xlsxPreview.checksum,...next()});
  assert.equal(excelJob.count,10_000);
  const detailedRows=[
-  'name,brewery,source,packaging,volume,gtin,gtinSource,ibu,description,edition,variant',
-  'Synthetic detail,Тестовая пивоварня,https://example.invalid/product,bottle,500,00012345600012,https://example.invalid/package,37,Own facts,2026,Winter',
+  'name,brewery,source,packaging,volume,gtin,gtinSource,ibu,description,edition,variant,originalName,aliases,substyle',
+  'Synthetic detail,Тестовая пивоварня,https://example.invalid/product,bottle,500,00012345600012,https://example.invalid/package,37,Own facts,2026,Winter,Original winter,Снежный выпуск|Cold season,Winter IPA',
   'Synthetic detail,Тестовая пивоварня,https://example.invalid/product,bottle,500,,,0,,2026,Summer',
  ];
- const detailedMapping={name:0,brewery:1,source:2,packaging:3,volume:4,gtin:5,gtinSource:6,ibu:7,description:8,edition:9,variant:10};
+ const detailedMapping={name:0,brewery:1,source:2,packaging:3,volume:4,gtin:5,gtinSource:6,ibu:7,description:8,edition:9,variant:10,originalName:11,aliases:12,substyle:13};
  const detailed={format:'csv',file:Buffer.from(detailedRows.join('\n')).toString('base64'),mapping:detailedMapping};
  const details=await call('preview',detailed);
  assert.equal(details.accepted,2);
  assert.equal((await call(randomUUID(),{...detailed,checksum:details.checksum,...next()})).count,2);
- const {rows:[savedDetail]}=await db.pool.query(`SELECT p.edition,p.variant,r.ibu::float8,r.description,b.gtin,b.source
+ const {rows:[savedDetail]}=await db.pool.query(`SELECT p.edition,p.variant,r.ibu::float8,r.description,r.original_name,r.alternative_names,r.substyle,b.gtin,b.source
   FROM beer_positions p JOIN beer_releases r ON p.release_id=r.id JOIN barcode_mappings b ON p.id=b.position_id
   WHERE r.name='Synthetic detail'`);
  assert.deepEqual(savedDetail,{edition:'2026',variant:'Winter',ibu:37,description:'Own facts',
-  gtin:'00012345600012',source:'https://example.invalid/package'});
+  gtin:'00012345600012',source:'https://example.invalid/package',
+  original_name:'Original winter',alternative_names:['Снежный выпуск','Cold season'],substyle:'Winter IPA'});
+ for(const q of ['original winter','snezhnyy vypusk','cold season','winter ipa']) {
+  const match=await positions(db.pool,{q});
+  assert.equal(match.items.length,1,q);
+  assert.equal(match.items[0]?.variant,'Winter',q);
+ }
  const unclear={...detailed,file:Buffer.from(detailedRows[0]+'\nSynthetic detail,Тестовая пивоварня,https://example.invalid/product,bottle,500')
   .toString('base64')};
  assert.equal((await call('preview',unclear)).accepted,0);

@@ -114,10 +114,11 @@ function candidate(raw:unknown[],map:Map<Field,number>,line:number):Candidate {
  }
  if(record.description.length>5000||record.edition.length>120||record.variant.length>120)
   hold('Проверьте длину выпуска, варианта и описания');
- if(record.substyle||record.aliases||
-    (record.original_name&&record.original_name!==record.name)) {
-  hold('Расширенные поля требуют проверки через редактор или обновлённый импорт');
- }
+ const aliases=record.aliases.split('|').map(value=>value.trim()).filter(Boolean);
+ if(record.original_name.length>200||record.substyle.length>120||aliases.length>20||aliases.some(alias=>alias.length>200))
+  hold('Проверьте длину оригинального названия, альтернатив и подстиля');
+ if([record.original_name,record.substyle,...aliases].some(value=>/^[=+\-@]/.test(value)))
+  hold('Проверьте расширенные поля перед выгрузкой CSV');
  record.volume=volume||record.volume;
  record.packaging=packaging||record.packaging;
  record.abv=abv||record.abv;
@@ -162,7 +163,7 @@ function reviewDuplicates(rows:Candidate[]) {
 }
 
 async function writeImports(directory:string,rows:Candidate[]) {
- const header=csv([['name','brewery','packaging','volume','abv','style','gtin','source','gtinSource','ibu','description','edition','variant']]);
+ const header=csv([['name','brewery','packaging','volume','abv','style','gtin','source','gtinSource','ibu','description','edition','variant','originalName','aliases','substyle']]);
  const headerBytes=Buffer.byteLength(header);
  let count=0,bytes=headerBytes,lines:string[]=[];
  async function flush() {
@@ -173,7 +174,7 @@ async function writeImports(directory:string,rows:Candidate[]) {
  }
  for(const {record,gtin,codeEvidence} of rows) {
   const line=csv([[record.name,record.brewery,record.packaging,record.volume,record.abv,record.style,gtin,
-   record.evidence,codeEvidence,record.ibu,record.description,record.edition,record.variant]]);
+   record.evidence,codeEvidence,record.ibu,record.description,record.edition,record.variant,record.original_name,record.aliases,record.substyle]]);
   const lineBytes=Buffer.byteLength(line);
   if (lines.length===1000 || bytes+lineBytes>4*1024*1024) await flush();
   lines.push(line);
@@ -192,7 +193,7 @@ const inputPath=resolve(dirname(manifestPath),manifest.file);
 if((await stat(inputPath)).size>4*1024*1024) throw new Error('Разделите источник на файлы до 4 МБ');
 const input=await readFile(inputPath);
 const inputHash=createHash('sha256').update(input).digest('hex');
-const digest=createHash('sha256').update('catalog-stage-v1\0').update(rawManifest).update(inputHash).digest('hex');
+const digest=createHash('sha256').update('catalog-stage-v2\0').update(rawManifest).update(inputHash).digest('hex');
 const destination=join(stagingPath,digest);
 const prior=await readFile(join(destination,'summary.json'),'utf8').catch((error:NodeJS.ErrnoException)=>{
  if(error.code==='ENOENT') return null;
