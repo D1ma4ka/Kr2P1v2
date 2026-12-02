@@ -10,6 +10,10 @@ import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.security.KeyStore
+import ru.krapiva.app.widgets.COLLECTION_DOCUMENT
+import ru.krapiva.app.widgets.WIDGET_MOOD
+import ru.krapiva.app.widgets.WIDGET_PREFS
+import ru.krapiva.app.widgets.WidgetViews
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -20,6 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Implement Closeable explicitly because Android 8.0's SQLiteOpenHelper does not.
  */
 class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.db", null, 4), Closeable {
+    private val appContext = context.applicationContext
     private val sessionFile = AtomicFile(File(context.noBackupFilesDir, "session.enc"))
     private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -76,6 +81,7 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
     @Synchronized fun saveLocalDocument(user: String, name: String, data: JSONObject) {
         check(session()?.optString("userId") == user) { "Аккаунт изменился" }
         writableDatabase.execSQL("INSERT OR REPLACE INTO local_documents(user_id,name,payload) VALUES(?,?,?)",arrayOf(user,name,encrypt(data.toString())))
+        if (name == WIDGET_PREFS || name == WIDGET_MOOD || name == COLLECTION_DOCUMENT) WidgetViews.refresh(appContext)
     }
     @Synchronized fun availableCache(user: String): List<Pair<String,JSONObject>> {
         check(session()?.optString("userId") == user) { "Аккаунт изменился" }
@@ -96,11 +102,13 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
     @Synchronized fun invalidateDiary(user: String) {
         if (session()?.optString("userId") != user) return
         writableDatabase.delete("catalog", "user_id=? AND (path LIKE 'v1/checkins%' OR path LIKE 'v1/me/%' OR path LIKE '%/statistics' OR path LIKE 'v1/venues/%/menu')",arrayOf(user))
+        WidgetViews.refresh(appContext)
     }
     @Synchronized fun cacheCatalog(user: String, path: String, payload: JSONObject) {
         if (session()?.optString("userId") != user) return
         writableDatabase.execSQL("INSERT OR REPLACE INTO catalog(user_id,path,payload,saved_at) VALUES(?,?,?,?)", arrayOf(user, path, encrypt(payload.toString()), System.currentTimeMillis()))
         writableDatabase.execSQL("DELETE FROM catalog WHERE user_id=? AND rowid NOT IN (SELECT rowid FROM catalog WHERE user_id=? ORDER BY saved_at DESC LIMIT 120)", arrayOf(user,user))
+        if (path in WidgetCachePaths) WidgetViews.refresh(appContext)
     }
     fun cachedCatalog(user: String, path: String): JSONObject? = readableDatabase.rawQuery("SELECT payload FROM catalog WHERE user_id=? AND path=? AND saved_at>?", arrayOf(user,path,(System.currentTimeMillis()-86_400_000).toString())).use {
         if (it.moveToFirst()) JSONObject(decrypt(it.getBlob(0))) else null
@@ -121,11 +129,16 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
                 db.delete(table, "user_id=?", arrayOf(owner))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
-        if (session()?.optString("userId") == owner) sessionFile.delete()
+        if (session()?.optString("userId") == owner) {
+            sessionFile.delete()
+            WidgetViews.clear(appContext)
+        }
         db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
     }
     @Synchronized fun clear(preserveDrafts: Boolean = false) {
         sessionFile.delete()
+        WidgetViews.clear(appContext)
+        if (preserveDrafts) writableDatabase.delete("local_documents", "name=?", arrayOf(WIDGET_MOOD))
         if (!preserveDrafts) {
             writableDatabase.delete("diary_drafts", null, null)
             writableDatabase.delete("local_documents", null, null)
@@ -144,3 +157,6 @@ class AccountStore(context: Context) : SQLiteOpenHelper(context, "account-cache.
         if (it.moveToFirst()) android.util.Base64.decode(decrypt(it.getBlob(0)), android.util.Base64.NO_WRAP) else null
     }
 }
+
+
+private val WidgetCachePaths = setOf("v1/client-settings", "v1/me/home", "v1/me/badges", "v1/pets/state", "v1/pets/catalog")

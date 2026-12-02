@@ -11,7 +11,7 @@ import java.util.UUID
 /** Future server sync consumes dirty records including tombstones; no endpoint is called. */
 interface CollectionSyncSource { suspend fun pendingCollections(): List<JSONObject> }
 class CollectionsRepository(private val api: AccountApi) : CollectionSyncSource {
-    private val key = "collections-v1"
+    private val key = ru.krapiva.app.widgets.COLLECTION_DOCUMENT
     suspend fun all(): List<JSONObject> = api.localDocument(key).optJSONArray("items")?.objects().orEmpty().filter { !it.optBoolean("deleted") }
     override suspend fun pendingCollections(): List<JSONObject> = api.localDocument(key).optJSONArray("items")?.objects().orEmpty().filter { it.optBoolean("dirty") }
     private fun stamp(record: JSONObject) {

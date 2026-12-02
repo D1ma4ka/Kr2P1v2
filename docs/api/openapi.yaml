@@ -55565,6 +55565,8 @@ paths:
                     type: boolean
                   experienceTraining:
                     type: boolean
+                  homeWidgets:
+                    type: boolean
                   maintenance:
                     type: boolean
                 required:
@@ -55581,6 +55583,7 @@ paths:
                   - organizationFollows
                   - tasteCompatibility
                   - experienceTraining
+                  - homeWidgets
                   - maintenance
         "400":
           description: Default Response

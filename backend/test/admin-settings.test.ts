@@ -175,11 +175,13 @@ test('individual switches pause new writes while preserving reads, deletions and
  const core={social:true,pets:true,nearby:true,minimum:0,recommended:0};
  const actions={comments:false,organizationFollows:false,catalogSubmissions:false,shopSales:false,companionInvites:false};
  assert.equal((await send('GET',client,200)).json().tasteCompatibility,false);
+ assert.equal((await send('GET',client,200)).json().homeWidgets,false);
  const change=(version:number,settings:object)=>send('POST',configuration,200,{version,settings,reason:'Синтетическая проверка',...proof()});
- await change(1,{...core,...actions,tasteCompatibility:true});
+ await change(1,{...core,...actions,tasteCompatibility:true,homeWidgets:true});
  const config=(await send('GET',client,200)).json();
  for(const name of Object.keys(actions)) assert.equal(config[name],false);
  assert.equal(config.tasteCompatibility,true);
+ assert.equal(config.homeWidgets,true);
  await send('GET','/v1/social/checkins/'+checkin,200,undefined,b.token);
  await send('PUT',existingComment,200,{body:'Первый комментарий'},b.token);
  await send('PUT',comment+'/'+randomUUID(),503,{body:'Второй комментарий'},b.token);
@@ -203,6 +205,7 @@ test('individual switches pause new writes while preserving reads, deletions and
  const retained=(await send('GET',client,200)).json();
  assert.equal(retained.comments,false);
  assert.equal(retained.tasteCompatibility,true);
+ assert.equal(retained.homeWidgets,true);
  await change(3,{undoTo:1});
  assert.equal((await send('GET',client,200)).json().tasteCompatibility,false);
  assert.equal((await lookup()).forSale,true);

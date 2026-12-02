@@ -111,9 +111,19 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         catalogBrewery = id
         mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG, catalogPosition = null, error = null, notice = null)
     }
+    var catalogScannerRequested by mutableStateOf(false)
+        private set
+    fun openScanner() {
+        if (mutable.value.busy) return
+        consumeCatalogPosition()
+        consumeCatalogBrewery()
+        navigate(AccountScreen.CATALOG)
+        catalogScannerRequested = true
+    }
+    fun consumeScanner() { catalogScannerRequested = false }
     fun consumeCatalogBrewery() { catalogBrewery = null }
     fun consumeCatalogPosition() { mutable.value = mutable.value.copy(catalogPosition = null) }
-    private suspend fun clearSession(preserveDrafts: Boolean = true) { catalogOwner.viewModelStore.clear(); discoveryCity = null; menuPositionVenue = null; placesRequest++; diaryReturnsToMenu = false; diaryPosition = null; diaryVenue=null;venueId=null;socialTargetId = null; consumeCatalogPosition(); consumeCatalogBrewery(); api.clear(preserveDrafts) }
+    private suspend fun clearSession(preserveDrafts: Boolean = true) { catalogOwner.viewModelStore.clear(); discoveryCity = null; menuPositionVenue = null; placesRequest++; diaryReturnsToMenu = false; diaryPosition = null; diaryVenue=null;venueId=null;socialTargetId = null; consumeCatalogPosition(); consumeCatalogBrewery(); consumeScanner(); api.clear(preserveDrafts) }
     private val mutable = MutableStateFlow(AccountState())
     val state = mutable.asStateFlow()
     private var registrationCredentials: Pair<String, String>? = null

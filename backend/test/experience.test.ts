@@ -14,7 +14,7 @@ test('Training distinguishes migrated and new accounts and stores preferences pr
   const dir=await mkdtemp(join(tmpdir(),'krapiva-experience-'));
   const app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool);
   try {
-    await cp('migrations',dir,{recursive:true,filter:path=>!path.endsWith('060_experience_preferences.sql')});
+    await cp('migrations',dir,{recursive:true,filter:path=>!/\/\d{3}_.*\.sql$/.test(path) || path.split('/').at(-1)!.slice(0,3) < '060'});
     await migrate(db.pool,dir);
     const old=await fixtures(db.pool,'old');
     await migrate(db.pool);

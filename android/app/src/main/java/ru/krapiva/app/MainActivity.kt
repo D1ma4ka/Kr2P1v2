@@ -23,6 +23,10 @@ import ru.krapiva.app.designsystem.Light
 import ru.krapiva.app.account.AccountApp
 import ru.krapiva.app.account.ProfileLink
 import ru.krapiva.app.account.ProfileQrLinks
+import ru.krapiva.app.widgets.WIDGET_ACTION
+import ru.krapiva.app.widgets.WIDGET_DESTINATION
+import ru.krapiva.app.widgets.WidgetDestination
+import ru.krapiva.app.widgets.WidgetViews
 
 class MainActivity : ComponentActivity() {
     private var profileLink by mutableStateOf<ProfileLink?>(null)
@@ -36,11 +40,26 @@ class MainActivity : ComponentActivity() {
         val owner=value?.getStringExtra("reminderOwner");val page=value?.getStringExtra("reminderPage")
         if(owner!=null && page in setOf("DRAFTS","COLLECTIONS")) reminderRequest=owner to page!!
     }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent);setIntent(intent);readReminder(intent);readProfileLink(intent) }
+    private var widgetRequest by mutableStateOf<WidgetDestination?>(null)
+    private fun readWidget(value: Intent?) {
+        if (value?.action == WIDGET_ACTION) {
+            val destination = value.getStringExtra(WIDGET_DESTINATION)
+            widgetRequest = WidgetDestination.entries.firstOrNull { it.name == destination }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readReminder(intent)
+        readProfileLink(intent)
+        readWidget(intent)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         readReminder(intent)
+        readWidget(intent)
         if (savedInstanceState == null) readProfileLink(intent)
         else profileLink = savedInstanceState.getString("pending_profile_link")?.let {
             ProfileLink(it, savedInstanceState.getString("pending_profile_invitation"))
@@ -53,10 +72,16 @@ class MainActivity : ComponentActivity() {
             val mode = appearance.mode
             val dark = mode.isDark(isSystemInDarkTheme())
             SideEffect { updateSystemBars(dark) }
-            KraPivaTheme(mode, appearance::select) { AccountApp(reminderRequest=reminderRequest,consumeReminder={
+            KraPivaTheme(mode, { value -> appearance.select(value); WidgetViews.refresh(this) }) {
+                AccountApp(reminderRequest=reminderRequest,consumeReminder={
                 reminderRequest=null;intent.removeExtra("reminderOwner");intent.removeExtra("reminderPage")
             }, profileLink = profileLink?.profileId, invitationId = profileLink?.invitationId,
-                consumeProfileLink = { profileLink = null; intent.data = null }) }
+                consumeProfileLink = { profileLink = null; intent.data = null },
+                widgetRequest = widgetRequest, consumeWidget = {
+                    widgetRequest = null
+                    intent.removeExtra(WIDGET_DESTINATION)
+                })
+            }
         }
     }
 
@@ -64,6 +89,11 @@ class MainActivity : ComponentActivity() {
         outState.putString("pending_profile_link", profileLink?.profileId)
         outState.putString("pending_profile_invitation", profileLink?.invitationId)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        WidgetViews.refresh(this)
     }
 
     private fun updateSystemBars(dark: Boolean) {

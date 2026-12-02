@@ -23,6 +23,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -68,11 +69,21 @@ import ru.krapiva.app.experience.Training
 import ru.krapiva.app.experience.TrainingGuide
 import ru.krapiva.app.experience.TrainingHint
 import ru.krapiva.app.experience.TrainingPage
+import ru.krapiva.app.widgets.WidgetDestination
+import ru.krapiva.app.widgets.WidgetSettings
+import ru.krapiva.app.widgets.refreshWidgetData
 
 @Composable
-fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null) {
+fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<String,String>? = null, consumeReminder: () -> Unit = {}, profileLink: String? = null, consumeProfileLink: () -> Unit = {}, invitationId: String? = null, widgetRequest: WidgetDestination? = null, consumeWidget: () -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = state.profile?.optString("userId")
+    val widgetContext = LocalContext.current
+    LaunchedEffect(owner, state.offline) {
+        if (owner != null && !state.offline) {
+            try { refreshWidgetData(model.api, widgetContext) }
+            catch (error: Exception) { if (error is CancellationException) throw error }
+        }
+    }
     val training = remember(owner, model.api) { owner?.let { Training(model.api, it) } }
     LaunchedEffect(training, state.offline) {
         if (training != null && !state.offline) {
@@ -87,12 +98,12 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
     }
     CompositionLocalProvider(LocalTraining provides training) {
-        AccountContent(model, state, reminderRequest, consumeReminder, profileLink, consumeProfileLink, invitationId)
+        AccountContent(model, state, reminderRequest, consumeReminder, profileLink, consumeProfileLink, invitationId, widgetRequest, consumeWidget)
     }
 }
 
 @Composable
-private fun AccountContent(model: AccountViewModel, state: AccountState, reminderRequest: Pair<String,String>?, consumeReminder: () -> Unit, profileLink: String?, consumeProfileLink: () -> Unit, invitationId: String?) {
+private fun AccountContent(model: AccountViewModel, state: AccountState, reminderRequest: Pair<String,String>?, consumeReminder: () -> Unit, profileLink: String?, consumeProfileLink: () -> Unit, invitationId: String?, widgetRequest: WidgetDestination?, consumeWidget: () -> Unit) {
     val owner = state.profile?.optString("userId")
     val training = LocalTraining.current
     var documentsOpen by remember(owner) { mutableStateOf(false) }
@@ -106,7 +117,20 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
         }
     }
     if (documentsOpen) LegalDocuments(model.api, owner != null) { documentsOpen = false }
-    if (training?.enabled == true && !documentsOpen && profileLink == null && !state.busy) {
+    LaunchedEffect(widgetRequest, owner, state.busy, documentsOpen) {
+        if (widgetRequest != null && owner != null && !state.busy && !documentsOpen) {
+            training?.close()
+            when (widgetRequest) {
+                WidgetDestination.SCANNER -> model.openScanner()
+                WidgetDestination.NEW_CHECKIN -> model.openDiary("new")
+                WidgetDestination.COLLECTIONS -> model.openDiary("COLLECTIONS")
+                WidgetDestination.PET -> model.navigate(AccountScreen.PETS)
+                WidgetDestination.STATISTICS -> model.openDiary("STATISTICS")
+            }
+            consumeWidget()
+        }
+    }
+    if (training?.enabled == true && !documentsOpen && profileLink == null && widgetRequest == null && !state.busy) {
         LaunchedEffect(training.offerIntro, state.screen) {
             if (state.screen == AccountScreen.HOME && training.offerIntro && training.page == null) {
                 training.open(TrainingPage.INTRO)
@@ -275,7 +299,8 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 onHome = model::openHome, onCheckin = { if (menuVenue != null) model.checkinFromMenu(it, menuVenue) else model.openDiary("new", it) }, requestedPosition = model.catalogPosition,
                 consumePosition = model::consumeCatalogPosition,onOwnCheckin = model::openOwnCheckin, bottomBar = { navigation { it() } },
                 onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = menuVenue != null,
-                requestedBrewery = model.catalogBrewery, consumeBrewery = model::consumeCatalogBrewery)
+                requestedBrewery = model.catalogBrewery, consumeBrewery = model::consumeCatalogBrewery,
+                requestedScanner = model.catalogScannerRequested, consumeScanner = model::consumeScanner)
         }
         return
     }
@@ -667,6 +692,7 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     OutlinedButton({ model.openVenues() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Карта и текущая геопозиция") }
     OutlinedButton({ model.openVenueCities() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Выбрать город вручную") }
     OutlinedButton({ radiusDialog = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Радиус · ${radius.radius} км") }
+    WidgetSettings(model.api)
     Text("Уведомления", style = MaterialTheme.typography.titleLarge)
     OutlinedButton({ model.openDiary("NOTIFICATIONS") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть центр уведомлений") }
     ru.krapiva.app.moderation.CorrectionsEntry(model.api)

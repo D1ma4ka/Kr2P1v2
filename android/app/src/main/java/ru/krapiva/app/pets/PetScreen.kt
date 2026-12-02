@@ -226,6 +226,24 @@ internal fun PetScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if(snapshot!=null && !busy) run { load() }
     }
+    LaunchedEffect(pet?.optString("id"), gesture.clip) {
+        val activePet = pet ?: return@LaunchedEffect
+        if (!ru.krapiva.app.widgets.WidgetViews.hasPersonalWidgets(context)) return@LaunchedEffect
+        try {
+            if (api.localDocument(ru.krapiva.app.widgets.WIDGET_PREFS, owner).optBoolean("pet")) {
+                val mood = when (gesture.clip) {
+                    "greet", "return", "celebrate", "gift" -> "Радость"
+                    "sit", "eat" -> "Спокойствие"
+                    else -> "Игривость"
+                }
+                api.editLocalDocument(ru.krapiva.app.widgets.WIDGET_MOOD, owner) {
+                    it.put("petId", activePet.getString("id")).put("mood", mood)
+                }
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+        }
+    }
     LaunchedEffect(pet?.optString("id"),page,offline) {
         if(pet!=null && !reviewGuide && !offline && page in setOf(PetPage.ROOM,PetPage.WARDROBE)) {
             val view=if(page==PetPage.ROOM) "room" else "wardrobe"

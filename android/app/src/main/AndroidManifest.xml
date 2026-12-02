@@ -22,6 +22,18 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.KraPiva.Starting">
+        <receiver android:name=".widgets.QuickActionsWidget" android:label="@string/widget_actions" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick_actions" />
+        </receiver>
+        <receiver android:name=".widgets.PersonalStatsWidget" android:label="@string/widget_statistics" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_statistics" />
+        </receiver>
+        <receiver android:name=".widgets.PetHomeWidget" android:label="@string/widget_pet_title" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pet" />
+        </receiver>
         <service android:name=".offline.ReminderJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.shares" android:exported="false" android:grantUriPermissions="true">

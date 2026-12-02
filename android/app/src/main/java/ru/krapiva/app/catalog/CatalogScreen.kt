@@ -36,7 +36,7 @@ import androidx.compose.foundation.horizontalScroll
 import ru.krapiva.app.diary.objects
 
 @Composable
-fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}) {
+fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}, requestedScanner: Boolean = false, consumeScanner: () -> Unit = {}) {
     val styles = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
     val suggestedFilters = styles.firstOrNull()?.let { CatalogFilters(styleId = it.id, styleLabel = it.name) }
     val model: CatalogViewModel = providedModel ?: viewModel(key = "catalog-$userId-$standalonePosition", factory = object : ViewModelProvider.Factory {
@@ -56,6 +56,12 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     if (first != null && second != null) PositionComparison(api, first, second) { secondComparisonId = null }
     LaunchedEffect(requestedPosition,state.busy) { if (!state.busy) requestedPosition?.let { model.detail(it, standalone = standalonePosition); consumePosition() } }
     LaunchedEffect(requestedBrewery, state.busy) { if (!state.busy) requestedBrewery?.let { model.detail(it, true); consumeBrewery() } }
+    LaunchedEffect(requestedScanner, state.busy) {
+        if (requestedScanner && !state.busy) {
+            model.open(CatalogPage.SCANNER)
+            consumeScanner()
+        }
+    }
     BackHandler { if (!model.back()) onProfile() }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {

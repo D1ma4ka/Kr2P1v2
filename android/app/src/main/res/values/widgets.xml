@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_actions">Быстрые действия KraPiva</string>
+    <string name="widget_statistics">Личная статистика KraPiva</string>
+    <string name="widget_pet_title">Питомец KraPiva</string>
+    <string name="widget_scanner">Сканер</string>
+    <string name="widget_checkin">Новая запись</string>
+    <string name="widget_collections">Подборки</string>
+    <string name="widget_pet">Питомец</string>
+    <style name="KraPivaWidgetAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:padding">4dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>
