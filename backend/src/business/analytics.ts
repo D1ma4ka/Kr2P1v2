@@ -5,6 +5,7 @@ import {ApiError} from '../http/errors.js';
 import {active} from '../checkins/queries.js';
 import {publishedEvent} from '../discovery/visibility.js';
 import {organizationFields,roles,workspace,type Identity} from './access.js';
+import {organizationTrial} from './trials.js';
 import {activePlan,requirePlanFeature} from './plans.js';
 
 export type Period={from:string;to:string};
@@ -91,9 +92,10 @@ export async function analytics(db:pg.PoolClient,org:Identity,business:string,pe
   LIMIT 8`,[business]);
  const menuStatus=venue?(await db.query(`SELECT state,revision FROM venue_menus WHERE venue_id=$1 ORDER BY state`,[org.id])).rows:null;
  const plan=await activePlan(db,business);
+ const trial=await organizationTrial(db,business);
  return {period,previous:{from:previousStart,to:day(Date.parse(from+'T00:00:00Z')-milliseconds)},timezone:zone,...summary,...metrics,
   followerDays: followerDays.filter(row=>row.day>=from),followerCoverage:coverage.from,
-  followerChange:changes(from,end),previousFollowerChange:changes(previousStart,from),...cardViews,comments,notices,menuStatus,plan};
+  followerChange:changes(from,end),previousFollowerChange:changes(previousStart,from),...cardViews,comments,notices,menuStatus,plan,trial};
 }
 
 export function analyticsRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,

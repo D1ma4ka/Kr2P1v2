@@ -10,13 +10,13 @@ const columns='code,version,name,publications,analytics_export AS "analyticsExpo
 type Plan={code:string;version:number;name:string;publications:boolean;analyticsExport:boolean;postsPerDay:number;pendingProposals:number};
 
 export async function activePlan(db:pg.PoolClient,business:string) {
- const {rows:[assigned]}=await db.query<Plan&{endsAt:Date}>(`SELECT ${columns},a.ends_at AS "endsAt"
+ const {rows:[assigned]}=await db.query<Plan&{endsAt:Date;startedAt:Date;assignmentKind:string}>(`SELECT ${columns},a.ends_at AS "endsAt",a.started_at AS "startedAt",a.assignment_kind AS "assignmentKind"
   FROM business_plan_assignments a JOIN business_plan_versions p ON (p.code,p.version)=(a.plan_code,a.plan_version)
-  WHERE a.business_id=$1 AND a.ended_at IS NULL AND a.ends_at>now() ORDER BY a.started_at DESC LIMIT 1`,[business]);
+  WHERE a.business_id=$1 AND a.ended_at IS NULL AND a.started_at<=now() AND a.ends_at>now() ORDER BY a.started_at DESC LIMIT 1`,[business]);
  if(assigned) return assigned;
  const {rows:[free]}=await db.query<Plan>(`SELECT ${columns} FROM business_plan_versions WHERE code='free' ORDER BY version DESC LIMIT 1`);
  if(!free) throw new ApiError(503,'PLAN_UNAVAILABLE','Доступность функций временно не определена');
- return {...free,endsAt:null};
+ return {...free,endsAt:null,startedAt:null,assignmentKind:null};
 }
 
 export function requirePlanFeature(plan:Plan,feature:'publications'|'analyticsExport') {
@@ -53,7 +53,10 @@ export function assignTestPlan(pool:pg.Pool,actor:AdminPrincipal,org:Identity,in
   const {rows:[review]}=await db.query(`SELECT id FROM business_verification_reviews WHERE ${organizationFields[org.kind].key}=$1 AND state='verified'`,[org.id]);
   if(!review) throw new ApiError(409,'REVIEW_REQUIRED','Сначала подтвердите организацию');
   if(!(await db.query('SELECT 1 FROM business_plan_versions WHERE code=$1 AND version=$2',[input.code,input.version])).rowCount) throw conflict();
-  await db.query('UPDATE business_plan_assignments SET ended_at=now() WHERE business_id=$1 AND ended_at IS NULL',[review.id]);
+  if((await db.query(`SELECT 1 FROM business_plan_assignments WHERE business_id=$1 AND
+    assignment_kind='trial' AND ended_at IS NULL AND ends_at>now()`,[review.id])).rowCount)
+   throw new ApiError(409,'ACTIVE_TRIAL','Завершите пробный период перед тестовым назначением');
+  await db.query('UPDATE business_plan_assignments SET ended_at=least(now(),ends_at) WHERE business_id=$1 AND ended_at IS NULL',[review.id]);
   const {rows:[assignment]}=await db.query(`INSERT INTO business_plan_assignments(business_id,plan_code,plan_version,ends_at)
    VALUES($1,$2,$3,$4) RETURNING id,started_at AS "startedAt",ends_at AS "endsAt"`,[review.id,input.code,input.version,input.endsAt]);
   await audit(db,review.id,null,'plan.assigned',{...input,reason},actor.id);

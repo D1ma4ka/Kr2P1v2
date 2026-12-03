@@ -1,6 +1,7 @@
 import {menuPresetId,menuStyleSchema,normalizedMenuStyle,type MenuStyle} from '../business/menu-design.js';
 import {catalogUuid} from './pet-editor.js';
 import type {MediaService} from '../media/service.js';
+import {activateTrial,saveTrialPolicy,trialHistory,updateTrial} from '../business/trials.js';
 import {adminPlans,assignTestPlan,savePlan} from '../business/plans.js';
 import {lockOrganization,organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
 import {transaction} from '../db/pool.js';
@@ -179,6 +180,32 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
  });
  const planCode={type:'string',pattern:'^[a-z][a-z0-9_]{1,39}$'};
  const businessParams=s.object({kind:{type:'string',enum:['venue','brewery']},id:s.uuid});
+ const trialDays={type:'integer',minimum:1,maximum:180};
+ app.get(path+'/business/trials',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'settings');
+  return trialHistory(pool,allowTest);
+ });
+ app.put<{Body:Credentials&{defaultDays:number;version:number;reason:string}}>(path+'/business/trial-policy',{
+  schema:{hide:true,body:s.object({...proofFields,defaultDays:trialDays,version:s.version,reason:text(1500)})},
+ },async req=>{
+  const actor=await owner(req,req.body);
+  return saveTrialPolicy(pool,actor,req.body,req.body.reason.trim());
+ });
+ app.post<{Params:BusinessIdentity;Body:Credentials&{durationDays?:number;reason:string}}>(path+'/business/:kind/:id/trial',{
+  schema:{hide:true,params:businessParams,body:s.object({...proofFields,durationDays:trialDays,reason:text(1500)},
+    ['password','code','reason'])},
+ },async req=>{
+  const actor=await owner(req,req.body);
+  return activateTrial(pool,actor,req.params,allowTest,req.body.durationDays,req.body.reason.trim());
+ });
+ app.put<{Params:{id:string};Body:Credentials&{version:number;action:'extend'|'change'|'end';endsAt?:string;reason:string}}>(
+  path+'/business/trials/:id',{schema:{hide:true,params:s.object({id:{type:'string',pattern:'^[1-9][0-9]{0,17}$'}}),
+   body:s.object({...proofFields,version:s.version,action:{type:'string',enum:['extend','change','end']},
+    endsAt:s.timestamp,reason:text(1500)},['password','code','version','action','reason'])}},
+  async req=>{
+   const actor=await owner(req,req.body);
+   return updateTrial(pool,actor,req.params.id,req.body,allowTest,req.body.reason.trim());
+  });
  app.get(path+'/business/plans',{schema:{hide:true}},async req=>{
   requireSection(await current(req),'settings');
   return {...await adminPlans(pool),testAssignments:enableTestPlans};

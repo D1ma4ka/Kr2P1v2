@@ -43,10 +43,21 @@ export function analyticsPages(ui) {
         text(item.decision)),'Нет новых решений.')),
     );
   }
+  function planCard(data,includeFree=false) {
+    const {plan,trial}=data;
+    if(!trial&&!includeFree) return null;
+    const active=trial?.status==='active'&&plan.assignmentKind==='trial';
+    const notice=active?(trial.endsSoon?'Пробный период заканчивается '+dateLabel(trial.endsAt):'Пробный период действует до '+dateLabel(trial.endsAt)):
+      trial?.status==='ended'?'Пробный период завершён досрочно':trial?'Пробный период завершён '+dateLabel(trial.endsAt):null;
+    return card(heading('Тариф · '+plan.name),notice&&text(notice,active&&trial.endsSoon?'badge':''),
+      active&&text('Начало пробного периода '+dateLabel(trial.startedAt),'muted'),
+      text('Публикации: '+(plan.publications?'до '+plan.postsPerDay+' в день':'недоступны')+
+        ' · предложения на проверке: до '+plan.pendingProposals+' · экспорт: '+(plan.analyticsExport?'доступен':'недоступен'),'muted'));
+  }
   async function overview(org,quick) {
     const data=await get(org,interval('7'));
     return stack(row(title(org.name),el('span',{className:'badge',text:'✓ Подтверждена'})),
-      text('Данные за последние 7 дней','muted'),quick,
+      text('Данные за последние 7 дней','muted'),planCard(data),quick,
       blocks([['Активные подписчики',data.followers],['Изменение подписок',data.followerChange],
         ['Средняя оценка',data.rating],['Публичные отзывы',data.reviews],['Публичные записи',data.checkins],
         ['Просмотры карточки',data.views]]),
@@ -85,7 +96,7 @@ export function analyticsPages(ui) {
           card(heading('Распределение оценок'),table(['Оценка','Записей'],data.ratings.map(item=>[metric(item.rating),item.count]))),
           org.kind==='brewery'&&card(heading('Популярные стили'),table(['Стиль','Записей'],data.styles.map(item=>[item.name,item.count]))),
           org.kind==='brewery'&&card(heading('Динамика отзывов'),table(['Дата','Отзывов'],data.reviewDays.map(item=>[item.day,item.reviews])))),
-        card(heading('Тариф'),text(data.plan.name),data.plan.endsAt&&text('Действует до '+dateLabel(data.plan.endsAt),'muted')));
+        planCard(data,true));
     }
     await load();
     const reports=card();

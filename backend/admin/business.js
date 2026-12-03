@@ -250,12 +250,56 @@ export function organizationReview(ui,{field,form,lookup}) {
    if(!items.length) panel.append(message('Сети пока не созданы.'));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
  }
+ async function trials(target) {
+  const panel=layout('stack-sm',message('Загружаем пробные периоды…'));
+  const labels={active:'Действует',expired:'Истёк',ended:'Завершён досрочно'};
+  showAction('Пробные периоды',()=>panel);
+  try {
+   const {items,policy}=await api('/business/trials');
+   const selected=target&&items.find(item=>item.organizationId===target.id&&item.kind===target.kind);
+   panel.replaceChildren(message('Срок по умолчанию · '+policy.defaultDays+' дней. Предельный срок · '+policy.maxDays+' дней.'),
+    layout('toolbar',button('Срок по умолчанию',()=>editPolicy(policy)),
+     target&&!selected&&button('Назначить пробный период',()=>activate(target,policy),'primary')),
+    ...items.map(item=>layout('stack-sm',element('h3',{text:item.name}),
+     message(labels[item.status]+' · '+new Date(item.startedAt).toLocaleDateString('ru-RU')+
+      ' — '+new Date(item.endsAt).toLocaleDateString('ru-RU')),
+     item.status==='active'&&layout('toolbar',button('Изменить срок',()=>modify(item,'change')),
+      button('Продлить',()=>modify(item,'extend')),button('Завершить досрочно',()=>modify(item,'end'))))));
+   if(!items.length) panel.append(message('Пробных назначений пока нет.'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+  function verified(label,controls,send) {
+   const reason=field(['reason','Основание','memoRequired']);
+   showAction(label,()=>form([...controls.map(control=>control.node),reason.node],async()=>{
+    showAction(label,()=>proofForm('Изменение применяется к организации и попадёт в журнал.','Подтвердить',async proof=>{
+     await send({...proof,reason:reason.get()});
+     await trials(target);
+    }));
+   },'Продолжить'));
+  }
+  function editPolicy(policy) {
+   const days=field(['defaultDays','Дней по умолчанию','number'],policy.defaultDays);
+   verified('Изменить срок по умолчанию',[days],proof=>api('/business/trial-policy',{method:'PUT',body:{
+    ...proof,defaultDays:days.get(),version:policy.version}}));
+  }
+  function activate(org,policy) {
+   const days=field(['durationDays','Срок в днях','number'],policy.defaultDays);
+   verified('Назначить пробный период',[days],proof=>api('/business/'+org.kind+'/'+org.id+'/trial',{method:'POST',
+    body:{...proof,...(days.get()===null?{}:{durationDays:days.get()})}}));
+  }
+  function modify(item,action) {
+   const ends=field(['endsAt','Новая дата окончания','datetimeRequired'],action==='change'?item.endsAt:undefined);
+   const name=action==='end'?'Завершить пробный период':action==='extend'?'Продлить пробный период':'Изменить дату окончания';
+   verified(name,action==='end'?[]:[ends],proof=>api('/business/trials/'+item.id,{method:'PUT',body:{
+    ...proof,version:item.version,action,...(action==='end'?{}:{endsAt:ends.get()})}}));
+  }
+ }
  async function plans(target) {
   const panel=layout('stack-sm',message('Загружаем тарифы…'));
   showAction('Тарифы бизнеса',()=>panel);
   try {
    const {items,testAssignments}=await api('/business/plans');
-   panel.replaceChildren(button('Добавить тариф',()=>editPlan(null,target),'primary'),
+   panel.replaceChildren(layout('toolbar',button('Добавить тариф',()=>editPlan(null,target),'primary'),
+    button('Пробные периоды',()=>trials(target))),
     ...items.map(plan=>layout('stack-sm',element('h3',{text:plan.name}),
      message('Версия '+plan.version+' · Публикаций в день: '+plan.postsPerDay+
       ' · Предложений на проверке: '+plan.pendingProposals+' · Экспорт: '+(plan.analyticsExport?'доступен':'отключён')),
