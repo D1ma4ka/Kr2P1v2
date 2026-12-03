@@ -115,8 +115,8 @@ function login() {
   view.replaceChildren(panel);
 }
 async function refresh(preferred=state.org) {
-  const {items,images,qr,qrStudio,tv,menuImport,networks,scheduling,menuDesign,reports}=await api('/organizations');
-  state.images=images;state.qr=qr;state.qrStudio=qrStudio;state.tv=tv;state.menuImport=menuImport;state.networks=networks;state.scheduling=scheduling;state.menuDesign=menuDesign;state.reports=reports;
+  const {items,images,qr,qrStudio,tv,menuImport,networks,scheduling,menuDesign,reports,pos}=await api('/organizations');
+  state.images=images;state.qr=qr;state.qrStudio=qrStudio;state.tv=tv;state.menuImport=menuImport;state.networks=networks;state.scheduling=scheduling;state.menuDesign=menuDesign;state.reports=reports;state.pos=pos;
   state.organizations=items;
   state.org=items.find(org=>equalsOrg(org,preferred))??items[0]??null;
   state.signedIn=true;

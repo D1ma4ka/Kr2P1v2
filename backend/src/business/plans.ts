@@ -6,8 +6,8 @@ import {ApiError,conflict} from '../http/errors.js';
 import {validDate} from '../checkins/queries.js';
 import {audit,card,lockOrganization,organizationFields,type Identity} from './access.js';
 
-const columns='code,version,name,publications,analytics_export AS "analyticsExport",posts_per_day AS "postsPerDay",pending_proposals AS "pendingProposals"';
-type Plan={code:string;version:number;name:string;publications:boolean;analyticsExport:boolean;postsPerDay:number;pendingProposals:number};
+const columns='code,version,name,publications,analytics_export AS "analyticsExport",posts_per_day AS "postsPerDay",pending_proposals AS "pendingProposals",pos_sync AS "posSync"';
+type Plan={code:string;version:number;name:string;publications:boolean;analyticsExport:boolean;postsPerDay:number;pendingProposals:number;posSync:boolean};
 
 export async function activePlan(db:pg.PoolClient,business:string) {
  const {rows:[assigned]}=await db.query<Plan&{endsAt:Date;startedAt:Date;assignmentKind:string}>(`SELECT ${columns},a.ends_at AS "endsAt",a.started_at AS "startedAt",a.assignment_kind AS "assignmentKind"
@@ -19,7 +19,7 @@ export async function activePlan(db:pg.PoolClient,business:string) {
  return {...free,endsAt:null,startedAt:null,assignmentKind:null};
 }
 
-export function requirePlanFeature(plan:Plan,feature:'publications'|'analyticsExport') {
+export function requirePlanFeature(plan:Plan,feature:'publications'|'analyticsExport'|'posSync') {
  if(!plan[feature]) throw new ApiError(403,'PLAN_FEATURE_DISABLED','Действующий тариф не включает эту функцию');
 }
 
@@ -28,16 +28,17 @@ export async function adminPlans(pool:pg.Pool) {
  return {items:rows};
 }
 
-export function savePlan(pool:pg.Pool,actor:AdminPrincipal,input:Plan,reason:string) {
+export function savePlan(pool:pg.Pool,actor:AdminPrincipal,input:Omit<Plan,'posSync'>&{posSync?:boolean},reason:string) {
  return transaction(pool,async db=>{
   await authorizeOperator(db,actor,'settings');
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,220055))',[input.code]);
-  const {rows:[old]}=await db.query('SELECT version FROM business_plan_versions WHERE code=$1 ORDER BY version DESC LIMIT 1',[input.code]);
+  const {rows:[old]}=await db.query('SELECT version,pos_sync FROM business_plan_versions WHERE code=$1 ORDER BY version DESC LIMIT 1',[input.code]);
   if((old?.version??0)!==input.version) throw conflict();
   const version=input.version+1;
-  await db.query(`INSERT INTO business_plan_versions(code,version,name,publications,analytics_export,posts_per_day,pending_proposals)
-   VALUES($1,$2,$3,$4,$5,$6,$7)`,[input.code,version,input.name.trim(),input.publications,input.analyticsExport,input.postsPerDay,input.pendingProposals]);
-  const change={...input,version};
+  const posSync=input.posSync??old?.pos_sync??false;
+  await db.query(`INSERT INTO business_plan_versions(code,version,name,publications,analytics_export,posts_per_day,pending_proposals,pos_sync)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[input.code,version,input.name.trim(),input.publications,input.analyticsExport,input.postsPerDay,input.pendingProposals,posSync]);
+  const change={...input,version,posSync};
   await auditOperator(db,actor,{action:'business.plan_saved',type:'business_plan',id:'00000000-0000-4000-8000-000000000055',reason,after:change});
   return change;
  });

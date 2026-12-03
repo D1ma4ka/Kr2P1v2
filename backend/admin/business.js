@@ -302,7 +302,8 @@ export function organizationReview(ui,{field,form,lookup}) {
     button('Пробные периоды',()=>trials(target))),
     ...items.map(plan=>layout('stack-sm',element('h3',{text:plan.name}),
      message('Версия '+plan.version+' · Публикаций в день: '+plan.postsPerDay+
-      ' · Предложений на проверке: '+plan.pendingProposals+' · Экспорт: '+(plan.analyticsExport?'доступен':'отключён')),
+      ' · Предложений на проверке: '+plan.pendingProposals+' · Экспорт: '+(plan.analyticsExport?'доступен':'отключён')+
+      ' · Кассовая синхронизация: '+(plan.posSync?'доступна':'отключена')),
      layout('toolbar',button('Изменить',()=>editPlan(plan,target)),
       testAssignments&&target&&button('Назначить на тестовом стенде',()=>assignPlan(plan,target))))));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
@@ -310,9 +311,9 @@ export function organizationReview(ui,{field,form,lookup}) {
  function editPlan(plan,target) {
   const inputs=[
    ['code','Код тарифа','required'],['name','Название','required'],['publications','Публикации','checkbox'],
-   ['analyticsExport','Экспорт аналитики','checkbox'],['postsPerDay','Публикаций в день','number'],
+   ['analyticsExport','Экспорт аналитики','checkbox'],['posSync','Синхронизация меню с кассой','checkbox'],['postsPerDay','Публикаций в день','number'],
    ['pendingProposals','Предложений на проверке','number'],['reason','Основание','memoRequired'],
-  ].map(item=>[item[0],field(item,plan?.[item[0]]??(['postsPerDay','pendingProposals'].includes(item[0])?0:null))]);
+  ].map(item=>[item[0],field(item,plan?.[item[0]]??(['postsPerDay','pendingProposals'].includes(item[0])?0:item[0]==='posSync'?false:null))]);
   if(plan) inputs[0][1].node.querySelector('input').readOnly=true;
   showAction('Изменить тариф',()=>form(inputs.map(([,input])=>input.node),async()=>{
    const {code:planCode,...values}=Object.fromEntries(inputs.map(([key,input])=>[key,input.get()]));

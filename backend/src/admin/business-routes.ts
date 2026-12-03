@@ -73,6 +73,17 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    return clean;
   });
  });
+ app.get(path+'/business/pos-status',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'settings');
+  const {rows}=await pool.query(`SELECT i.provider,i.enabled,count(DISTINCT i.id)::int AS integrations,
+    count(r.id) FILTER(WHERE r.state='applied')::int AS applied,count(r.id) FILTER(WHERE r.state='conflict')::int AS conflicts,
+    max(r.created_at) AS "latestRun"
+    FROM business_pos_integrations i JOIN business_verification_reviews b ON b.id=i.business_id
+    LEFT JOIN venues v ON v.id=b.venue_id LEFT JOIN business_pos_runs r ON r.integration_id=i.id
+      AND r.created_at>=now()-interval '30 days'
+    WHERE $1 OR (i.provider<>'fixture' AND NOT v.is_test) GROUP BY i.provider,i.enabled ORDER BY i.provider,i.enabled`,[allowTest]);
+  return {items:rows};
+ });
  app.get(path+'/business/report-operations',{schema:{hide:true}},async req=>{
   requireSection(await current(req),'settings');
   const [{rows:deliveries},{rows:[job]},{rows:[preferences]}]=await Promise.all([
@@ -212,11 +223,13 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
  });
  app.put<{Body:Omit<Parameters<typeof savePlan>[2],'code'>&Credentials&{reason:string;planCode:string}}>(path+'/business/plans',{
   schema:{hide:true,body:s.object({...proofFields,planCode,version,name:text(80),publications:{type:'boolean'},analyticsExport:{type:'boolean'},
-   postsPerDay:{type:'integer',minimum:0,maximum:100},pendingProposals:{type:'integer',minimum:0,maximum:100},reason:text(1500)})},
+   postsPerDay:{type:'integer',minimum:0,maximum:100},pendingProposals:{type:'integer',minimum:0,maximum:100},
+   posSync:{type:'boolean'},reason:text(1500)},['password','code','planCode','version','name','publications','analyticsExport',
+   'postsPerDay','pendingProposals','reason'])},
  },async req=>{
   const actor=await owner(req,req.body);
-  const {planCode:code,version,name,publications,analyticsExport,postsPerDay,pendingProposals,reason}=req.body;
-  return savePlan(pool,actor,{code,version,name,publications,analyticsExport,postsPerDay,pendingProposals},reason.trim());
+  const {planCode:code,version,name,publications,analyticsExport,postsPerDay,pendingProposals,posSync,reason}=req.body;
+  return savePlan(pool,actor,{code,version,name,publications,analyticsExport,postsPerDay,pendingProposals,...(posSync===undefined?{}:{posSync})},reason.trim());
  });
  app.put<{Params:BusinessIdentity;Body:Credentials&{planCode:string;version:number;endsAt:string;reason:string} }>(path+'/business/:kind/:id/plan',{
   schema:{hide:true,params:businessParams,body:s.object({...proofFields,planCode,version:s.version,endsAt:s.timestamp,reason:text(1500)})},

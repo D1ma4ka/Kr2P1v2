@@ -1,3 +1,4 @@
+import {posPanel} from '/business/pos.js';
 import {designPanel} from '/business/menu-design.js';
 import {menuImportPanel} from '/business/menu-import.js';
 
@@ -128,10 +129,11 @@ export function workspacePages(ui) {
     const source=draft??published;
     const sections=(source?.sections??[]).map(section=>({...section}));
     const items=(source?.items??[]).map(item=>({...item}));
-    const list=stack(), preview=card(heading('Предпросмотр')), results=stack(), designer=card(), imports=card(), appearance=card();
+    const list=stack(), preview=card(heading('Предпросмотр')), results=stack(), designer=card(), imports=card(), appearance=card(), pos=card();
     designer.hidden=true;
     imports.hidden=true;
     appearance.hidden=true;
+    pos.hidden=true;
     preview.hidden=true;
     const sectionName=input({maxLength:120});
     const q=input({maxLength:120,id:'position-search'});
@@ -213,6 +215,12 @@ export function workspacePages(ui) {
         }),
         published&&el('a',{className:'link-button',href:'/business/menu/'+org.id,target:'_blank',rel:'noopener',text:'Открыть публичное меню'}),
         published&&state.qr&&el('a',{className:'link-button',href:'/business/menu/'+org.id+'/qr',text:'Скачать QR-код'}),
+        state.pos&&editable(org)&&button('Синхронизация с кассой',action(async()=>{
+          if(!pos.hidden) { pos.hidden=true;return; }
+          if(!pos.childElementCount) await posPanel(ui,org,pos);
+          pos.hidden=false;
+          pos.scrollIntoView({block:'nearest'});
+        })),
         state.menuDesign&&editable(org)&&button('Оформление меню и TV',action(async()=>{
           if(!appearance.hidden) { appearance.hidden=true;return; }
           if(!appearance.childElementCount) await designPanel(ui,org,published,appearance);
@@ -236,7 +244,7 @@ export function workspacePages(ui) {
           if(designer.childElementCount) { designer.hidden=false;designer.scrollIntoView({block:'nearest'});return; }
           await qrDesigner(org,designer);
         })))),
-      preview,designer,tvPanel,appearance,imports,searchPanel,
+      preview,designer,tvPanel,appearance,imports,pos,searchPanel,
       card(heading('Разделы'),row(field('Название раздела',sectionName),button('Добавить раздел',()=>{
         const name=empty(sectionName);
         if(!name) { sectionName.focus();return; }

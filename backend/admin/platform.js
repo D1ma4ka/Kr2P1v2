@@ -1,7 +1,7 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
 const actionLabels={catalogSubmissions:'Новые предложения и исправления каталога',shopSales:'Новые покупки в магазине питомцев',
  comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации',
- tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX',businessNetworks:'Сети заведений',businessScheduling:'Планировщик публикаций бизнеса',businessMenuDesign:'Оформление меню и TV',businessReports:'Отчёты и просмотры меню бизнеса',businessTrials:'Пробные бизнес-тарифы'};
+ tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX',businessNetworks:'Сети заведений',businessScheduling:'Планировщик публикаций бизнеса',businessMenuDesign:'Оформление меню и TV',businessReports:'Отчёты и просмотры меню бизнеса',businessTrials:'Пробные бизнес-тарифы',businessPos:'Синхронизация меню с кассами'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const releaseTypes={optional:'Необязательное',recommended:'Рекомендуемое',required:'Обязательное'};
 const releasePackages={'ru.krapiva.app':'Основное приложение','ru.krapiva.app.debug':'Проверочная сборка',
@@ -59,6 +59,20 @@ export function platformTools(ui,{field,form}) {
     showAction(title,()=>body);
   }
 
+  async function posStatus() {
+    const panel=layout('stack-sm',message('Загружаем состояние…'));
+    showAction('Состояние кассовых интеграций',()=>panel);
+    try {
+      const {items}=await api('/business/pos-status');
+      const labels={file:'Файл CSV/XLSX',fixture:'Тестовый адаптер',iiko:'iiko',rkeeper:'r_keeper',quickresto:'Quick Resto'};
+      panel.replaceChildren(...items.map(item=>layout('stack-sm',
+        element('h3',{text:labels[item.provider]??item.provider}),
+        message((item.enabled?'Подключены':'Отключены')+' · '+item.integrations+' · сохранено за 30 дней: '+
+          item.applied+' · конфликтов: '+item.conflicts),
+        item.latestRun&&message('Последнее действие · '+timestamp(item.latestRun)))));
+      if(!items.length) panel.append(message('Активных и сохранённых подключений пока нет.'));
+    } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+  }
   async function reportStatus() {
     const panel=layout('stack-sm',message('Загружаем состояние…'));
     showAction('Доставка отчётов бизнеса',()=>panel);
@@ -97,6 +111,7 @@ export function platformTools(ui,{field,form}) {
     container.replaceChildren(card('Доступность функций',button('Изменить настройки',edit,'primary'),desc,actions),
       card('Версии приложения',button('Настроить Android-выпуск',editRelease),versions,releaseSummary),
       card('Отчёты бизнеса',button('Состояние доставки',reportStatus),message('Настройка доступности находится среди отдельных действий.')),
+      card('Кассовые интеграции',button('Состояние синхронизаций',posStatus)),
       card('История настроек',undefined,...(history.length?history.map(entry=>layout('check-row',
         element('span',{text:'Версия '+entry.version+' · '+timestamp(entry.createdAt)}),
         button('Восстановить',()=>confirmation('Восстановить настройки',

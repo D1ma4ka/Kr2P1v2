@@ -52,7 +52,8 @@ export function analyticsPages(ui) {
     return card(heading('Тариф · '+plan.name),notice&&text(notice,active&&trial.endsSoon?'badge':''),
       active&&text('Начало пробного периода '+dateLabel(trial.startedAt),'muted'),
       text('Публикации: '+(plan.publications?'до '+plan.postsPerDay+' в день':'недоступны')+
-        ' · предложения на проверке: до '+plan.pendingProposals+' · экспорт: '+(plan.analyticsExport?'доступен':'недоступен'),'muted'));
+        ' · предложения на проверке: до '+plan.pendingProposals+' · экспорт: '+(plan.analyticsExport?'доступен':'недоступен')+
+        (state.pos?' · кассовая синхронизация: '+(plan.posSync?'доступна':'недоступна'):''),'muted'));
   }
   async function overview(org,quick) {
     const data=await get(org,interval('7'));
