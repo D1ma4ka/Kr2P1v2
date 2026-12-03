@@ -250,8 +250,10 @@ jobs:
       - name: P12.7 consent, process crash and system ANR
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' }}
         run: |
-          python tools/p12/acceptance-diagnostics.py
-          node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt
+          result=0
+          python tools/p12/acceptance-diagnostics.py || result=1
+          node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
+          exit "$result"
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py

@@ -24,7 +24,7 @@ try {
       INSERT INTO users(email,display_name,password_hash,adult_confirmed_at,email_verified_at,handle)
       VALUES($1,'KraPet acceptance',$2,now(),now(),$3) RETURNING id
     `, [email, await hashPassword(password), 'p127qa_' + suffix])).rows[0].id;
-    await pool.query('INSERT INTO user_profiles(user_id) VALUES($1)', [owner]);
+    await pool.query('INSERT INTO user_profiles(user_id,intro_eligible) VALUES($1,false)', [owner]);
     await adopt(pool, owner, kind, 'KraPet ' + kind);
     owners.push(owner);
     accounts.push({email, password, kind});
