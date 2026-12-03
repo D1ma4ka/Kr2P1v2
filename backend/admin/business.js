@@ -165,6 +165,40 @@ export function organizationReview(ui,{field,form,lookup}) {
    if(!items.length) panel.append(message('Записей пока нет.'));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
  }
+ async function designPresets() {
+  const panel=layout('stack-sm',message('Загружаем шаблоны…'));
+  showAction('Шаблоны меню и TV',()=>panel);
+  try {
+   const {items}=await api('/business/menu-presets');
+   panel.replaceChildren(canDecide()&&button('Добавить шаблон',()=>edit(), 'primary'),
+    ...items.map(item=>layout('stack-sm',element('h3',{text:item.name}),
+     message(item.published?'Доступен в кабинете':'Скрыт'),canDecide()&&button('Изменить',()=>edit(item)))));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+  function edit(item) {
+   const defaults={primary:'#183128',accent:'#235b42',background:'#edf4ec',
+    font:'sans',density:'extended',category:'plain',texture:'plain'};
+   const descriptors=[
+    ['primary','Основной цвет, HEX','required'],['accent','Дополнительный цвет, HEX','required'],['background','Цвет фона, HEX','required'],
+    ['font','Типографика','select',{sans:'Без засечек',serif:'С засечками',condensed:'Узкий'}],
+    ['density','Плотность','select',{compact:'Компактное',extended:'Расширенное'}],
+    ['category','Категории меню','select',{plain:'Без рамки',line:'Линия',card:'Плашка'}],
+    ['texture','Фоновый узор','select',{plain:'Однотонный',grid:'Сетка',stripe:'Диагональ'}],
+   ].map(options=>[options[0],field(options,(item?.style??defaults)[options[0]])]);
+   const id=field(['id','Код латиницей','required'],item?.id);
+   if(item) id.node.querySelector('input').readOnly=true;
+   const name=field(['name','Название','required'],item?.name),published=field(['published','Доступен','checkbox'],item?.published);
+   const reason=field(['reason','Основание','memoRequired']);
+   showAction(item?.name??'Новый шаблон',()=>form([id.node,name.node,...descriptors.map(([,control])=>control.node),published.node,reason.node],
+    async()=>{
+     showAction('Подтвердите изменения шаблона',()=>proofForm('Шаблон появится в кабинете после публикации.','Подтвердить',async proof=>{
+      await api('/business/menu-presets/'+encodeURIComponent(id.get()),{method:'PUT',body:{...proof,name:name.get(),
+       version:item?.version??0,published:published.get(),reason:reason.get(),
+       style:Object.fromEntries(descriptors.map(([key,control])=>[key,control.get()]))}});
+      await designPresets();
+     }));
+    },'Продолжить'));
+  }
+ }
  async function publicationQueue() {
   const panel=layout('stack-sm',message('Загружаем очередь…'));
   const states={scheduled:'Запланирована',pending_review:'Ожидает модерации',published:'Опубликована',cancelled:'Отменена',failed:'Ошибка'};
@@ -257,7 +291,7 @@ export function organizationReview(ui,{field,form,lookup}) {
     }));
   },'Продолжить'));
  }
- return {canSee,inspect,claims,proposals,policy,plans,networks,publicationQueue};
+ return {canSee,inspect,claims,proposals,policy,plans,networks,publicationQueue,designPresets};
 
 
 

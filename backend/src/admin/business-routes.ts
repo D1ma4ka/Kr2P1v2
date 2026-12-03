@@ -1,3 +1,5 @@
+import {menuPresetId,menuStyleSchema,normalizedMenuStyle,type MenuStyle} from '../business/menu-design.js';
+import {catalogUuid} from './pet-editor.js';
 import type {MediaService} from '../media/service.js';
 import {adminPlans,assignTestPlan,savePlan} from '../business/plans.js';
 import {lockOrganization,organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
@@ -70,6 +72,32 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    return clean;
   });
  });
+ app.get(path+'/business/menu-presets',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'venues');
+  return {items:(await pool.query('SELECT id,name,version,published,style FROM business_menu_design_presets ORDER BY name,id')).rows};
+ });
+ app.put<{Params:{id:string};Body:Credentials&{name:string;version:number;published:boolean;style:MenuStyle;reason:string}}>(
+  path+'/business/menu-presets/:id',{
+   schema:{hide:true,params:s.object({id:menuPresetId}),body:s.object({...proofFields,name:text(100),version,
+     published:{type:'boolean'},style:menuStyleSchema,reason:text(1500)})},
+  },async req=>{
+   const actor=await owner(req,req.body);
+   return transaction(pool,async db=>{
+    await authorizeOperator(db,actor,'venues');
+    const {id}=req.params;
+    const {name,published,style,reason}=req.body;
+    if(name.includes('\0')) throw new ApiError(422,'INVALID_TEXT','Проверьте название шаблона');
+    const {rows:[before]}=await db.query('SELECT id,name,version,published,style FROM business_menu_design_presets WHERE id=$1 FOR UPDATE',[id]);
+    if((before?.version??0)!==req.body.version) throw conflict();
+    const {rows:[after]}=await db.query(`INSERT INTO business_menu_design_presets(id,name,published,style) VALUES($1,$2,$3,$4)
+      ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,published=EXCLUDED.published,style=EXCLUDED.style,
+        version=business_menu_design_presets.version+1 WHERE business_menu_design_presets.version=$5
+      RETURNING id,name,version,published,style`,[id,name.trim(),published,JSON.stringify(normalizedMenuStyle(style)),req.body.version]);
+    if(!after) throw conflict();
+    await auditOperator(db,actor,{action:'business.menu_preset.save',type:'business_menu_preset',id:catalogUuid(id),reason:reason.trim(),before,after});
+    return after;
+   });
+  });
  app.get(path+'/business/publication-queue',{schema:{hide:true}},async req=>{
   requireSection(await current(req),'events');
   const [{rows:items},{rows:[job]}]=await Promise.all([

@@ -115,3 +115,20 @@ th[scope=row] { font-weight: 560 }
   grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)) }
 .qr-designer input[type=color] { padding: 4px; cursor: pointer }
 .qr-artwork { display: block; width: min(100%,420px); max-height: 580px; object-fit: contain; margin-inline: auto }
+
+.design-preview { width: min(100%, 390px); min-height: 260px; margin-inline: auto; padding: 18px;
+  color: var(--preview-primary); background: var(--preview-background); border-radius: 12px;
+  font-family: var(--preview-font); gap: 8px; overflow-wrap: anywhere }
+.design-preview[data-screen="desktop"] { width: min(100%, 810px) }
+.design-preview[data-screen="tv"] { width: min(100%, 960px); min-height: 360px; align-content: start; font-size: 1.15em }
+.design-preview[data-texture="grid"] { background-image: linear-gradient(90deg, #7773 1px, transparent 1px),
+  linear-gradient(#7773 1px, transparent 1px); background-size: 2rem 2rem }
+.design-preview[data-texture="stripe"] { background-image: repeating-linear-gradient(135deg, transparent 0 2rem, #7773 2rem 2.06rem) }
+.design-position { display: flex; align-items: start; gap: .5rem; border-top: 1px solid var(--preview-accent); padding: 8px 0 }
+.design-position .stack { gap: .22rem }
+.design-position .menu-photo { width: 3.6rem; height: 2.7rem; object-fit: cover; border-radius: 6px }
+.design-preview .menu-logo { max-width: 70px; max-height: 50px; object-fit: contain }
+.design-label { width: fit-content; color: var(--preview-accent); font-weight: 650; font-size: .73em }
+.design-preview[data-density="compact"] .design-position { padding: .2rem 0 }
+.design-preview[data-category="card"] .design-label { border: 1px solid var(--preview-accent); border-radius: 6px; padding: .1em .45em }
+.design-preview[data-category="line"] .design-label { border-bottom: 1px solid var(--preview-accent) }

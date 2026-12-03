@@ -712,6 +712,7 @@ export function platformWorkflows(ui) {
         ['venues','breweries'].includes(section)&&business.canSee()&&button('Заявки бизнеса',business.claims),
         ['venues','breweries'].includes(section)&&session().role==='super_admin'&&button('Тарифы бизнеса',()=>business.plans()),
         section==='venues'&&business.canSee()&&button('Сети заведений',business.networks),
+        section==='venues'&&business.canSee()&&button('Шаблоны меню',business.designPresets),
         section==='events'&&button('Очередь публикаций',business.publicationQueue),
         section==='events'&&button('Предложения бизнеса',business.proposals),
         section==='events'&&session().role==='super_admin'&&button('Настройки публикаций бизнеса',business.policy),

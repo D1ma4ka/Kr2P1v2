@@ -3,6 +3,7 @@ const byId=id=>document.getElementById(id);
 const venue=byId('venue'),items=byId('items'),status=byId('status'),count=byId('pages');
 const logo=byId('logo'),qr=byId('qr'),menuCode=byId('menu-code');
 const fullscreen=byId('fullscreen');
+const menuFonts={sans:'system-ui,sans-serif',serif:'Georgia,serif',condensed:'"Arial Narrow",system-ui,sans-serif'};
 const endpoint=location.pathname.replace(/\/$/,'')+'/data';
 const cacheKey='krapiva-tv-v1:'+location.pathname.replace(/\/$/,'');
 const date=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -41,9 +42,15 @@ function persist(data) {
 }
 function renderItem(item,category) {
   const card=node('article',null,'position');
-  card.dataset.available=String(item.available);
+  if(item.available!=null) card.dataset.available=String(item.available);
   const title=node('div',null,'name');
   title.append(node('h2',item.name));
+  if(item.photo) {
+    const photo=node('img',null,'menu-photo');
+    photo.alt='';
+    photo.src=item.photo;
+    card.append(photo);
+  }
   if(item.price!=null&&item.currency) {
     const price=new Intl.NumberFormat('ru-RU',{style:'currency',currency:item.currency});
     title.append(node('p',price.format(item.price),'price'));
@@ -51,8 +58,9 @@ function renderItem(item,category) {
   const description=[item.breweryName,item.styleName,item.abv==null?null:number.format(item.abv)+' % ABV',
     item.ibu==null?null:number.format(item.ibu)+' IBU',item.volumeMl==null?null:number.format(item.volumeMl)+' мл',
     item.servingFormat,item.publicAverageRating==null?null:'★ '+number.format(item.publicAverageRating)].filter(Boolean);
-  card.append(node('p',category,'label'),title,node('p',description.join(' · '),'metadata'),
-    node('p',item.available?'В наличии':'Нет в наличии','status'));
+  card.append(node('p',category,'label'),title);
+  if(description.length) card.append(node('p',description.join(' · '),'metadata'));
+  if(item.available!=null) card.append(node('p',item.available?'В наличии':'Нет в наличии','status'));
   return card;
 }
 function render() {
@@ -67,7 +75,17 @@ function render() {
   }
   root.dataset.orientation=current.orientation;
   root.dataset.resolution=current.resolution;
-  document.documentElement.dataset.theme=current.theme;
+  const documentStyle=document.documentElement;
+  documentStyle.dataset.theme=current.theme;
+  const design=current.appearance;
+  if(design&&['primary','accent','background'].every(key=>/^#[a-f0-9]{6}$/i.test(design[key]))) {
+    documentStyle.dataset.appearance='';
+    documentStyle.dataset.density=design.density;
+    documentStyle.dataset.category=design.category;
+    documentStyle.dataset.texture=design.texture;
+    for(const key of ['primary','accent','background']) documentStyle.style.setProperty('--menu-'+key,design[key]);
+    documentStyle.style.setProperty('--menu-font',menuFonts[design.font]??menuFonts.sans);
+  } else delete documentStyle.dataset.appearance;
   venue.textContent=current.name;
   document.title='KraPiva TV · '+current.name;
   image(logo,current.logo);

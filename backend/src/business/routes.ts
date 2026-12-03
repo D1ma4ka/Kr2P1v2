@@ -1,6 +1,7 @@
 import {platformState} from '../admin/platform-settings.js';
 import {analyticsRoutes} from './analytics.js';
 import {communicationRoutes} from './communications.js';
+import {menuDesignRoutes} from './menu-design.js';
 import {schedulingRoutes} from './scheduling.js';
 import {networkRoutes} from './networks.js';
 import {menuImportRoutes} from './menu-import.js';
@@ -53,6 +54,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
  menuImportRoutes(app,pool,allowTest,orgPath,current);
  networkRoutes(app,pool,allowTest,orgPath,current);
  schedulingRoutes(app,pool,allowTest,orgPath,current);
+ menuDesignRoutes(app,pool,allowTest,orgPath,current,media);
  menuTvRoutes(app,pool,allowTest,origin,orgPath,await readFile(new URL('tv.html',assetRoot)),current,media);
  communicationRoutes(app,pool,allowTest,current,orgPath);
  analyticsRoutes(app,pool,allowTest,current,orgPath);
@@ -74,6 +76,8 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   ['/business/menu-import.js','menu-import.js','text/javascript'],
   ['/business/networks.js','networks.js','text/javascript'],
   ['/business/tv.css','tv.css','text/css'],
+  ['/business/menu-design.css','menu-design.css','text/css'],
+  ['/business/menu-design.js','menu-design.js','text/javascript'],
  ] as const) {
   const bytes=await readFile(new URL(file,assetRoot));
   app.get(url,{schema:hide},(_req,reply)=>reply.type(type+'; charset=utf-8').send(bytes));
@@ -99,7 +103,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   const user=await current(req);
   const [organizations,settings]=await Promise.all([accessibleOrganizations(pool,user,allowTest),platformState(pool)]);
   return {...organizations,images:!!media,qr:secure,qrStudio:settings.businessMenuQr&&!!qrStudioOrigin(origin,allowTest),
-    tv:settings.businessTv&&!!qrStudioOrigin(origin,allowTest),menuImport:settings.businessMenuImport,networks:settings.businessNetworks,scheduling:settings.businessScheduling};
+    tv:settings.businessTv&&!!qrStudioOrigin(origin,allowTest),menuImport:settings.businessMenuImport,networks:settings.businessNetworks,scheduling:settings.businessScheduling,menuDesign:settings.businessMenuDesign};
  });
  app.get<{Querystring:{kind:Kind;q:string}}>(base+'/directory',{schema:{...hide,querystring:s.object({kind:organizationKind,q:text(120)})}},
   async req=>{

@@ -4,31 +4,47 @@ import QRCode from 'qrcode';
 import * as s from '../http/schemas.js';
 import {notFound} from '../http/errors.js';
 import {readMenu} from '../menus/repository.js';
+import {enabledFields,menuAnonymous,menuPhotoIds,publishedDesign} from './menu-design.js';
 import {card} from './access.js';
 
 const replacements:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escaped=(value:string)=>value.replace(/[&<>"']/g,char=>replacements[char]!);
-type MenuItem={sectionId:string;name:string;breweryName:string;volumeMl:number|null;price:number|null;currency:string|null;available:boolean};
+type MenuItem={positionId:string;sectionId:string;name:string;breweryName:string;styleName:string|null;
+ abv:number|null;ibu:number|null;volumeMl:number|null;price:number|null;currency:string|null;available:boolean;publicAverageRating:number|null};
 export function publicMenus(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,origin:string) {
  const schema={hide:true,params:s.idParams};
  const path='/business/menu/:id';
  app.get<{Params:{id:string}}>(path,{schema},async(req,reply)=>{
   const id=req.params.id,org=await card(pool,{id,kind:'venue'},allowTest);
-  const {menu}=await readMenu(pool,'00000000-0000-0000-0000-000000000000',id,allowTest,'published',null,true);
+  const [{menu},design]=await Promise.all([readMenu(pool,menuAnonymous,id,allowTest,'published',null,true),publishedDesign(pool,id)]);
+  const fields=design?enabledFields(design):new Set(['brewery','volume','price','availability']);
+  const route='/business/menu/'+id.toLowerCase();
   if(!menu) throw notFound();
+  const photos=design?.photos?await menuPhotoIds(pool,id):new Map();
   const sections=menu.sections.map((section:{id:string;name:string})=>{
    const items=(menu.items as MenuItem[]).filter(item=>item.sectionId===section.id);
    if(!items.length) return '';
-   return `<section class="card"><h2>${escaped(section.name)}</h2>${items.map(item=>{
-    const price=item.price===null?'':new Intl.NumberFormat('ru',{style:'currency',currency:item.currency!}).format(item.price);
-    return `<article><h3>${escaped(item.name)}</h3><p class="muted">${escaped(item.breweryName)}${item.volumeMl?' · '+item.volumeMl+' мл':''}</p>
-     <p>${escaped(price)}${item.available?'':' · Сейчас нет в наличии'}</p></article>`;
+   return `<section class="card menu-category"><h2>${escaped(section.name)}</h2>${items.map(item=>{
+    const price=fields.has('price')&&item.price!==null?new Intl.NumberFormat('ru',{style:'currency',currency:item.currency!}).format(item.price):'';
+    const details=[fields.has('brewery')&&item.breweryName,fields.has('style')&&item.styleName,
+     fields.has('strength')&&item.abv!=null&&item.abv+' % ABV',fields.has('bitterness')&&item.ibu!=null&&item.ibu+' IBU',
+     fields.has('volume')&&item.volumeMl&&item.volumeMl+' мл',
+     fields.has('rating')&&item.publicAverageRating!=null&&'★ '+new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(item.publicAverageRating)]
+      .filter(Boolean).join(' · ');
+    const image=photos.has(item.positionId)?`<img class="menu-photo" loading="lazy" src="${route}/photos/${item.positionId}" alt="">`:'';
+    return `<article class="public-position">${image}<div><h3>${escaped(item.name)}</h3>${details?`<p class="muted">${escaped(details)}</p>`:''}
+     ${price||fields.has('availability')&&!item.available?`<p>${escaped(price)}${fields.has('availability')&&!item.available
+      ?(price?' · ':'')+'Сейчас нет в наличии':''}</p>`:''}</div></article>`;
    }).join('')}</section>`;
   }).join('');
-  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
+  const appearance=design?`data-appearance data-density="${escaped(design.style.density)}" data-category="${escaped(design.style.category)}" data-texture="${escaped(design.style.texture)}"`:'';
+  const skin=design?`<link rel="stylesheet" href="/business/menu-design.css"><link rel="stylesheet" href="${route}/appearance.css">`:'';
+  const logo=design?.logoId?`<img class="menu-logo" src="${route}/brand/${design.logoId}" alt="">`:'';
+  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru" ${appearance}><head><meta charset="utf-8">
    <meta name="viewport" content="width=device-width, initial-scale=1"><title>Меню · ${escaped(org.name)}</title>
-   <link rel="stylesheet" href="/business/style.css"></head><body><main class="public-menu stack">
-   <h1>${escaped(org.name)}</h1><p class="muted">Меню заведения</p>${sections||'<p>Позиции появятся после обновления меню.</p>'}
+   <link rel="stylesheet" href="/business/style.css">${skin}</head><body><main class="public-menu stack">
+   <header class="menu-heading">${logo}<div><p class="menu-brand muted">KraPiva · меню заведения</p><h1>${escaped(org.name)}</h1></div></header>
+   ${sections||'<p>Позиции появятся после обновления меню.</p>'}
    </main></body></html>`);
  });
  app.get<{Params:{id:string}}>(path+'/qr',{schema},async(req,reply)=>{

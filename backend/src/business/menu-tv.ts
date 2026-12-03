@@ -7,10 +7,10 @@ import {ApiError,conflict,notFound} from '../http/errors.js';
 import type {MediaService} from '../media/service.js';
 import {readMenu} from '../menus/repository.js';
 import {audit,card,roles,workspace,type Identity} from './access.js';
+import {enabledFields,menuAnonymous,menuPhotoIds,publishedDesign} from './menu-design.js';
 import {qrStudioOrigin} from './menu-qr.js';
 
 const publicRoot='/business/menu/:id/tv';
-const anonymous='00000000-0000-0000-0000-000000000000';
 const managers=['owner','manager'] as const;
 const columns=`revision,enabled,orientation,resolution,theme,interval_seconds AS "intervalSeconds",show_prices AS "showPrices"`;
 type Display={revision:number;enabled:boolean;orientation:'portrait'|'landscape';resolution:'1080p'|'2160p';
@@ -20,7 +20,7 @@ const defaults:Display={revision:0,enabled:false,orientation:'landscape',resolut
 const displaySchema=s.object({revision:{...s.version,minimum:0},enabled:{type:'boolean'},
   orientation:{type:'string',enum:['portrait','landscape']},resolution:{type:'string',enum:['1080p','2160p']},
   theme:{type:'string',enum:['light','dark']},intervalSeconds:{type:'integer',minimum:5,maximum:120},showPrices:{type:'boolean'}});
-type Item={sectionId:string;name:string;breweryName:string;styleName:string|null;abv:number|null;ibu:number|null;
+type Item={positionId:string;sectionId:string;name:string;breweryName:string;styleName:string|null;abv:number|null;ibu:number|null;
   volumeMl:number|null;servingFormat:string|null;price:number|null;currency:string|null;publicAverageRating:number|null;available:boolean};
 
 async function readSettings(db:pg.Pool|pg.PoolClient,id:string):Promise<Display> {
@@ -76,7 +76,7 @@ export function menuTvRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,
   }
   async function published(id:string) {
     const {venue,settings}=await display(id);
-    const {menu}=await readMenu(pool,anonymous,id,allowTest,'published',null,true);
+    const {menu}=await readMenu(pool,menuAnonymous,id,allowTest,'published',null,true);
     if(!menu) throw notFound();
     return {venue,settings,menu};
   }
@@ -87,17 +87,28 @@ export function menuTvRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,
   app.get<{Params:{id:string}}>(publicRoot+'/data',{schema:publicSchema},async req=>{
     const id=req.params.id;
     const {venue,settings,menu}=await published(id);
-    const logo=media?await cover(pool,id):null;
+    const design=await publishedDesign(pool,id),fields=enabledFields(design);
+    const logo=media&&!design?await cover(pool,id):null;
+    const photos=media&&design?.photos?await menuPhotoIds(pool,id):new Map();
+    const publicRoot='/business/menu/'+id.toLowerCase();
     const itemsBySection=new Map<string,object[]>();
     for(const item of menu.items as Item[]) {
       const items=itemsBySection.get(item.sectionId)??[];
       const {name,breweryName,styleName,abv,ibu,volumeMl,servingFormat,publicAverageRating,available}=item;
-      items.push({name,breweryName,styleName,abv,ibu,volumeMl,servingFormat,publicAverageRating,available,
-        ...(settings.showPrices?{price:item.price,currency:item.currency}:{})});
+      items.push({name,
+        ...(fields.has('brewery')?{breweryName}:{}),...(fields.has('style')?{styleName}:{}),
+        ...(fields.has('strength')?{abv}:{}),...(fields.has('bitterness')?{ibu}:{}),
+        ...(fields.has('volume')?{volumeMl,servingFormat}:{}),...(fields.has('rating')?{publicAverageRating}:{}),
+        ...(fields.has('availability')?{available}:{}),
+        ...(settings.showPrices&&fields.has('price')?{price:item.price,currency:item.currency}:{}),
+        ...(photos.has(item.positionId)?{photo:publicRoot+'/photos/'+item.positionId}:{}),
+      });
       itemsBySection.set(item.sectionId,items);
     }
-    const root='/business/menu/'+id.toLowerCase()+'/tv';
-    return {name:venue.name,logo:logo?root+'/logo/'+logo:null,qr:root+'/qr',updatedAt:menu.updatedAt,
+    const root=publicRoot+'/tv';
+    const appearance=design?.style??null;
+    return {name:venue.name,logo:design?.logoId?publicRoot+'/brand/'+design.logoId:logo?root+'/logo/'+logo:null,
+      qr:root+'/qr',updatedAt:menu.updatedAt,appearance,
       orientation:settings.orientation,resolution:settings.resolution,theme:settings.theme,
       intervalSeconds:settings.intervalSeconds,sections:menu.sections.map((section:{id:string;name:string})=>
         ({name:section.name,items:itemsBySection.get(section.id)??[]})).filter((section:{items:object[]})=>section.items.length)};
@@ -115,6 +126,6 @@ export function menuTvRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,
     const {id,asset}=req.params;
     await display(id);
     if(asset!==await cover(pool,id)) throw notFound();
-    return reply.type('image/jpeg').send(await media.get(anonymous,asset,true));
+    return reply.type('image/jpeg').send(await media.get(menuAnonymous,asset,true));
   });
 }

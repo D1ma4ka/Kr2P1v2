@@ -1,0 +1,37 @@
+:root[data-appearance] {
+  --ink: var(--menu-primary);
+  --muted: var(--menu-primary);
+  --green: var(--menu-accent);
+  --highlight: var(--menu-accent);
+  --notice: var(--menu-accent);
+  --line: color-mix(in srgb,var(--menu-primary) 27%,var(--menu-background));
+  --edge: var(--line);
+  --bg: var(--menu-background);
+  --background: var(--menu-background);
+  --surface: color-mix(in srgb,var(--menu-background) 96%,var(--menu-accent));
+  --card: var(--surface);
+  font-family: var(--menu-font,system-ui,sans-serif);
+}
+:root[data-appearance][data-texture="grid"] body {
+  background-image: linear-gradient(90deg, var(--line) 1px, transparent 1px),
+    linear-gradient(var(--line) 1px, transparent 1px);
+  background-size: 4rem 4rem;
+}
+:root[data-appearance][data-texture="stripe"] body {
+  background-image: repeating-linear-gradient(135deg, transparent 0 2.8rem, var(--line) 2.8rem 2.87rem);
+}
+.menu-heading { display: flex; align-items: center; gap: .8rem }
+.menu-brand { font-size: .79em; font-weight: 650 }
+.menu-logo { display: block; width: clamp(54px,12vw,110px); height: clamp(42px,8vw,82px); object-fit: contain }
+.public-position { display: flex; gap: .7rem; align-items: start; padding-block: .45rem }
+.public-position + .public-position { border-top: 1px solid var(--line) }
+.menu-photo { width: clamp(56px,14vw,105px); aspect-ratio: 4 / 3; object-fit: cover; border-radius: .4rem }
+[data-appearance][data-density="compact"] .public-position { padding-block: .2rem }
+[data-appearance][data-density="compact"] .menu-category { gap: .32rem }
+[data-appearance][data-category="line"] .menu-category > h2 { border-bottom: 2px solid var(--menu-accent); padding-bottom: .35rem }
+[data-appearance][data-category="card"] .menu-category > h2,
+[data-appearance][data-category="card"] .position .label { width: fit-content; border: 1px solid var(--menu-accent); padding: .18em .5em; border-radius: .4em }
+[data-appearance][data-category="line"] .position .label { border-bottom: 1px solid var(--menu-accent); width: fit-content }
+.position:has(.menu-photo) { position: relative; padding-inline-end: 4.65rem; min-height: 3.65rem }
+.position .menu-photo { position: absolute; inset: .4rem .42rem auto auto; width: 3.8rem; height: 2.85rem }
+[data-appearance][data-density="compact"] .position { padding: .33rem .44rem }
