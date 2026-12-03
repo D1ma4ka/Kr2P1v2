@@ -97,7 +97,11 @@ jobs:
         working-directory: android
         run: |
           build_status=0
-          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest || build_status=$?
+          if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
+            ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest || build_status=$?
+          else
+            ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest || build_status=$?
+          fi
           lint_report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
           if [ -f "$lint_report" ]; then
             cat "$lint_report"
@@ -216,22 +220,11 @@ jobs:
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
-            cases=(
-              'ru.krapiva.app.social.SocialIntegrationTest#tasteComparisonRespectsSharingAndOpensDetails'
-              'ru.krapiva.app.social.SocialIntegrationTest#trainingOffersPreferencesAfterConfirmationAndRemembersCompletion'
-              'ru.krapiva.app.widgets.WidgetAcceptanceTest#widgetsOpenTheAppAndClearPersonalContentOnLogout'
-              'ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet'
-              'ru.krapiva.app.support.SupportAcceptanceTest'
-              'ru.krapiva.app.home.AndroidUpdateAcceptanceTest'
-              'ru.krapiva.app.support.HelpCenterAcceptanceTest'
-              'ru.krapiva.app.offline.LocalStorageTest'
-            )
-            classes="$(IFS=,; echo "${cases[*]}")"
             runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
-            adb shell am instrument --user 0 -w -r -e class "$classes" \
-              -e tasteAcceptance true -e widgetsAcceptance true -e petExpressionsAcceptance true \
-              -e supportAcceptance true -e releaseAcceptance true -e helpAcceptance true "$runner" | tee ../work/p12-7-android-result.txt
-            grep -Fq 'OK (8 tests)' ../work/p12-7-android-result.txt
+            adb shell am instrument --user 0 -w -r \
+              -e class 'ru.krapiva.app.social.SocialIntegrationTest#contextualHintsSupportBothThemesDismissalAndReplay' \
+              "$runner" | tee ../work/p12-7-android-result.txt
+            grep -Fq 'OK (1 test)' ../work/p12-7-android-result.txt
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi

@@ -225,6 +225,110 @@ class SocialIntegrationTest {
         }
     }
 
+    @Test fun contextualHintsSupportBothThemesDismissalAndReplay() {
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        val context = instrumentation.targetContext
+        AccountStore(context).use { it.clear() }
+        val model = ru.krapiva.app.account.AccountViewModel(context.applicationContext as android.app.Application)
+        val theme = mutableStateOf(ru.krapiva.app.designsystem.ThemeMode.LIGHT)
+        compose.setContent { KraPivaTheme(mode = theme.value) { ru.krapiva.app.account.AccountApp(model) } }
+
+        fun waitFor(label: String) = compose.waitUntil(20_000) {
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+        }
+        fun tap(label: String) {
+            waitFor(label)
+            val target = compose.onNodeWithText(label)
+            if (!target.isDisplayed()) target.performScrollTo()
+            target.assertIsEnabled().performClick()
+        }
+        fun settings() = model.navigate(ru.krapiva.app.account.AccountScreen.SETTINGS)
+        fun checkHint(id: String, hint: String, control: String, open: () -> Unit) {
+            compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.LIGHT; open() }
+            waitFor(hint)
+            val card = compose.onNodeWithText(hint)
+            if (!card.isDisplayed()) card.performScrollTo()
+            card.assertIsDisplayed()
+            TestEvidence.screenshot("p12-7-hint-$id-light.png")
+            compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.DARK }
+            card.assertIsDisplayed()
+            TestEvidence.screenshot("p12-7-hint-$id-dark.png")
+            tap("Понятно")
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
+            waitFor(control)
+            val target = compose.onNodeWithText(control)
+            if (!target.isDisplayed()) target.performScrollTo()
+            target.assertIsDisplayed()
+            compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.HOME) }
+        }
+
+        try {
+            compose.waitUntil(20_000) { !model.state.value.busy }
+            compose.runOnIdle { model.login(fixture.getString("email"), fixture.getString("password")) }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.profile != null }
+            if (runBlocking { model.api.json("v1/me/experience").getBoolean("offerIntro") }) {
+                waitFor("Знакомство с KraPiva")
+                tap("Пропустить")
+                compose.waitUntil(20_000) { !model.state.value.busy &&
+                    compose.onAllNodesWithText("Знакомство с KraPiva").fetchSemanticsNodes().isEmpty() }
+            }
+            compose.runOnIdle(::settings)
+            tap("Перезапустить подсказки")
+            waitFor("Подсказки снова включены.")
+
+            checkHint("privacy", "Настрой видимость профиля и отдельно выбери, кто видит новые записи дневника.",
+                "Видимость профиля и фото", ::settings)
+            checkHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.", "Фильтры и разделы") {
+                model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
+            }
+            checkHint("scanner", "Без камеры введи цифры штрихкода в поле ниже.", "Сканер штрихкода", model::openScanner)
+            checkHint("editor", "Оценка необязательна. Для незаконченной записи доступна кнопка «Сохранить черновик на устройстве».",
+                "Оценка 0,25–5 · пусто = без оценки") { model.openDiary("new") }
+            checkHint("collections", "Дай подборке имя, затем добавляй в неё позиции из каталога.",
+                "Добавить позиции из каталога") { model.openDiary("COLLECTIONS") }
+            checkHint("places", "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.", "Фильтры") {
+                model.navigate(ru.krapiva.app.account.AccountScreen.VENUES)
+            }
+            checkHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.", "Обновить") {
+                model.navigate(ru.krapiva.app.account.AccountScreen.PROFILE)
+            }
+            checkHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.", "Лента") {
+                model.navigate(ru.krapiva.app.account.AccountScreen.SOCIAL)
+            }
+
+            runBlocking {
+                if (model.api.json("v1/pets/state").optJSONObject("pet") == null) {
+                    model.api.json("v1/pets/adopt", "POST",
+                        JSONObject().put("definitionId", "starter_nettle").put("name", "KraPet QA"))
+                }
+            }
+            checkHint("pet-room", "Нажми на питомца в комнате. Одежду можно поменять через гардероб.", "Магазин") {
+                model.navigate(ru.krapiva.app.account.AccountScreen.PETS)
+            }
+            compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
+            tap("Магазин")
+            checkHint("pet-shop", "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.", "Магазин") {}
+
+            val catalogHint = "Ищи по названию или открой фильтры по стилю и пивоварне."
+            fun catalog() = model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
+            compose.runOnIdle(::catalog)
+            waitFor("Фильтры и разделы")
+            compose.onNodeWithText(catalogHint).assertDoesNotExist()
+            compose.runOnIdle(::settings)
+            tap("Перезапустить подсказки")
+            compose.runOnIdle(::catalog)
+            waitFor(catalogHint)
+            compose.runOnIdle(::settings)
+            tap("Пропустить подсказки")
+            waitFor("Подсказки скрыты.")
+            compose.runOnIdle(::catalog)
+            waitFor("Фильтры и разделы")
+            compose.onNodeWithText(catalogHint).assertDoesNotExist()
+        } finally {
+            runBlocking { model.api.clear() }
+        }
+    }
+
     @Test fun brewerySubscriptionPersistsAndCanBeManaged() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val account = register("P10.9 Подписки")
