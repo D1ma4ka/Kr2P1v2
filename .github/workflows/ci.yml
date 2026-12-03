@@ -232,6 +232,7 @@ jobs:
       - name: P12.7 widget and pet acceptance
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' }}
         run: |
+          node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           node --env-file=.env tools/p12/acceptance-pets.mjs
           adb push work/p12-pets-fixture.json /data/local/tmp/p12-pets-fixture.json
           runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner

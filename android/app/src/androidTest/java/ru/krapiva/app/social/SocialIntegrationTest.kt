@@ -293,7 +293,7 @@ class SocialIntegrationTest {
             checkHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.", "Обновить") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.PROFILE)
             }
-            checkHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.", "Лента") {
+            checkHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.", "Подписки") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.SOCIAL)
             }
 

@@ -66,6 +66,8 @@ def close_error():
     return True
 
 
+if adb("shell", "getprop", "ro.kernel.qemu") != "1":
+    raise RuntimeError("The controlled failures require the isolated CI emulator")
 adb("shell", "settings", "put", "global", "show_first_crash_dialog", "0")
 launch()
 crash()

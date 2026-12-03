@@ -13,7 +13,8 @@ try {
   const {email: widgetEmail} = JSON.parse(await readFile('work/p4-android.json', 'utf8'));
   const widget = (await pool.query('SELECT id FROM users WHERE email=$1', [widgetEmail])).rows[0];
   const owners = [widget.id];
-  await adopt(pool, widget.id, 'starter_nettle', 'KraPet Widget QA');
+  const existing = await pool.query("SELECT 1 FROM kra_pets WHERE user_id=$1 AND origin='starter'", [widget.id]);
+  if (existing.rowCount === 0) await adopt(pool, widget.id, 'starter_nettle', 'KraPet Widget QA');
   const accounts = [];
   for (const kind of kinds) {
     const suffix = randomUUID().replaceAll('-', '').slice(0, 12);

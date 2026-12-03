@@ -34,14 +34,20 @@ class DiagnosticsAcceptanceTest {
             compose.waitUntil(25_000) { model.state.value.profile != null && !model.state.value.busy }
         }
         compose.runOnIdle { model.navigate(AccountScreen.SETTINGS) }
-        val consent = isToggleable() and hasAnySibling(hasText("Отправлять обезличенные данные о сбоях"))
-        compose.waitUntil(20_000) { compose.onAllNodes(consent, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        val toggle = compose.onNode(consent, useUnmergedTree = true)
-        if (!toggle.isDisplayed()) toggle.performScrollTo()
-        toggle.assertIsOff().performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodes(consent and isOn(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        val label = compose.onNodeWithText("Отправлять обезличенные данные о сбоях")
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Отправлять обезличенные данные о сбоях").fetchSemanticsNodes().isNotEmpty()
         }
+        if (!label.isDisplayed()) label.performScrollTo()
+        val y = label.fetchSemanticsNode().boundsInRoot.center.y
+        val switches = compose.onAllNodes(isToggleable(), useUnmergedTree = true)
+        val index = switches.fetchSemanticsNodes().indices.single { candidate ->
+            val bounds = switches[candidate].fetchSemanticsNode().boundsInRoot
+            y > bounds.top && y < bounds.bottom
+        }
+        val toggle = switches[index]
+        toggle.assertIsOff().performClick()
+        compose.waitUntil(10_000) { isOn().matches(toggle.fetchSemanticsNode()) }
     }
 
     @Test fun stallMainThreadForSystemAnr() {
