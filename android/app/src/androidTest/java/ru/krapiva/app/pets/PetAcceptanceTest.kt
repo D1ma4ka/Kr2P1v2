@@ -137,6 +137,54 @@ class PetAcceptanceTest {
         assertEquals(adopted.getJSONArray("inventory").length(),after.getJSONArray("inventory").length())
     }
 
+    @Test fun allFiveExpressivePetsKeepWardrobeAndRoomDuringReactions() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val accounts = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p12-pets-fixture.json")
+        ).use { org.json.JSONArray(String(it.readBytes())) }
+        assertEquals(5, accounts.length())
+        lateinit var model: AccountViewModel
+        compose.runOnIdle { model = ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(20_000) { !model.state.value.busy }
+
+        for (index in 0 until accounts.length()) {
+            val user = accounts.getJSONObject(index)
+            val kind = user.getString("kind")
+            compose.runOnIdle { model.login(user.getString("email"), user.getString("password")) }
+            compose.waitUntil(30_000) { !model.state.value.busy && model.state.value.profile != null }
+            val before = runBlocking {
+                val wardrobe = mapOf(
+                    "head" to "baseball_cap", "face" to "round_glasses", "wrist" to "field_watch",
+                    "torso_base" to "crew_tee", "torso_outer" to if (index % 2 == 0) "linen_shirt" else "hoodie",
+                    "legs" to "blue_jeans", "footwear" to "sneakers",
+                )
+                for ((slot, definition) in wardrobe + ("floor_left" to "green_fern")) {
+                    val item = model.api.json("v1/pets/purchase", "POST",
+                        JSONObject().put("definitionId", definition).put("requestId", UUID.randomUUID().toString()))
+                    val route = if (slot == "floor_left") "decor" else "wear"
+                    model.api.json("v1/pets/$route/$slot", "PUT", JSONObject().put("itemId", item.getString("itemId")))
+                }
+                model.api.json("v1/pets/state")
+            }
+            assertEquals(kind, before.getJSONObject("pet").getString("definitionId"))
+            compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
+            awaitPet(equipped = 7, itemName = if (index % 2 == 0) "Рубашка" else "Худи")
+            reveal(tag("kra-room")).assertIsDisplayed()
+            TestEvidence.screenshot("p12-7-$kind-neutral.png")
+            clickText("Погладить питомца")
+            awaitText("Любопытство")
+            awaitTag("pet-phrase")
+            reveal(tag("kra-room")).assertIsDisplayed()
+            TestEvidence.screenshot("p12-7-$kind-reaction.png")
+            val after = runBlocking { model.api.json("v1/pets/state") }
+            for (field in listOf("balance", "inventory", "equipped", "decor")) {
+                assertEquals("$kind $field", before.get(field).toString(), after.get(field).toString())
+            }
+            compose.runOnIdle { model.logout() }
+            compose.waitUntil(30_000) { !model.state.value.busy && model.state.value.profile == null }
+        }
+    }
+
     @Test fun realRoomCatalogWalletAndPartnerReward() {
         val device=InstrumentationRegistry.getInstrumentation()
         val data=ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json"))

@@ -282,8 +282,9 @@ class SocialIntegrationTest {
                 model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
             }
             checkHint("scanner", "Без камеры введи цифры штрихкода в поле ниже.", "Сканер штрихкода", model::openScanner)
+            val editorPosition = runBlocking { model.api.json("v1/positions/${fixture.getString("positionId")}") }
             checkHint("editor", "Оценка необязательна. Для незаконченной записи доступна кнопка «Сохранить черновик на устройстве».",
-                "Оценка 0,25–5 · пусто = без оценки") { model.openDiary("new") }
+                "Оценка 0,25–5 · пусто = без оценки") { model.openDiary("new", editorPosition) }
             checkHint("collections", "Дай подборке имя, затем добавляй в неё позиции из каталога.",
                 "Добавить позиции из каталога") { model.openDiary("COLLECTIONS") }
             checkHint("places", "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.", "Фильтры") {
@@ -307,7 +308,7 @@ class SocialIntegrationTest {
             }
             compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
             tap("Магазин")
-            checkHint("pet-shop", "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.", "Магазин") {}
+            checkHint("pet-shop", "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.", "KraShop") {}
 
             val catalogHint = "Ищи по названию или открой фильтры по стилю и пивоварне."
             fun catalog() = model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)

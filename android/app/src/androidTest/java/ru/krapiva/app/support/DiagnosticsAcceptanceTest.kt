@@ -1,0 +1,54 @@
+package ru.krapiva.app.support
+
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.krapiva.app.MainActivity
+import ru.krapiva.app.account.AccountScreen
+import ru.krapiva.app.account.AccountViewModel
+
+@RunWith(AndroidJUnit4::class)
+class DiagnosticsAcceptanceTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun grantConsent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json")
+        ).use { JSONObject(String(it.readBytes())) }
+        lateinit var model: AccountViewModel
+        compose.runOnIdle { model = ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(25_000) { !model.state.value.busy }
+        if (model.state.value.profile == null) {
+            compose.runOnIdle { model.login(fixture.getString("email"), fixture.getString("password")) }
+            compose.waitUntil(25_000) { model.state.value.profile != null && !model.state.value.busy }
+        }
+        compose.runOnIdle { model.navigate(AccountScreen.SETTINGS) }
+        val consent = isToggleable() and hasAnySibling(hasText("Отправлять обезличенные данные о сбоях"))
+        compose.waitUntil(20_000) { compose.onAllNodes(consent, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val toggle = compose.onNode(consent, useUnmergedTree = true)
+        if (!toggle.isDisplayed()) toggle.performScrollTo()
+        toggle.assertIsOff().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(consent and isOn(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun stallMainThreadForSystemAnr() {
+        compose.waitForIdle()
+        Handler(Looper.getMainLooper()).post { SystemClock.sleep(45_000) }
+        android.util.Log.i("P127Acceptance", "ANR stall scheduled")
+        SystemClock.sleep(60_000)
+        error("Android did not terminate the stalled app")
+    }
+}

@@ -220,6 +220,7 @@ jobs:
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
+            adb shell pm grant ru.krapiva.app.debug android.permission.CAMERA
             runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
             adb shell am instrument --user 0 -w -r \
               -e class 'ru.krapiva.app.social.SocialIntegrationTest#contextualHintsSupportBothThemesDismissalAndReplay' \
@@ -228,6 +229,28 @@ jobs:
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
+      - name: P12.7 widget and pet acceptance
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' }}
+        run: |
+          node --env-file=.env tools/p12/acceptance-pets.mjs
+          adb push work/p12-pets-fixture.json /data/local/tmp/p12-pets-fixture.json
+          runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
+          result=0
+          cases=(
+            'ru.krapiva.app.widgets.WidgetAcceptanceTest#widgetsOpenTheAppAndClearPersonalContentOnLogout'
+            'ru.krapiva.app.pets.PetAcceptanceTest#allFiveExpressivePetsKeepWardrobeAndRoomDuringReactions'
+          )
+          for scenario in "${cases[@]}"; do
+            log="work/p12-7-${scenario##*#}.txt"
+            adb shell am instrument --user 0 -w -r -e class "$scenario" -e widgetsAcceptance true "$runner" | tee "$log"
+            grep -Fq 'OK (1 test)' "$log" || result=1
+          done
+          exit "$result"
+      - name: P12.7 consent, process crash and system ANR
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' }}
+        run: |
+          python tools/p12/acceptance-diagnostics.py
+          node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
@@ -255,7 +278,7 @@ jobs:
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
             work/screenshots/
-            work/p12-7-android-result.txt
+            work/p12-7-*.txt
           retention-days: 7
       - name: Stop isolated test services
         if: always()

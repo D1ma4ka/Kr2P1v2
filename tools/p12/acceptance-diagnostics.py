@@ -1,0 +1,126 @@
+"""Controlled app-process failures on the isolated Android CI emulator."""
+import json
+import re
+import subprocess
+import time
+
+PACKAGE = "ru.krapiva.app.debug"
+RUNNER = PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"
+TEST = "ru.krapiva.app.support.DiagnosticsAcceptanceTest"
+LOG = "work/p12-7-diagnostics-result.txt"
+
+
+def execute(*command, check=True):
+    return subprocess.run(command, capture_output=True, text=True, timeout=50, check=check).stdout.strip()
+
+
+def adb(*args, check=True):
+    return execute("adb", *args, check=check)
+
+
+def trace(message):
+    print(message, flush=True)
+    with open(LOG, "a", encoding="utf-8") as stream:
+        stream.write(message + "\n")
+
+
+def await_value(action, timeout, description):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = action()
+        if value:
+            return value
+        time.sleep(1)
+    raise RuntimeError(description)
+
+
+def count(kind):
+    return int(execute("docker", "compose", "exec", "-T", "db", "psql", "-U",
+                       "krapiva_owner", "-d", "krapiva", "-Atc",
+                       f"SELECT count(*) FROM support_failure_events WHERE kind='{kind}'"))
+
+
+def queue():
+    value = adb("shell", "run-as", PACKAGE, "cat", "no_backup/anonymous-diagnostics.json", check=False)
+    return json.loads(value).get("events", []) if value else []
+
+
+def launch():
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/ru.krapiva.app.MainActivity")
+
+
+def crash():
+    started = adb("shell", "pidof", PACKAGE)
+    adb("shell", "am", "crash", PACKAGE)
+    await_value(lambda: adb("shell", "pidof", PACKAGE, check=False) != started, 15, "crash did not stop the app process")
+
+
+def close_error():
+    adb("shell", "uiautomator", "dump", "/data/local/tmp/p127-error.xml", check=False)
+    xml = adb("shell", "cat", "/data/local/tmp/p127-error.xml", check=False)
+    match = re.search(r'resource-id="android:aerr_close"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if not match:
+        return False
+    x1, y1, x2, y2 = map(int, match.groups())
+    adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+    return True
+
+
+adb("shell", "settings", "put", "global", "show_first_crash_dialog", "0")
+launch()
+crash()
+assert not queue() and count("crash") == 0
+trace("Crash without consent produced no report")
+adb("shell", "am", "force-stop", PACKAGE)
+result = adb("shell", "am", "instrument", "-w", "-r", "-e", "class", TEST + "#grantConsent", RUNNER)
+if "OK (1 test)" not in result:
+    raise RuntimeError(result)
+launch()
+time.sleep(4)
+try:
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    crash()
+    saved = await_value(queue, 15, "crash event was not persisted")
+    crash_event = next(item for item in saved if item["kind"] == "crash")
+    assert set(crash_event) == {"id", "kind", "section", "appVersion", "osVersion", "exceptionType", "frames", "time"}
+    assert not any("shell-induced crash" in json.dumps(item) for item in saved)
+    launch()
+    time.sleep(4)
+    assert any(item["id"] == crash_event["id"] for item in queue()) and count("crash") == 0
+    trace("Crash persisted across offline restart with only allowlisted fields")
+finally:
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+await_value(lambda: count("crash") == 1 and not any(item["kind"] == "crash" for item in queue()), 35,
+            "network restoration did not flush the saved report")
+time.sleep(2)
+crash()
+launch()
+await_value(lambda: count("crash") == 2, 35, "second crash did not flush after restart")
+trace("Offline and online restarts delivered exactly two crash events")
+
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "settings", "put", "global", "show_first_crash_dialog", "0")
+adb("shell", "settings", "put", "secure", "anr_show_background", "1")
+with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
+    runner = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "class",
+                               TEST + "#stallMainThreadForSystemAnr", RUNNER], stdout=log, stderr=subprocess.STDOUT)
+    try:
+        await_value(lambda: "ANR stall scheduled" in adb("logcat", "-d", "-s", "P127Acceptance:I"),
+                    25, "instrumentation did not stall the main thread")
+        adb("shell", "input", "tap", "120", "160", check=False)
+        await_value(lambda: "am_anr" in adb("logcat", "-b", "events", "-d", "-s", "am_anr") and
+                    PACKAGE in adb("logcat", "-b", "events", "-d", "-s", "am_anr"), 20,
+                    "Android did not record an application-not-responding event")
+        if runner.poll() is None:
+            await_value(close_error, 20, "Android ANR dialog did not offer to close the stalled process")
+        runner.wait(timeout=20)
+    finally:
+        if runner.poll() is None:
+            runner.terminate()
+launch()
+await_value(lambda: count("anr") == 1, 35, "historical ANR was not delivered after restart")
+adb("shell", "am", "force-stop", PACKAGE)
+launch()
+time.sleep(5)
+assert count("crash") == 2 and count("anr") == 1
+trace("System ANR delivered once; relaunch did not duplicate stored events")
