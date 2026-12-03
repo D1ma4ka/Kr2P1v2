@@ -2,12 +2,13 @@ name: Foundation checks
 on:
   push:
     branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade]
-    paths: ['android/**', 'backend/**', '.github/workflows/ci.yml']
+    paths: ['android/**', 'backend/**', 'tools/p12/**', '.github/workflows/ci.yml']
   pull_request:
     paths:
       - 'android/**'
       - 'assets/**'
       - 'scripts/**'
+      - 'tools/p12/**'
       - '.github/**'
       - '.gitignore'
       - '.gitattributes'
@@ -47,7 +48,7 @@ jobs:
           fi
           if [[ "$EVENT_NAME" == workflow_dispatch || ( "$EVENT_NAME" == push && "$GITHUB_REF_NAME" != p12/experience-business-upgrade ) ]]; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
+          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ tools/p12/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
             echo 'android=false' >> "$GITHUB_OUTPUT"
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"

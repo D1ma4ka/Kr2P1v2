@@ -139,6 +139,7 @@ with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
             runner.terminate()
 await_value(lambda: re.search(r"reason=(?:6 \(ANR\)|ANR)", adb("shell", "dumpsys", "activity", "exit-info", PACKAGE)),
             20, "Android exit history did not classify the termination as ANR")
+trace("Android exit history classified the process termination as ANR")
 launch()
 await_value(lambda: count("anr") == 1, 35, "historical ANR was not delivered after restart")
 adb("shell", "am", "force-stop", PACKAGE)
