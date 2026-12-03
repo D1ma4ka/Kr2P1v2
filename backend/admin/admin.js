@@ -1,16 +1,17 @@
 import {platformWorkflows,reportPriorityLabels} from './workflows.js';
 import {apiMetricLabels,downloadCsv} from './platform.js';
+import {helpTools} from './help.js';
 import {supportTools} from './support.js';
 const titles = {
   overview:'Главная', analytics:'Аналитика', users:'Пользователи', catalog:'Каталог пива',
   breweries:'Пивоварни', venues:'Заведения', reports:'Жалобы', corrections:'Исправления каталога', proposals:'Предложения пива',
   events:'Мероприятия', badges:'Достижения', pets:'Питомцы', wallet:'KrapiCoin', status:'Состояние сервисов',
-  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда', settings:'Настройки платформы', announcements:'Объявления',support:'Ошибки и обратная связь',
+  maintenance:'Технические работы', advanced:'Расширенные настройки', audit:'Журнал действий', team:'Команда', settings:'Настройки платформы', announcements:'Объявления',support:'Ошибки и обратная связь',help:'Справка и предложения',
 };
 const groups = [
   ['', ['overview','analytics']],
   ['Платформа', ['users','catalog','breweries','venues','events','badges','pets','wallet']],
-  ['Модерация', ['reports','corrections','proposals','support']],
+  ['Модерация', ['reports','corrections','proposals','support','help']],
   ['Управление', ['announcements','status','maintenance','settings','team','audit','advanced']],
 ];
 const roleLabels = {
@@ -780,6 +781,7 @@ async function render(notification) {
     else if (target==='settings') await work.platform.settings(container,latest,signal);
     else if (target==='announcements') await work.platform.announcements(container,latest,signal);
     else if (target==='support') await support.page(container,latest,signal);
+    else if (target==='help') await help.page(container,latest,signal);
     else if (target==='wallet') await work.shop.walletPage(container,latest,signal);
     else if (target==='team') await team(container,latest,signal);
     else if (target==='audit') await audit(container,latest,signal);
@@ -897,6 +899,7 @@ window.addEventListener('hashchange',()=>{
   if (session) main.focus();
 });
 
+const help = helpTools({element,layout,button,message,card,api,proofForm,showAction,actionDialog});
 const support = supportTools({element,layout,button,message,card,api,proofForm,showAction,actionDialog,session:()=>session});
 const work = platformWorkflows({element,layout,button,submit,message,link,api,card,proofForm,showAction,actionDialog,
   session:()=>session,render});

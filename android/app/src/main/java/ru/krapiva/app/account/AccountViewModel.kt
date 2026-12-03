@@ -20,7 +20,7 @@ import ru.krapiva.app.places.DiscoveryCity
 import androidx.compose.runtime.mutableStateOf
 import java.io.IOException
 
-enum class AccountScreen { RESTORING, WELCOME, LOGIN, REGISTER, VERIFY, FORGOT, RESET, PROFILE, SUBSCRIPTIONS, PROFILE_QR, EDIT, SETTINGS, CATALOG, DIARY, SOCIAL, HOME, VENUES, BADGES, PETS, PET_GUIDE }
+enum class AccountScreen { RESTORING, WELCOME, LOGIN, REGISTER, VERIFY, FORGOT, RESET, PROFILE, SUBSCRIPTIONS, PROFILE_QR, EDIT, SETTINGS, CATALOG, DIARY, SOCIAL, HOME, VENUES, BADGES, PETS, PET_GUIDE, HELP }
 data class AccountState(
     val authEmail: String = "", val screen: AccountScreen = AccountScreen.RESTORING, val busy: Boolean = false,
     val error: String? = null, val notice: String? = null, val profile: JSONObject? = null,

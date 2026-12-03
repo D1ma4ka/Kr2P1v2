@@ -256,6 +256,37 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             }
         } }
     }
+    var helpAvailable by remember(owner) { mutableStateOf(true) }
+    var suggestionsAvailable by remember(owner) { mutableStateOf(false) }
+    LaunchedEffect(owner) {
+        if (owner == null) return@LaunchedEffect
+        try {
+            val configuration = model.api.catalogGet("v1/client-settings").first
+            if (configuration.has("helpCenter")) helpAvailable = configuration.getBoolean("helpCenter")
+            suggestionsAvailable = configuration.optBoolean("helpCenter")
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+        }
+    }
+    if (state.screen == AccountScreen.HELP && authenticated) {
+        ru.krapiva.app.support.HelpCenter(model.api, suggestionsAvailable, { model.navigate(AccountScreen.SETTINGS) }) {
+            when (it) {
+                "home" -> model.openHome()
+                "settings" -> model.navigate(AccountScreen.SETTINGS)
+                "profile" -> model.navigate(AccountScreen.PROFILE)
+                "diary" -> model.openDiary()
+                "newCheckin" -> model.openDiary("new")
+                "catalog" -> model.navigate(AccountScreen.CATALOG)
+                "scanner" -> model.openScanner()
+                "collections" -> model.openDiary("COLLECTIONS")
+                "social" -> model.openSocial()
+                "places" -> model.openVenues()
+                "pets" -> model.navigate(AccountScreen.PETS)
+                "badges" -> model.navigate(AccountScreen.BADGES)
+            }
+        }
+        return
+    }
     if(state.screen in setOf(AccountScreen.VENUES,AccountScreen.BADGES) && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
             if (state.screen == AccountScreen.VENUES) {
@@ -359,7 +390,10 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 state.error?.let {
                     val message = if (!authenticated) visibleAuthError(it) else it
                     Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
-                    if (authenticated && state.screen != AccountScreen.SETTINGS) FeedbackEntry(model.api)
+                    if (authenticated && state.screen != AccountScreen.SETTINGS) {
+                        if (helpAvailable) TextButton({ model.navigate(AccountScreen.HELP) }) { Text("Помощь и поддержка") }
+                        FeedbackEntry(model.api)
+                    }
                 }
                 LocalUpdateNotice.current?.takeIf { it.mandatory }?.let { RecommendedUpdateNotice(it) }
                 state.notice?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -375,11 +409,11 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                             profileLink?.let { ProfileLink(it, invitationId) })
                         AccountScreen.PROFILE -> Profile(state, model)
                         AccountScreen.EDIT -> ProfileEditor(state, model)
-                        AccountScreen.SETTINGS -> Settings(state, model) {
+                        AccountScreen.SETTINGS -> Settings(state, model, helpAvailable) {
                             savedScreens.removeState("pets-${state.profile?.optString("userId")}-true")
                             model.navigate(AccountScreen.PET_GUIDE)
                         }
-                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE, AccountScreen.PROFILE_QR, AccountScreen.SUBSCRIPTIONS -> Unit
+                        AccountScreen.CATALOG, AccountScreen.DIARY, AccountScreen.SOCIAL, AccountScreen.HOME, AccountScreen.VENUES, AccountScreen.BADGES, AccountScreen.PETS, AccountScreen.PET_GUIDE, AccountScreen.PROFILE_QR, AccountScreen.SUBSCRIPTIONS, AccountScreen.HELP -> Unit
                     }
                 }
             }
@@ -585,7 +619,7 @@ private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optS
     Link("Настройки аккаунта", !state.busy) { model.navigate(AccountScreen.SETTINGS) }
 }
 private fun visibilityLabel(value: String) = when(value) { "public" -> "Все пользователи"; "friends" -> "Друзья"; else -> "Только я" }
-@Composable private fun Settings(state: AccountState, model: AccountViewModel, openPetGuide: () -> Unit) {
+@Composable private fun Settings(state: AccountState, model: AccountViewModel, helpAvailable: Boolean, openPetGuide: () -> Unit) {
     var deleteDialog by remember { mutableStateOf(false) }
     var licenses by remember {mutableStateOf(false)}
     val licenseContext = androidx.compose.ui.platform.LocalContext.current
@@ -723,6 +757,9 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     if (state.error != null || state.offline) ClearLocalAction("Очистить данные на этом телефоне",!state.busy,model::clearLocally)
     Link("Запросить удаление аккаунта", !state.busy) { deleteDialog = true }
     Text("Помощь", style = MaterialTheme.typography.titleLarge)
+    if (helpAvailable) OutlinedButton({ model.navigate(AccountScreen.HELP) }, Modifier.fillMaxWidth()) {
+        Text("Помощь и поддержка")
+    }
     FeedbackEntry(model.api, offerConsent = true)
     Text("О приложении", style = MaterialTheme.typography.titleLarge)
     Text("KraPiva ${BuildConfig.VERSION_NAME}")

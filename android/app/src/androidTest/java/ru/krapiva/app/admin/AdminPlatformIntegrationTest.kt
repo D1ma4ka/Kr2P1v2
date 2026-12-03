@@ -31,7 +31,7 @@ import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.diary.CheckinTagNotifications
 import ru.krapiva.app.home.RecommendedUpdateNotice
-import ru.krapiva.app.home.rememberRecommendedBuild
+import ru.krapiva.app.home.rememberAndroidUpdate
 import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.moderation.ReportQuestions
 import ru.krapiva.app.offline.PlatformAnnouncements
@@ -108,9 +108,8 @@ class AdminPlatformIntegrationTest {
                 } else Column {
                     if (showTags.value) CheckinTagNotifications(api) { }
                     else {
-                        val build = rememberRecommendedBuild(api)
-                        var dismissed by remember { mutableStateOf(false) }
-                        if (build != null && !dismissed) RecommendedUpdateNotice(build) { dismissed = true }
+                        val update = rememberAndroidUpdate(api, 0)
+                        if (update != null) RecommendedUpdateNotice(update)
                         ReportAction(api, "photo", photoId, buttonLabel = "Пожаловаться на фото")
                         ReportQuestions(api)
                         PlatformAnnouncements(api)

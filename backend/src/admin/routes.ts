@@ -8,6 +8,7 @@ import {proofFields as credentials,teamRoutes} from './team-routes.js';
 import {readFile,readdir} from 'node:fs/promises';
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 import type pg from 'pg';
+import {adminHelpRoutes} from '../help/admin.js';
 import {adminSupportRoutes} from '../support/admin.js';
 import type {AdminConfig} from './config.js';
 import type {AccountMailer} from '../mail/accounts.js';
@@ -64,6 +65,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
     ['/admin/business.js', 'business.js', 'text/javascript; charset=utf-8'],
     ['/admin/platform.js', 'platform.js', 'text/javascript; charset=utf-8'],
     ['/admin/support.js', 'support.js', 'text/javascript; charset=utf-8'],
+    ['/admin/help.js', 'help.js', 'text/javascript; charset=utf-8'],
     ['/admin/pet-shop.js', 'pet-shop.js', 'text/javascript; charset=utf-8'],
     ['/admin/badge-rules.js', 'badge-rules.js', 'text/javascript; charset=utf-8'],
     ['/admin/partner-campaigns.js', 'partner-campaigns.js', 'text/javascript; charset=utf-8'],
@@ -167,6 +169,7 @@ export async function adminRoutes(app: FastifyInstance, config: AdminConfig, poo
   importRoutes(app,path,pool,config.totpKey,current);
   contentRoutes(app,path,pool,config.totpKey,allowTest,current);
   adminSupportRoutes(app,path,pool,config.totpKey,current,config.timezone,media);
+  adminHelpRoutes(app,path,pool,config.totpKey,current,media);
   platformRoutes(app,path,pool,config.totpKey,config.timezone,allowTest,current,queryDates,flushMeasurements);
   businessRoutes(app,path,pool,config.totpKey,allowTest,current,enableTestPlans,media);
 

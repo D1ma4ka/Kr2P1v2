@@ -33,10 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.catalog.text
@@ -187,22 +185,7 @@ private fun FeedbackForm(api: AccountApi, close: (Boolean) -> Unit) {
                 persist(draft())
                 val image = screenshot
                 if (image != null && !report.getBoolean("hasScreenshot")) {
-                    val type = context.contentResolver.getType(image) ?: "image/jpeg"
-                    require(type in setOf("image/jpeg", "image/png", "image/webp"))
-                    val bytes = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(image)?.use { source ->
-                            val maximum = 8 * 1024 * 1024
-                            val buffer = java.io.ByteArrayOutputStream()
-                            val chunk = ByteArray(8192)
-                            var count = source.read(chunk)
-                            while (count >= 0 && buffer.size() + count <= maximum) {
-                                buffer.write(chunk, 0, count)
-                                count = source.read(chunk)
-                            }
-                            require(count < 0 && buffer.size() > 0) { "Размер изображения должен быть до 8 МБ." }
-                            buffer.toByteArray()
-                        } ?: error("Изображение недоступно.")
-                    }
+                    val (bytes, type) = readFeedbackImage(context.contentResolver, image)
                     api.bytes("v1/me/feedback/$id/screenshot", "POST", bytes, type)
                 }
                 releaseImage(image)

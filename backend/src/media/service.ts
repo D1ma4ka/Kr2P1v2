@@ -9,6 +9,7 @@ import { transaction } from '../db/pool.js';
 import { ApiError, conflict, notFound } from '../http/errors.js';
 import {requirePublishing} from '../moderation/restrictions.js';
 import {publishedEvent} from '../discovery/visibility.js';
+import {helpEnabled,lockIdeas} from '../help/routes.js';
 import {assertFeedbackScreenshot} from '../support/routes.js';
 import {attachVenuePhoto,galleryVenue} from '../venues/photos.js';
 import type { Storage } from './storage.js';
@@ -44,6 +45,24 @@ export class MediaService {
  async getFeedbackScreenshot(report:string) {
   const {rows:[asset]}=await this.pool.query(`SELECT a.storage_key FROM support_reports r
    JOIN media_assets a ON a.id=r.screenshot_id AND a.owner_id=r.user_id WHERE r.id=$1 AND a.deleted_at IS NULL`,[report]);
+  if(!asset?.storage_key) throw notFound();
+  return this.storage.get(asset.storage_key);
+ }
+ async uploadIdeaImage(owner:string,idea:string,input:Buffer,contentType:string) {
+  return this.store(input,contentType,async(db,stored)=>{
+   await helpEnabled(db);
+   const [row]=await lockIdeas(db,[idea]);
+   if(row?.author_id!==owner) throw notFound();
+   if(row.status!=='reviewing'||row.published||row.merged_into||row.image_id) throw conflict();
+   const asset=await this.insertUserImage(db,owner,stored);
+   await db.query("UPDATE media_assets SET moderation_status='hidden' WHERE id=$1",[asset.id]);
+   await db.query('UPDATE improvement_ideas SET image_id=$2,version=version+1 WHERE id=$1',[idea,asset.id]);
+   return asset;
+  });
+ }
+ async getIdeaImage(idea:string) {
+  const {rows:[asset]}=await this.pool.query(`SELECT a.storage_key FROM improvement_ideas i
+   JOIN media_assets a ON a.id=i.image_id AND a.owner_id=i.author_id WHERE i.id=$1 AND a.deleted_at IS NULL`,[idea]);
   if(!asset?.storage_key) throw notFound();
   return this.storage.get(asset.storage_key);
  }
