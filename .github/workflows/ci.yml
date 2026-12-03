@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       android: ${{ steps.changes.outputs.android }}
+      p12_diagnostics_only: ${{ steps.changes.outputs.p12_diagnostics_only }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -39,6 +40,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          if [[ "$EVENT_NAME" == push && "$GITHUB_REF_NAME" == p12/experience-business-upgrade ]] &&
+             ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- tools/p12/acceptance-diagnostics.py tools/p12/acceptance-diagnostics-admin.mjs &&
+             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ backend/ assets/ tools/p12/acceptance-pets.mjs; then
+            echo 'p12_diagnostics_only=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$EVENT_NAME" == workflow_dispatch || ( "$EVENT_NAME" == push && "$GITHUB_REF_NAME" != p12/experience-business-upgrade ) ]]; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
           elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
@@ -214,11 +220,14 @@ jobs:
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
       - name: Real Android HTTP SQL SMTP catalog camera and motion UI acceptance
         id: ui
+        env:
+          P12_DIAGNOSTICS_ONLY: ${{ needs.changed-components.outputs.p12_diagnostics_only }}
         working-directory: android
         run: |
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if [ "$P12_DIAGNOSTICS_ONLY" = true ]; then exit 0; fi
             adb shell appwidget grantbind --package ru.krapiva.app.debug --user 0
             adb shell pm grant ru.krapiva.app.debug android.permission.CAMERA
             runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
@@ -230,7 +239,7 @@ jobs:
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
       - name: P12.7 widget and pet acceptance
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' && needs.changed-components.outputs.p12_diagnostics_only != 'true' }}
         run: |
           node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           node --env-file=.env tools/p12/acceptance-pets.mjs

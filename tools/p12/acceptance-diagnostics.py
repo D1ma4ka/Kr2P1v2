@@ -49,11 +49,21 @@ def launch():
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/ru.krapiva.app.MainActivity")
 
 
+def process_crashes():
+    records = adb("logcat", "-b", "events", "-d", "-s", "am_crash")
+    return sum(PACKAGE in line for line in records.splitlines())
+
+
 def crash():
     started = adb("shell", "pidof", PACKAGE)
+    before = process_crashes()
     adb("shell", "am", "crash", PACKAGE)
-    await_value(lambda: adb("shell", "pidof", PACKAGE, check=False) != started, 15, "crash did not stop the app process")
-
+    await_value(lambda: process_crashes() > before, 25, "Android did not record the controlled crash")
+    # The framework may keep the crashed process alive while its dialog is visible.
+    # The app's handler has already persisted the event before Android reports the crash.
+    if adb("shell", "pidof", PACKAGE, check=False) == started:
+        adb("shell", "am", "force-stop", PACKAGE)
+    await_value(lambda: adb("shell", "pidof", PACKAGE, check=False) != started, 15, "crash process did not exit")
 
 def close_error():
     adb("shell", "uiautomator", "dump", "/data/local/tmp/p127-error.xml", check=False)

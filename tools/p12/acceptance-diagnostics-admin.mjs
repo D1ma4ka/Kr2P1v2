@@ -25,7 +25,8 @@ try {
     await page.getByLabel('Пароль', {exact: true}).fill(password);
     await page.getByLabel('Код из приложения', {exact: true}).fill(factorCode(factor, Math.floor(Date.now()/30_000)));
     await page.getByRole('button', {name: 'Войти', exact: true}).click();
-    await page.getByRole('link', {name: 'Ошибки и обратная связь', exact: true}).click();
+    await page.getByRole('navigation', {name: 'Основное меню'})
+      .getByRole('link', {name: 'Ошибки и обратная связь', exact: true}).click();
     await page.getByRole('button', {name: 'Автоматические отчёты', exact: true}).click();
     const response = await page.request.get(origin + '/admin/api/support/failures?period=7&status=new');
     assert.equal(response.status(), 200);
