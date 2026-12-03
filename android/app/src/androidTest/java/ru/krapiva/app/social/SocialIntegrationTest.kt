@@ -41,6 +41,7 @@ class SocialIntegrationTest {
             c.requestMethod = method;c.connectTimeout = 10_000;c.readTimeout = 15_000
             token?.let { c.setRequestProperty("Authorization","Bearer $it") }
             c.setRequestProperty("Idempotency-Key",UUID.randomUUID().toString())
+            c.setRequestProperty("X-KraPiva-Version-Code",ru.krapiva.app.BuildConfig.VERSION_CODE.toString())
             val payload = body ?: if(method in setOf("PUT","DELETE"))JSONObject()else null
             payload?.let { c.doOutput = true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use { stream -> stream.write(it.toString().toByteArray()) } }
             val status = c.responseCode
