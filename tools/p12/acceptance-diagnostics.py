@@ -107,15 +107,21 @@ with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
     runner = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "class",
                                TEST + "#stallMainThreadForSystemAnr", RUNNER], stdout=log, stderr=subprocess.STDOUT)
     try:
-        await_value(lambda: "ANR stall scheduled" in adb("logcat", "-d", "-s", "P127Acceptance:I"),
-                    25, "instrumentation did not stall the main thread")
-        adb("shell", "input", "tap", "120", "160", check=False)
-        await_value(lambda: "am_anr" in adb("logcat", "-b", "events", "-d", "-s", "am_anr") and
-                    PACKAGE in adb("logcat", "-b", "events", "-d", "-s", "am_anr"), 20,
-                    "Android did not record an application-not-responding event")
-        if runner.poll() is None:
-            await_value(close_error, 20, "Android ANR dialog did not offer to close the stalled process")
-        runner.wait(timeout=20)
+        await_value(lambda: "ANR receiver ready" in adb("logcat", "-d", "-s", "P127Acceptance:I"),
+                    25, "instrumentation did not register the test receiver")
+        broadcast = subprocess.Popen(
+            ["adb", "shell", "am", "broadcast", "-f", "0x10000000",
+             "-a", "ru.krapiva.app.ACCEPTANCE_ANR", "-p", PACKAGE], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            await_value(lambda: PACKAGE in adb("logcat", "-b", "events", "-d", "-s", "am_anr"), 35,
+                        "Android did not record the foreground broadcast timeout")
+            trace("Android recorded a system ANR for the test process")
+            await_value(lambda: runner.poll() is not None or close_error(), 20,
+                        "Android did not close the stalled process")
+            runner.wait(timeout=20)
+        finally:
+            if broadcast.poll() is None:
+                broadcast.terminate()
     finally:
         if runner.poll() is None:
             runner.terminate()

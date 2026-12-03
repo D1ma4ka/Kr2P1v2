@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -243,22 +244,33 @@ class SocialIntegrationTest {
             target.assertIsEnabled().performClick()
         }
         fun settings() = model.navigate(ru.krapiva.app.account.AccountScreen.SETTINGS)
+        fun screenshotHint(id: String, dark: Boolean) {
+            val palette = if (dark) ru.krapiva.app.designsystem.Dark else ru.krapiva.app.designsystem.Light
+            val wanted = palette.secondaryContainer.toArgb()
+            val suffix = if (dark) "dark" else "light"
+            TestEvidence.screenshot("p12-7-hint-$id-$suffix.png") { frame ->
+                (frame.height / 10 until frame.height * 9 / 10 step 4).any { row ->
+                    frame.getPixel(frame.width / 2, row) == wanted
+                }
+            }
+        }
         fun checkHint(id: String, hint: String, control: String, open: () -> Unit) {
             compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.LIGHT; open() }
             waitFor(hint)
             val card = compose.onNodeWithText(hint)
             if (!card.isDisplayed()) card.performScrollTo()
             card.assertIsDisplayed()
-            TestEvidence.screenshot("p12-7-hint-$id-light.png")
+            screenshotHint(id, dark = false)
             compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.DARK }
             card.assertIsDisplayed()
-            TestEvidence.screenshot("p12-7-hint-$id-dark.png")
+            screenshotHint(id, dark = true)
             tap("Понятно")
             compose.waitUntil(10_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
             waitFor(control)
             val target = compose.onNodeWithText(control)
             if (!target.isDisplayed()) target.performScrollTo()
             target.assertIsDisplayed()
+            if (id == "scanner") tap("Назад")
             compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.HOME) }
         }
 

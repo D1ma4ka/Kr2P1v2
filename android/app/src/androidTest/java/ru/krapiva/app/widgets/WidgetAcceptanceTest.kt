@@ -38,6 +38,7 @@ import ru.krapiva.app.designsystem.Light
 import ru.krapiva.app.designsystem.ThemeMode
 import ru.krapiva.app.designsystem.ThemePreference
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(AndroidJUnit4::class)
 class WidgetAcceptanceTest {
@@ -62,21 +63,22 @@ class WidgetAcceptanceTest {
             ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
                 .use { it.readBytes() }
         }
-        fun hostWidget(provider: Class<*>, heightDp: Int = 160): AppWidgetHostView {
+        fun hostWidget(provider: Class<*>, heightDp: Int = 160, widthDp: Int = 220): AppWidgetHostView {
             var view: AppWidgetHostView? = null
             compose.runOnIdle {
                 val id = host.allocateAppWidgetId()
                 ids += id
                 assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(activity, provider), Bundle().apply {
-                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 220)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
                     putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
                 }))
                 val info = manager.getAppWidgetInfo(id)
                 assertEquals("Widget must not register periodic polling", 0, info.updatePeriodMillis)
                 view = host.createView(activity, id, info)
-                val height = (heightDp * activity.resources.displayMetrics.density).toInt()
-                activity.addContentView(view,
-                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height, Gravity.CENTER))
+                val density = activity.resources.displayMetrics.density
+                val width = (widthDp * density).toInt()
+                val height = (heightDp * density).toInt()
+                activity.addContentView(view, FrameLayout.LayoutParams(width, height, Gravity.CENTER))
                 hostView = view
                 WidgetViews.refresh(activity)
             }
@@ -88,6 +90,15 @@ class WidgetAcceptanceTest {
                 hostView = null
             }
         }
+        fun color(view: AppWidgetHostView) =
+            (view.findViewById<View>(R.id.widget_root)?.background as? ColorDrawable)?.color
+
+        fun theme(widget: AppWidgetHostView, mode: ThemeMode) {
+            val palette = if (mode == ThemeMode.DARK) Dark else Light
+            compose.runOnIdle { preference.select(mode); WidgetViews.refresh(activity) }
+            compose.waitUntil(15_000) { color(widget) == palette.surface.toArgb() }
+        }
+
         fun widgetText(view: AppWidgetHostView, id: Int) = view.findViewById<TextView>(id)?.text?.toString().orEmpty()
 
         try {
@@ -100,11 +111,14 @@ class WidgetAcceptanceTest {
             compose.waitUntil(20_000) { model.state.value.profile != null && !model.state.value.busy }
 
             compose.runOnIdle { preference.select(ThemeMode.LIGHT) }
-            val quick = hostWidget(QuickActionsWidget::class.java, 128)
+            val quick = hostWidget(QuickActionsWidget::class.java, 128, 158)
             compose.waitUntil(15_000) { quick.findViewById<TextView>(R.id.widget_collections)?.hasOnClickListeners() == true }
             val quickButtons = listOf(R.id.widget_scanner, R.id.widget_checkin, R.id.widget_collections, R.id.widget_room)
             compose.runOnIdle { quickButtons.forEach { assertTrue(quick.findViewById<View>(it).hasOnClickListeners()) } }
+            theme(quick, ThemeMode.LIGHT)
             TestEvidence.screenshot("p12-7-widget-actions.png")
+            theme(quick, ThemeMode.DARK)
+            TestEvidence.screenshot("p12-7-widget-actions-dark.png")
             compose.runOnIdle { quick.findViewById<TextView>(R.id.widget_collections).performClick() }
             removeWidgetView()
             compose.waitUntil(15_000) { compose.onAllNodesWithText("Личные подборки").fetchSemanticsNodes().isNotEmpty() }
@@ -125,11 +139,15 @@ class WidgetAcceptanceTest {
                 }
                 compose.waitUntil(15_000) { widgetText(statistics, R.id.widget_secondary).contains("Synthetic Android Второе") }
                 assertFalse(widgetText(statistics, R.id.widget_secondary).contains("Тёмный Ёж"))
+                theme(statistics, ThemeMode.LIGHT)
                 TestEvidence.screenshot("p12-7-widget-statistics.png")
+                theme(statistics, ThemeMode.DARK)
+                TestEvidence.screenshot("p12-7-widget-statistics-dark.png")
+                theme(statistics, ThemeMode.LIGHT)
 
             } finally { removeWidgetView() }
 
-            val compactStats = hostWidget(PersonalStatsWidget::class.java, 110)
+            val compactStats = hostWidget(PersonalStatsWidget::class.java, 110, 158)
             compose.waitUntil(15_000) {
                 widgetText(compactStats, R.id.widget_title) == "Моя статистика" &&
                     compactStats.findViewById<View>(R.id.widget_secondary)?.visibility == View.GONE
@@ -148,7 +166,7 @@ class WidgetAcceptanceTest {
                 model.api.editLocalDocument(WIDGET_MOOD) { it.put("petId", pet.getString("id")).put("mood", "Любопытство") }
                 pet
             }
-            val compactPet = hostWidget(PetHomeWidget::class.java, 112)
+            val compactPet = hostWidget(PetHomeWidget::class.java, 112, 158)
             compose.waitUntil(15_000) {
                 widgetText(compactPet, R.id.widget_title) == pet.getString("name") &&
                     widgetText(compactPet, R.id.widget_primary).contains("Любопытство") &&
@@ -156,24 +174,31 @@ class WidgetAcceptanceTest {
             }
             removeWidgetView()
 
-            val largePet = hostWidget(PetHomeWidget::class.java, 180)
-            fun rootColor() = (largePet.findViewById<View>(R.id.widget_root)?.background as? ColorDrawable)?.color
+            val largePet = hostWidget(PetHomeWidget::class.java, 180, 280)
             compose.waitUntil(15_000) {
                 widgetText(largePet, R.id.widget_secondary).startsWith("Одежда") &&
                     largePet.findViewById<View>(R.id.widget_pet_art)?.visibility == View.VISIBLE &&
-                    rootColor() == Light.surface.toArgb()
+                    color(largePet) == Light.surface.toArgb()
             }
             TestEvidence.screenshot("p12-7-widget-pet-light.png")
-            compose.runOnIdle { preference.select(ThemeMode.DARK); WidgetViews.refresh(activity) }
-            compose.waitUntil(15_000) { rootColor() == Dark.surface.toArgb() }
+            theme(largePet, ThemeMode.DARK)
             TestEvidence.screenshot("p12-7-widget-pet-dark.png")
+            runBlocking {
+                model.api.editLocalDocument(WIDGET_MOOD) { it.put("mood", "Удовлетворение") }
+            }
+            compose.waitUntil(15_000) {
+                widgetText(largePet, R.id.widget_primary).contains("Удовлетворение")
+            }
 
             val connectivity = activity.getSystemService(ConnectivityManager::class.java)
             try {
                 shell("cmd connectivity airplane-mode enable")
                 compose.waitUntil(20_000) { connectivity.activeNetwork == null }
-                compose.runOnIdle { WidgetViews.refresh(activity) }
-                compose.waitUntil(15_000) { widgetText(largePet, R.id.widget_secondary).startsWith("Одежда") }
+                val refreshed = AtomicBoolean(false)
+                compose.runOnIdle { WidgetViews.refresh(activity) { refreshed.set(true) } }
+                compose.waitUntil(15_000) {
+                    refreshed.get() && widgetText(largePet, R.id.widget_secondary).startsWith("Одежда")
+                }
                 TestEvidence.screenshot("p12-7-widget-pet-offline.png")
             } finally {
                 shell("cmd connectivity airplane-mode disable")
@@ -185,11 +210,14 @@ class WidgetAcceptanceTest {
                 compose.onAllNodesWithText(pet.getString("name")).fetchSemanticsNodes().isNotEmpty()
             }
 
-            val outgoing = hostWidget(PetHomeWidget::class.java, 180)
+            val outgoing = hostWidget(PetHomeWidget::class.java, 180, 280)
             compose.waitUntil(15_000) { widgetText(outgoing, R.id.widget_title) == pet.getString("name") }
             compose.runOnIdle { model.logout() }
             compose.waitUntil(20_000) { model.state.value.profile == null && !model.state.value.busy }
-            compose.waitUntil(15_000) { widgetText(outgoing, R.id.widget_title) == "KraPet" }
+            compose.waitUntil(15_000) {
+                widgetText(outgoing, R.id.widget_title) == "KraPet" &&
+                    widgetText(statistics, R.id.widget_primary).contains("Разреши показ")
+            }
             assertFalse(widgetText(outgoing, R.id.widget_secondary).startsWith("Одежда"))
             TestEvidence.screenshot("p12-7-widget-pet-signed-out.png")
             removeWidgetView()

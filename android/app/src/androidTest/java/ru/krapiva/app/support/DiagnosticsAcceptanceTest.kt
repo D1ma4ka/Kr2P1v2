@@ -1,7 +1,9 @@
 package ru.krapiva.app.support
 
-import android.os.Handler
-import android.os.Looper
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.test.*
@@ -52,8 +54,14 @@ class DiagnosticsAcceptanceTest {
 
     @Test fun stallMainThreadForSystemAnr() {
         compose.waitForIdle()
-        Handler(Looper.getMainLooper()).post { SystemClock.sleep(45_000) }
-        android.util.Log.i("P127Acceptance", "ANR stall scheduled")
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                SystemClock.sleep(45_000)
+            }
+        }
+        app.registerReceiver(receiver, IntentFilter("ru.krapiva.app.ACCEPTANCE_ANR"), Context.RECEIVER_EXPORTED)
+        android.util.Log.i("P127Acceptance", "ANR receiver ready")
         SystemClock.sleep(60_000)
         error("Android did not terminate the stalled app")
     }

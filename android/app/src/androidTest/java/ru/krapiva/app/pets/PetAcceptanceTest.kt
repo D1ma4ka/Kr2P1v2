@@ -172,7 +172,11 @@ class PetAcceptanceTest {
             reveal(tag("kra-room")).assertIsDisplayed()
             TestEvidence.screenshot("p12-7-$kind-neutral.png")
             clickText("Погладить питомца")
-            awaitText("Любопытство")
+            val expectedMood = mapOf(
+                "starter_hop" to "Игривость", "starter_bottle" to "Спокойствие",
+                "starter_cap" to "Удивление", "starter_tap" to "Радость", "starter_nettle" to "Любопытство",
+            ).getValue(kind)
+            awaitText(expectedMood)
             awaitTag("pet-phrase")
             reveal(tag("kra-room")).assertIsDisplayed()
             TestEvidence.screenshot("p12-7-$kind-reaction.png")
