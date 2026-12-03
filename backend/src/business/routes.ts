@@ -1,6 +1,7 @@
 import {platformState} from '../admin/platform-settings.js';
 import {analyticsRoutes} from './analytics.js';
 import {communicationRoutes} from './communications.js';
+import {schedulingRoutes} from './scheduling.js';
 import {networkRoutes} from './networks.js';
 import {menuImportRoutes} from './menu-import.js';
 import {menuTvRoutes} from './menu-tv.js';
@@ -51,6 +52,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
  menuQrRoutes(app,pool,allowTest,origin,orgPath,current,media);
  menuImportRoutes(app,pool,allowTest,orgPath,current);
  networkRoutes(app,pool,allowTest,orgPath,current);
+ schedulingRoutes(app,pool,allowTest,orgPath,current);
  menuTvRoutes(app,pool,allowTest,origin,orgPath,await readFile(new URL('tv.html',assetRoot)),current,media);
  communicationRoutes(app,pool,allowTest,current,orgPath);
  analyticsRoutes(app,pool,allowTest,current,orgPath);
@@ -97,7 +99,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   const user=await current(req);
   const [organizations,settings]=await Promise.all([accessibleOrganizations(pool,user,allowTest),platformState(pool)]);
   return {...organizations,images:!!media,qr:secure,qrStudio:settings.businessMenuQr&&!!qrStudioOrigin(origin,allowTest),
-    tv:settings.businessTv&&!!qrStudioOrigin(origin,allowTest),menuImport:settings.businessMenuImport,networks:settings.businessNetworks};
+    tv:settings.businessTv&&!!qrStudioOrigin(origin,allowTest),menuImport:settings.businessMenuImport,networks:settings.businessNetworks,scheduling:settings.businessScheduling};
  });
  app.get<{Querystring:{kind:Kind;q:string}}>(base+'/directory',{schema:{...hide,querystring:s.object({kind:organizationKind,q:text(120)})}},
   async req=>{

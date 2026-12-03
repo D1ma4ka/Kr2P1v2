@@ -70,6 +70,43 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    return clean;
   });
  });
+ app.get(path+'/business/publication-queue',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'events');
+  const [{rows:items},{rows:[job]}]=await Promise.all([
+   pool.query(`SELECT q.post_id AS id,q.state,q.timezone,q.due_at AS "dueAt",q.version,q.attempts,q.last_error AS "lastError",
+     p.title,p.body,p.kind,coalesce(v.name,br.name) AS organization
+     FROM business_scheduled_posts q JOIN business_posts p ON p.id=q.post_id
+     JOIN business_verification_reviews b ON b.id=q.business_id LEFT JOIN venues v ON v.id=b.venue_id
+     LEFT JOIN breweries br ON br.id=b.brewery_id WHERE $1 OR v.is_test IS DISTINCT FROM true
+     ORDER BY CASE q.state WHEN 'pending_review' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END,q.due_at DESC LIMIT 100`,[allowTest]),
+   pool.query(`SELECT result,finished_at AS "finishedAt" FROM platform_job_status WHERE name='business_publications'`),
+  ]);
+  return {items,job:job??null};
+ });
+ app.put<{Params:{id:string};Body:Credentials&{approve:boolean;version:number;reason:string}}>(path+'/business/publication-queue/:id',{
+  schema:{hide:true,params:s.idParams,body:s.object({...proofFields,approve:{type:'boolean'},version:s.version,reason:text(1500)})},
+ },async req=>{
+  const actor=await owner(req,req.body);
+  return transaction(pool,async db=>{
+   await authorizeOperator(db,actor,'events');
+   const {id}=req.params;
+   const {rows:[owner]}=await db.query(`SELECT b.venue_id,b.brewery_id FROM business_scheduled_posts q
+     JOIN business_verification_reviews b ON b.id=q.business_id WHERE q.post_id=$1`,[id]);
+   if(!owner) throw notFound();
+   const org:BusinessIdentity=owner.venue_id?{kind:'venue',id:owner.venue_id}:{kind:'brewery',id:owner.brewery_id};
+   await lockOrganization(db,org);
+   const fields=organizationFields[org.kind];
+   if(!(await db.query(`SELECT 1 FROM ${fields.table} WHERE ${fields.alias}.id=$1 AND ${fields.visible}`,[org.id,allowTest])).rowCount) throw notFound();
+   const {approve,version,reason}=req.body;
+   const {rows:[after]}=await db.query(`UPDATE business_scheduled_posts q SET state=CASE WHEN $3 THEN 'scheduled' ELSE 'cancelled' END,
+     version=q.version+1,last_error=CASE WHEN $3 THEN NULL ELSE 'REJECTED' END,updated_at=now()
+     FROM business_posts p WHERE q.post_id=$1 AND q.version=$2 AND q.state='pending_review' AND p.id=q.post_id
+       AND p.state='draft' AND p.hidden_at IS NULL AND p.version=q.post_version RETURNING q.state,q.version`,[id,version,approve]);
+   if(!after) throw conflict();
+   await auditOperator(db,actor,{action:'business.scheduled_post.review',type:'business_post',id,reason:reason.trim(),after});
+   return after;
+  });
+ });
  app.get(path+'/business/networks',{schema:{hide:true}},async req=>{
   requireSection(await current(req),'venues');
   const {rows}=await pool.query(`SELECT n.id,n.name,n.active,n.tier,n.version,t.max_branches AS "maxBranches",

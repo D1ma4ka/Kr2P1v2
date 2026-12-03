@@ -1,3 +1,4 @@
+import {runScheduledPublications} from "./business/scheduling.js";
 import {databaseConfig} from "./db/config.js";
 import {MediaService} from "./media/service.js";
 import {FileStorage} from "./media/storage.js";
@@ -12,7 +13,19 @@ async function main() {
   await storage.initialize();
   const app = buildApp(config,pool,new MediaService(pool,storage));
   pool.on("error",()=>app.log.error("database connection lost"));
-  app.addHook("onClose",async()=>{await pool.end();});
+  let scheduledWork:Promise<void>|undefined;
+  let scheduleTimer:ReturnType<typeof setInterval>|undefined;
+  const tick=()=>{
+    if(scheduledWork) return;
+    scheduledWork=runScheduledPublications(pool,config.environment!=="production")
+      .then(()=>undefined).catch(()=>{app.log.error("scheduled publications failed");})
+      .finally(()=>{scheduledWork=undefined;});
+  };
+  app.addHook("onClose",async()=>{
+    clearInterval(scheduleTimer);
+    await scheduledWork;
+    await pool.end();
+  });
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
@@ -24,7 +37,13 @@ async function main() {
   };
   process.once("SIGINT", () => { void stop(); });
   process.once("SIGTERM", () => { void stop(); });
-  try { await app.listen({ host: config.host, port: config.port }); }
+  try {
+    await app.listen({ host: config.host, port: config.port });
+    if(config.businessOrigin) {
+      tick();
+      scheduleTimer=setInterval(tick,30_000).unref();
+    }
+  }
   catch { await app.close(); throw new Error("Server failed to start"); }
 }
 main().catch(() => {

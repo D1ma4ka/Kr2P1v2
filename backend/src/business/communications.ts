@@ -1,3 +1,4 @@
+import {platformState} from '../admin/platform-settings.js';
 import {activePlan,requirePlanFeature} from './plans.js';
 import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
@@ -30,7 +31,7 @@ async function verifyImage(db:pg.PoolClient,business:string,image:string|null) {
  if(image&&!(await db.query(`SELECT 1 FROM media_assets WHERE business_owner_id=$1 AND id=$2 AND deleted_at IS NULL
   AND moderation_status<>'hidden' FOR SHARE`,[business,image])).rowCount) throw notFound();
 }
-async function checkPostPolicy(db:pg.PoolClient,business:string,kind:PostKind,user:string) {
+export async function checkPostPolicy(db:pg.PoolClient,business:string,kind:PostKind,user:string) {
  requirePlanFeature(await activePlan(db,business),'publications');
  await requirePublishing(db,user);
  const {rows:[policy]}=await db.query('SELECT news,marketing FROM business_communication_policy WHERE singleton FOR SHARE');
@@ -46,7 +47,11 @@ export async function createPost(db:pg.PoolClient,business:string,org:Identity,u
    return previous;
   throw conflict();
  }
- if(input.publish) await checkPostPolicy(db,business,input.kind,user);
+ if(input.publish) {
+  if(input.kind!=='news'&&(await platformState(db)).businessScheduling)
+   throw new ApiError(409,'SCHEDULED_POST','Используйте планировщик публикаций');
+  await checkPostPolicy(db,business,input.kind,user);
+ }
  const recent=await db.query("SELECT count(*)::int AS n FROM business_posts WHERE business_id=$1 AND created_at>=now()-interval '24 hours'",[business]);
  if(recent.rows[0].n>=(await activePlan(db,business)).postsPerDay) throw new ApiError(429,'POST_LIMIT','Дневной лимит публикаций исчерпан');
  const {rows:[post]}=await db.query(`INSERT INTO business_posts(id,business_id,author_id,kind,title,body,image_id,state,published_at)
@@ -58,11 +63,16 @@ export async function createPost(db:pg.PoolClient,business:string,org:Identity,u
  return post;
 }
 
-async function changePost(db:pg.PoolClient,business:string,user:string,id:string,input:{version:number;publish:boolean}) {
+export async function changePost(db:pg.PoolClient,business:string,user:string,id:string,input:{version:number;publish:boolean},scheduled=false) {
  const {rows:[previous]}=await db.query(`SELECT ${postColumns} FROM business_posts WHERE id=$1 AND business_id=$2 FOR UPDATE`,[id,business]);
  if(!previous) throw notFound();
  if(previous.version!==input.version||previous.hiddenAt||previous.state!==(input.publish?'draft':'published')) throw conflict();
  if(input.publish) {
+  if(!scheduled) {
+   const scheduledPost=await db.query('SELECT 1 FROM business_scheduled_posts WHERE post_id=$1',[id]);
+   if(scheduledPost.rowCount||previous.kind!=='news'&&(await platformState(db)).businessScheduling)
+    throw new ApiError(409,'SCHEDULED_POST','Используйте планировщик публикаций');
+  }
   await checkPostPolicy(db,business,previous.kind,user);
   await verifyImage(db,business,previous.imageId);
   if(previous.imageId) await db.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1 AND moderation_status='pending'",[previous.imageId]);

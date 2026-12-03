@@ -165,6 +165,33 @@ export function organizationReview(ui,{field,form,lookup}) {
    if(!items.length) panel.append(message('Записей пока нет.'));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
  }
+ async function publicationQueue() {
+  const panel=layout('stack-sm',message('Загружаем очередь…'));
+  const states={scheduled:'Запланирована',pending_review:'Ожидает модерации',published:'Опубликована',cancelled:'Отменена',failed:'Ошибка'};
+  showAction('Очередь публикаций бизнеса',()=>panel);
+  try {
+   const {items,job}=await api('/business/publication-queue');
+   panel.replaceChildren(job?message('Последняя проверка · '+new Date(job.finishedAt).toLocaleString('ru-RU')+
+     (job.result==='success'?' · выполнена':' · ошибка')):message('Фоновая обработка пока не запускалась.'),
+    ...items.map(item=>layout('stack-sm',element('h3',{text:item.title}),
+     message(item.organization+' · '+states[item.state]+' · '+new Date(item.dueAt).toLocaleString('ru-RU')),
+     item.state==='pending_review'&&message(item.body),
+     item.lastError&&message(item.lastError,'muted'),
+     item.state==='pending_review'&&canDecide()&&layout('toolbar',
+      button('Одобрить',()=>review(item,true)),button('Отклонить',()=>review(item,false))))));
+   if(!items.length) panel.append(message('Запланированных публикаций пока нет.'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+  function review(item,approve) {
+   const reason=field(['reason','Основание','memoRequired']);
+   showAction(item.title,()=>form([reason.node],async()=>{
+    showAction(approve?'Подтвердите одобрение':'Подтвердите отклонение',()=>proofForm(
+     'При выполнении очереди права автора и действующий тариф проверяются повторно.','Подтвердить',async proof=>{
+      await api('/business/publication-queue/'+item.id,{method:'PUT',body:{...proof,version:item.version,approve,reason:reason.get()}});
+      await publicationQueue();
+     }));
+   },'Продолжить'));
+  }
+ }
  async function networks() {
   const panel=layout('stack-sm',message('Загружаем сети…'));
   showAction('Сети заведений',()=>panel);
@@ -230,7 +257,7 @@ export function organizationReview(ui,{field,form,lookup}) {
     }));
   },'Продолжить'));
  }
- return {canSee,inspect,claims,proposals,policy,plans,networks};
+ return {canSee,inspect,claims,proposals,policy,plans,networks,publicationQueue};
 
 
 
