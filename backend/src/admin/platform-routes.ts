@@ -15,7 +15,7 @@ const limit={type:'integer',minimum:0,maximum:999999999};
 const text=(maxLength:number)=>({type:'string',minLength:1,maxLength,pattern:'\\S'});
 const reason=text(1000);
 const configuration={social:bool,pets:bool,nearby:bool,minimum:limit,recommended:limit};
-const specificFeatures={catalogSubmissions:bool,shopSales:bool,comments:bool,companionInvites:bool,organizationFollows:bool,tasteCompatibility:bool,experienceTraining:bool,homeWidgets:bool,petExpressions:bool,customerSupport:bool,helpCenter:bool,businessMenuQr:bool,businessTv:bool};
+const specificFeatures={catalogSubmissions:bool,shopSales:bool,comments:bool,companionInvites:bool,organizationFollows:bool,tasteCompatibility:bool,experienceTraining:bool,homeWidgets:bool,petExpressions:bool,customerSupport:bool,helpCenter:bool,businessMenuQr:bool,businessTv:bool,businessMenuImport:bool};
 export const clientConfiguration=s.object({version:s.version,...configuration,...specificFeatures,androidUpdate:androidUpdateSchema,maintenance:bool});
 
 export function platformRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:Buffer,timezone:string,allowTest:boolean,
