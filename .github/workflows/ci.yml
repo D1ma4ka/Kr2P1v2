@@ -39,7 +39,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$EVENT_NAME" == workflow_dispatch || "$EVENT_NAME" == push ]]; then
+          if [[ "$EVENT_NAME" == workflow_dispatch || ( "$EVENT_NAME" == push && "$GITHUB_REF_NAME" != p12/experience-business-upgrade ) ]]; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
           elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
             echo 'android=false' >> "$GITHUB_OUTPUT"
@@ -156,7 +156,8 @@ jobs:
           certificate="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')"
           test -n "$checksum" && test -n "$certificate"
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v checksum="$checksum" -v certificate="$certificate" <<'SQL'
-          UPDATE platform_settings SET customer_support=true,help_center=true,minimum=4,recommended=8,android_update=jsonb_build_object(
+          UPDATE platform_settings SET taste_compatibility=true,experience_training=true,home_widgets=true,pet_expressions=true,
+            customer_support=true,help_center=true,minimum=4,recommended=8,android_update=jsonb_build_object(
             'type','recommended','versionName','0.12.7-test','minimumName','0.1.0','recommendedName','0.12.7-test',
             'build',8,'minimumSdk',26,'packageName','ru.krapiva.app.debug','publishedAt',now()-interval '1 minute',
             'source','https://github.com/D1ma4ka/Kr2P1v2/releases/tag/p127-synthetic-check',
@@ -214,11 +215,22 @@ jobs:
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            classes=ru.krapiva.app.support.SupportAcceptanceTest,ru.krapiva.app.home.AndroidUpdateAcceptanceTest,ru.krapiva.app.support.HelpCenterAcceptanceTest
+            cases=(
+              'ru.krapiva.app.social.SocialIntegrationTest#tasteComparisonRespectsSharingAndOpensDetails'
+              'ru.krapiva.app.social.SocialIntegrationTest#trainingOffersPreferencesAfterConfirmationAndRemembersCompletion'
+              'ru.krapiva.app.widgets.WidgetAcceptanceTest#widgetsOpenTheAppAndClearPersonalContentOnLogout'
+              'ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet'
+              'ru.krapiva.app.support.SupportAcceptanceTest'
+              'ru.krapiva.app.home.AndroidUpdateAcceptanceTest'
+              'ru.krapiva.app.support.HelpCenterAcceptanceTest'
+              'ru.krapiva.app.offline.LocalStorageTest'
+            )
+            classes="$(IFS=,; echo "${cases[*]}")"
             runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
             adb shell am instrument --user 0 -w -r -e class "$classes" \
+              -e tasteAcceptance true -e widgetsAcceptance true -e petExpressionsAcceptance true \
               -e supportAcceptance true -e releaseAcceptance true -e helpAcceptance true "$runner" | tee ../work/p12-7-android-result.txt
-            grep -Fq 'OK (3 tests)' ../work/p12-7-android-result.txt
+            grep -Fq 'OK (8 tests)' ../work/p12-7-android-result.txt
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
