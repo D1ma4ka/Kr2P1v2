@@ -94,9 +94,34 @@ export function workspacePages(ui) {
     panel.scrollIntoView({block:'nearest'});
   }
 
+  function tvSettings(org,settings) {
+    const orientation=choice({landscape:'16:9 · горизонтально',portrait:'9:16 · вертикально'},settings.orientation);
+    const resolution=choice({'1080p':'Full HD','2160p':'4K'},settings.resolution);
+    const theme=choice({light:'Светлая',dark:'Тёмная'},settings.theme);
+    const interval=input({type:'number',min:5,max:120,required:true,value:settings.intervalSeconds});
+    const prices=input({type:'checkbox',checked:settings.showPrices});
+    const active=input({type:'checkbox',checked:settings.enabled});
+    return card(heading('KraPiva TV'),
+      text('Откройте ссылку в браузере телевизора или устройства, подключённого к экрану. Нажмите «На весь экран».','muted'),
+      form([row(field('Формат экрана',orientation),field('Разрешение',resolution),field('Тема',theme)),
+        row(field('Смена страницы, секунд',interval),field('Показывать цены',prices),field('Включить показ',active))],
+      'Сохранить настройки',async()=>{
+        await api(url(org,'/menu/tv'),'PUT',{revision:settings.revision,enabled:active.checked,
+          orientation:orientation.value,resolution:resolution.value,theme:theme.value,
+          intervalSeconds:Number(interval.value),showPrices:prices.checked});
+        notify('Настройки KraPiva TV сохранены');
+        render();
+      }));
+  }
+
   async function menus() {
     const org=state.org;
-    const {draft,published,history}=await api(url(org,'/menu'));
+    const [{draft,published,history},television]=await Promise.all([
+      api(url(org,'/menu')),state.tv?api(url(org,'/menu/tv')).catch(error=>{
+        if(error.status===503) return null;
+        throw error;
+      }):null,
+    ]);
     const source=draft??published;
     const sections=(source?.sections??[]).map(section=>({...section}));
     const items=(source?.items??[]).map(item=>({...item}));
@@ -170,6 +195,8 @@ export function workspacePages(ui) {
       notify('Меню опубликовано');render();
     }),'primary');
     redraw();
+    const tvPanel=television&&editable(org)?tvSettings(org,television):null;
+    if(tvPanel) tvPanel.hidden=true;
     return stack(title('Меню'),card(text(published?'Опубликована версия '+published.revision:'Меню ещё не опубликовано','muted'),
       row(button('Сохранить черновик',action(async()=>{await save();notify('Черновик сохранён');render();})),publish,
         button('Предпросмотр',()=>{
@@ -181,12 +208,18 @@ export function workspacePages(ui) {
         }),
         published&&el('a',{className:'link-button',href:'/business/menu/'+org.id,target:'_blank',rel:'noopener',text:'Открыть публичное меню'}),
         published&&state.qr&&el('a',{className:'link-button',href:'/business/menu/'+org.id+'/qr',text:'Скачать QR-код'}),
+        published&&television?.enabled&&el('a',{className:'link-button',href:'/business/menu/'+org.id+'/tv',
+          target:'_blank',rel:'noopener',text:'Открыть на телевизоре'}),
+        published&&tvPanel&&button('Настроить KraPiva TV',()=>{
+          tvPanel.hidden=!tvPanel.hidden;
+          if(!tvPanel.hidden) tvPanel.scrollIntoView({block:'nearest'});
+        }),
         published&&state.qrStudio&&button('Оформить QR-табличку',action(async()=>{
           if(!designer.hidden) { designer.hidden=true;return; }
           if(designer.childElementCount) { designer.hidden=false;designer.scrollIntoView({block:'nearest'});return; }
           await qrDesigner(org,designer);
         })))),
-      preview,designer,searchPanel,
+      preview,designer,tvPanel,searchPanel,
       card(heading('Разделы'),row(field('Название раздела',sectionName),button('Добавить раздел',()=>{
         const name=empty(sectionName);
         if(!name) { sectionName.focus();return; }

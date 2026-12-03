@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KraPiva TV</title>
+  <link rel="stylesheet" href="/business/tv.css">
+  <script type="module" src="/business/tv.js"></script>
+</head>
+<body>
+  <main class="screen" data-orientation="landscape">
+    <header class="masthead">
+      <img class="logo" id="logo" alt="" hidden>
+      <div>
+        <p class="brand">KraPiva TV</p>
+        <h1 id="venue">Меню заведения</h1>
+      </div>
+      <button id="fullscreen" type="button" hidden>На весь экран</button>
+    </header>
+    <p id="status" role="status">Загружаем меню…</p>
+    <div class="items" id="items" aria-label="Меню"></div>
+    <footer>
+      <p id="pages"></p>
+      <figure id="menu-code" hidden>
+        <figcaption>Меню на телефоне</figcaption>
+        <img id="qr" alt="QR-код публичного меню">
+      </figure>
+    </footer>
+  </main>
+</body>
+</html>

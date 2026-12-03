@@ -59031,6 +59031,8 @@ paths:
                     type: boolean
                   businessMenuQr:
                     type: boolean
+                  businessTv:
+                    type: boolean
                   androidUpdate:
                     type: object
                     additionalProperties: false
@@ -59127,6 +59129,7 @@ paths:
                   - customerSupport
                   - helpCenter
                   - businessMenuQr
+                  - businessTv
                   - androidUpdate
                   - maintenance
         "400":
