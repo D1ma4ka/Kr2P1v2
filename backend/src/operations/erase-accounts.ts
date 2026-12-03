@@ -44,6 +44,7 @@ async function eraseDueAccount(pool:pg.Pool) {
       'DELETE FROM user_profiles WHERE user_id=$1','DELETE FROM platform_announcement_preferences WHERE user_id=$1',
       'DELETE FROM business_representative_reviews WHERE user_id=$1',
       "UPDATE business_audit SET details=details-'userId' WHERE details->>'userId'=$1::uuid::text",
+      "UPDATE business_network_audit SET details=details-'userId' WHERE details->>'userId'=$1::uuid::text",
       'DELETE FROM proposal_revisions WHERE proposal_id IN (SELECT id FROM position_proposals WHERE submitter_id=$1)',
       'DELETE FROM position_proposals WHERE submitter_id=$1',
       'UPDATE position_proposals SET moderator_id=NULL,decision_reason=NULL WHERE moderator_id=$1',

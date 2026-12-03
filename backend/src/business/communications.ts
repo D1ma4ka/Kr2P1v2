@@ -21,7 +21,7 @@ const managers=['owner','manager'] as const;
 const postColumns='id,kind,title,body,image_id AS "imageId",state,version,published_at AS "publishedAt",hidden_at AS "hiddenAt",created_at AS "createdAt"';
 const proposalColumns='id,kind,title,description,specification,image_id AS "imageId",state,decision,event_id AS "eventId",campaign_id AS "campaignId",created_at AS "createdAt"';
 type PostKind=typeof postKinds[number];
-type Post={id:string;kind:PostKind;title:string;body:string;imageId:string|null;publish:boolean};
+export type Post={id:string;kind:PostKind;title:string;body:string;imageId:string|null;publish:boolean};
 type Event={id:string;title:string;description:string;imageId:string|null;startsAt:string;endsAt:string;address:string;organizer:string;minimumAge:number|null};
 type Reward={id:string;title:string;description:string;kind:typeof rewardKinds[number];eventId:string|null};
 export type ProposalDecision={approve:boolean;reason:string;campaignId:string|null};
@@ -37,7 +37,7 @@ async function checkPostPolicy(db:pg.PoolClient,business:string,kind:PostKind,us
  if(!(kind==='news'?policy.news:policy.marketing))
   throw new ApiError(403,'PUBLICATIONS_PAUSED','Публикации этой категории временно отключены');
 }
-async function createPost(db:pg.PoolClient,business:string,org:Identity,user:string,input:Post) {
+export async function createPost(db:pg.PoolClient,business:string,org:Identity,user:string,input:Post) {
  if((input.kind==='position_update'&&org.kind!=='brewery')||(input.kind==='menu_update'&&org.kind!=='venue')) throw notFound();
  await verifyImage(db,business,input.imageId);
  const {rows:[previous]}=await db.query(`SELECT ${postColumns} FROM business_posts WHERE id=$1 AND business_id=$2`,[input.id,business]);

@@ -1,6 +1,6 @@
 import type {MediaService} from '../media/service.js';
 import {adminPlans,assignTestPlan,savePlan} from '../business/plans.js';
-import {organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
+import {lockOrganization,organizationFields,type Identity as BusinessIdentity} from '../business/access.js';
 import {transaction} from '../db/pool.js';
 import {authorizeOperator,auditOperator} from './operator.js';
 import {adminProposals,decideProposal,type ProposalDecision} from '../business/communications.js';
@@ -9,7 +9,7 @@ import type pg from 'pg';
 import type {FastifyInstance,FastifyRequest} from 'fastify';
 import * as s from '../http/schemas.js';
 import {requireSection,type AdminPrincipal} from './access.js';
-import {ApiError,notFound} from '../http/errors.js';
+import {ApiError,conflict,notFound} from '../http/errors.js';
 import {confirmAdmin,type Credentials} from './auth.js';
 import {proofFields} from './team-routes.js';
 import {businessReview,changeBusinessReview,changeRepresentative,type OrganizationType,type Review,type Representative} from './business-review.js';
@@ -68,6 +68,38 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    await db.query('UPDATE business_communication_policy SET news=$1,marketing=$2 WHERE singleton',[news,marketing]);
    await auditOperator(db,actor,{action:'business.communication_policy',type:'business_policy',id:policyId,reason,after:clean});
    return clean;
+  });
+ });
+ app.get(path+'/business/networks',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'venues');
+  const {rows}=await pool.query(`SELECT n.id,n.name,n.active,n.tier,n.version,t.max_branches AS "maxBranches",
+    count(b.business_id) FILTER(WHERE b.state='approved')::int AS branches
+    FROM business_networks n JOIN business_network_tiers t ON t.code=n.tier
+    LEFT JOIN business_network_branches b ON b.network_id=n.id
+    GROUP BY n.id,t.max_branches ORDER BY n.created_at DESC LIMIT 100`);
+  return {items:rows};
+ });
+ app.put<{Params:{id:string};Body:Credentials&{active:boolean;tier:string;version:number;reason:string}}>(path+'/business/networks/:id',{
+  schema:{hide:true,params:s.idParams,body:s.object({...proofFields,active:{type:'boolean'},
+    tier:{type:'string',enum:['free','network_preview']},version:s.version,reason:text(1500)})},
+ },async req=>{
+  const actor=await owner(req,req.body);
+  return transaction(pool,async db=>{
+   await authorizeOperator(db,actor,'venues');
+   const {active,tier,version,reason}=req.body,id=req.params.id;
+   const {rows:[before]}=await db.query('SELECT active,tier,version FROM business_networks WHERE id=$1 FOR UPDATE',[id]);
+   if(!before) throw notFound();
+   if(before.version!==version) throw conflict();
+   const {rows:branches}=await db.query(`SELECT r.venue_id FROM business_network_branches b JOIN business_verification_reviews r ON r.id=b.business_id
+    WHERE b.network_id=$1 AND b.state='approved' ORDER BY r.venue_id`,[id]);
+   for(const branch of branches) await lockOrganization(db,{kind:'venue',id:branch.venue_id});
+   const {rows:[plan]}=await db.query('SELECT max_branches FROM business_network_tiers WHERE code=$1',[tier]);
+   if(tier!==before.tier&&branches.length>plan.max_branches)
+    throw new ApiError(409,'NETWORK_BRANCH_LIMIT','Сначала согласуйте новый лимит действующих филиалов');
+   const {rows:[after]}=await db.query(`UPDATE business_networks SET active=$2,tier=$3,version=version+1
+    WHERE id=$1 RETURNING active,tier,version`,[id,active,tier]);
+   await auditOperator(db,actor,{action:'business.network.update',type:'business_network',id,reason:reason.trim(),before,after});
+   return after;
   });
  });
  const planCode={type:'string',pattern:'^[a-z][a-z0-9_]{1,39}$'};

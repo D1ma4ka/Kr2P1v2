@@ -1,3 +1,4 @@
+import {networkPages} from '/business/networks.js';
 import {analyticsPages} from '/business/analytics.js';
 import {communicationPages} from '/business/communications.js';
 import {workspacePages} from '/business/workspace.js';
@@ -114,8 +115,8 @@ function login() {
   view.replaceChildren(panel);
 }
 async function refresh(preferred=state.org) {
-  const {items,images,qr,qrStudio,tv,menuImport}=await api('/organizations');
-  state.images=images;state.qr=qr;state.qrStudio=qrStudio;state.tv=tv;state.menuImport=menuImport;
+  const {items,images,qr,qrStudio,tv,menuImport,networks}=await api('/organizations');
+  state.images=images;state.qr=qr;state.qrStudio=qrStudio;state.tv=tv;state.menuImport=menuImport;state.networks=networks;
   state.organizations=items;
   state.org=items.find(org=>equalsOrg(org,preferred))??items[0]??null;
   state.signedIn=true;
@@ -130,7 +131,15 @@ const pagesUI={el,row,stack,card,text,title,heading,button,choice,input,field,ap
 const workspace=workspacePages(pagesUI);
 const communications=communicationPages(pagesUI,workspace.upload);
 const stats=analyticsPages(pagesUI);
-const pages = {home:['Главная',home],menu:['Меню',workspace.menus,'venue'],assortment:['Ассортимент',workspace.assortment,'brewery'],
+function switchOrganization(id,page) {
+  const target=state.organizations.find(item=>item.id===id);
+  if(target) {
+    state.org=target;
+    navigate(page);
+  }
+}
+const networkPage=networkPages({...pagesUI,refreshOrganization:refresh,switchOrganization});
+const pages = {networks:['Сети заведений',networkPage,'network'],home:['Главная',home],menu:['Меню',workspace.menus,'venue'],assortment:['Ассортимент',workspace.assortment,'brewery'],
   analytics:['Аналитика',stats.analytics,'all'],publications:['Публикации',communications.publications,'all'],events:['Мероприятия',communications.events,'all'],profile:['Профиль',workspace.profile,'all'],staff:['Команда',team,'all'],claims:['Заявки',claims]};
 let renderNumber=0;
 function render() {
@@ -150,8 +159,9 @@ function render() {
     });
     organizations.append(field('Организация',selector));
   }
-  if(!state.org && state.page!=='home') state.page='claims';
-  navigation.replaceChildren(...Object.entries(pages).filter(([,entry])=>!entry[2]||(state.org&&(entry[2]==='all'||entry[2]===state.org.kind))).map(([page,[label]])=>{
+  if(state.page==='networks'&&!state.networks) state.page='home';
+  if(!state.org&&!['home','claims','networks'].includes(state.page)) state.page='claims';
+  navigation.replaceChildren(...Object.entries(pages).filter(([,entry])=>entry[2]==='network'?state.networks:!entry[2]||state.org&&(entry[2]==='all'||entry[2]===state.org.kind)).map(([page,[label]])=>{
     const item=button(label,()=>navigate(page));
     if(page===state.page) item.setAttribute('aria-current','page');
     return item;

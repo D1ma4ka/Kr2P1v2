@@ -711,6 +711,7 @@ export function platformWorkflows(ui) {
       return layout('toolbar',button(details.add,()=>create(section),'primary'),
         ['venues','breweries'].includes(section)&&business.canSee()&&button('Заявки бизнеса',business.claims),
         ['venues','breweries'].includes(section)&&session().role==='super_admin'&&button('Тарифы бизнеса',()=>business.plans()),
+        section==='venues'&&business.canSee()&&button('Сети заведений',business.networks),
         section==='events'&&button('Предложения бизнеса',business.proposals),
         section==='events'&&session().role==='super_admin'&&button('Настройки публикаций бизнеса',business.policy),
         section==='catalog' && button('Загрузить каталог',importer.show));

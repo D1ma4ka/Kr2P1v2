@@ -165,6 +165,30 @@ export function organizationReview(ui,{field,form,lookup}) {
    if(!items.length) panel.append(message('Записей пока нет.'));
   } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
  }
+ async function networks() {
+  const panel=layout('stack-sm',message('Загружаем сети…'));
+  showAction('Сети заведений',()=>panel);
+  try {
+   const {items}=await api('/business/networks');
+   panel.replaceChildren(...items.map(network=>layout('stack-sm',
+    element('h3',{text:network.name}),
+    message((network.active?'Действует':'Приостановлена')+' · филиалов '+network.branches+' из '+network.maxBranches),
+    canDecide()&&button('Управлять сетью',()=>{
+     const active=field(['active','Сеть активна','checkbox'],network.active);
+     const tier=field(['tier','Тариф сети','select',{free:'Базовый',network_preview:'Расширенный пробный'}],network.tier);
+     const reason=field(['reason','Основание','memoRequired']);
+     showAction(network.name,()=>form([active.node,tier.node,reason.node],async()=>{
+      showAction('Подтвердите изменения сети',()=>proofForm('Приостановленная сеть недоступна на публичном сайте и в кабинете.',
+       'Подтвердить',async proof=>{
+        await api('/business/networks/'+network.id,{method:'PUT',body:{...proof,version:network.version,
+         active:active.get(),tier:tier.get(),reason:reason.get()}});
+        await networks();
+       }));
+     },'Продолжить'));
+    }))));
+   if(!items.length) panel.append(message('Сети пока не созданы.'));
+  } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+ }
  async function plans(target) {
   const panel=layout('stack-sm',message('Загружаем тарифы…'));
   showAction('Тарифы бизнеса',()=>panel);
@@ -206,7 +230,7 @@ export function organizationReview(ui,{field,form,lookup}) {
     }));
   },'Продолжить'));
  }
- return {canSee,inspect,claims,proposals,policy,plans};
+ return {canSee,inspect,claims,proposals,policy,plans,networks};
 
 
 

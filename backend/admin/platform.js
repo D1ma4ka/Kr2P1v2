@@ -1,7 +1,7 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
 const actionLabels={catalogSubmissions:'Новые предложения и исправления каталога',shopSales:'Новые покупки в магазине питомцев',
  comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации',
- tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX'};
+ tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX',businessNetworks:'Сети заведений'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const releaseTypes={optional:'Необязательное',recommended:'Рекомендуемое',required:'Обязательное'};
 const releasePackages={'ru.krapiva.app':'Основное приложение','ru.krapiva.app.debug':'Проверочная сборка',

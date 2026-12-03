@@ -45,15 +45,21 @@ export function searchOrganizations(db:Db,kind:Kind,q:string,allowTest:boolean) 
 }
 
 export async function accessibleOrganizations(db:Db,user:string,allowTest:boolean) {
- const {rows}=await db.query(`SELECT r.venue_id AS id,'venue' AS kind,v.name,m.role,m.version
-  FROM business_members m JOIN business_verification_reviews r ON r.id=m.business_id
-  JOIN venues v ON v.id=r.venue_id WHERE m.user_id=$1 AND m.revoked_at IS NULL AND r.state='verified'
-    AND ${venueVisible} AND ($2 OR NOT v.is_test)
-  UNION ALL
-  SELECT r.brewery_id,'brewery',b.name,m.role,m.version
-  FROM business_members m JOIN business_verification_reviews r ON r.id=m.business_id
-  JOIN breweries b ON b.id=r.brewery_id WHERE m.user_id=$1 AND m.revoked_at IS NULL AND r.state='verified'
-    AND ${breweryVisible} ORDER BY name,id`,[user,allowTest]);
+ const {rows}=await db.query(`SELECT id,kind,name,role,version FROM (
+  SELECT DISTINCT ON (id,kind) id,kind,name,role,version FROM (
+   SELECT r.venue_id AS id,'venue' AS kind,v.name,m.role,m.version
+   FROM business_members m JOIN business_verification_reviews r ON r.id=m.business_id
+   JOIN venues v ON v.id=r.venue_id WHERE m.user_id=$1 AND m.revoked_at IS NULL AND r.state='verified'
+     AND ${venueVisible} AND ($2 OR NOT v.is_test)
+   UNION ALL
+   SELECT r.brewery_id,'brewery',b.name,m.role,m.version
+   FROM business_members m JOIN business_verification_reviews r ON r.id=m.business_id
+   JOIN breweries b ON b.id=r.brewery_id WHERE m.user_id=$1 AND m.revoked_at IS NULL AND r.state='verified'
+     AND ${breweryVisible}
+   UNION ALL
+   SELECT venue_id,'venue',name,role,version FROM business_network_access a WHERE a.user_id=$1 AND ($2 OR NOT a.is_test)
+  ) AS accessible ORDER BY id,kind,CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END
+ ) AS selected ORDER BY name,id`,[user,allowTest]);
  return {items:rows};
 }
 
@@ -67,10 +73,15 @@ export async function workspaceIn<T>(db:pg.PoolClient,org:Identity,user:string,a
   await lockOrganization(db,org);
   await activeAccount(db,user);
   const {key}=organizationFields[org.kind];
-  const row=(await db.query<{id:string;role:Role;version:number}>(`SELECT r.id,m.role,m.version
-   FROM business_verification_reviews r JOIN business_members m ON m.business_id=r.id
-   WHERE r.${key}=$1 AND r.state='verified' AND m.user_id=$2 AND m.revoked_at IS NULL`,[org.id,user])).rows[0];
-  if(!row || !permitted.includes(row.role)) throw denied();
+  const row=(await db.query<{id:string;role:Role;version:number}>(`SELECT id,role,version FROM (
+   SELECT r.id,m.role,m.version FROM business_verification_reviews r JOIN business_members m ON m.business_id=r.id
+   WHERE r.${key}=$1 AND r.state='verified' AND m.user_id=$2 AND m.revoked_at IS NULL
+   UNION ALL
+   SELECT business_id,role,version FROM business_network_access WHERE venue_id=$1 AND user_id=$2 AND $3='venue'
+  ) AS accessible WHERE role=ANY($4::text[])
+  ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END LIMIT 1`,
+  [org.id,user,org.kind,permitted])).rows[0];
+  if(!row) throw denied();
   await card(db,org,allowTest);
   return action(db,row.id,row.role,row.version);
 }
