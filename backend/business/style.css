@@ -110,3 +110,8 @@ summary { cursor: pointer; padding: 7px 0; font-weight: 650 }
 table { width: 100%; border-collapse: collapse }
 th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left }
 th[scope=row] { font-weight: 560 }
+
+.qr-designer { display: grid; align-items: start; gap: clamp(16px, 3vw, 36px);
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)) }
+.qr-designer input[type=color] { padding: 4px; cursor: pointer }
+.qr-artwork { display: block; width: min(100%,420px); max-height: 580px; object-fit: contain; margin-inline: auto }

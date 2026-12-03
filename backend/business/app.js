@@ -114,8 +114,8 @@ function login() {
   view.replaceChildren(panel);
 }
 async function refresh(preferred=state.org) {
-  const {items,images,qr}=await api('/organizations');
-  state.images=images;state.qr=qr;
+  const {items,images,qr,qrStudio}=await api('/organizations');
+  state.images=images;state.qr=qr;state.qrStudio=qrStudio;
   state.organizations=items;
   state.org=items.find(org=>equalsOrg(org,preferred))??items[0]??null;
   state.signedIn=true;

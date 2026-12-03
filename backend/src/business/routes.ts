@@ -1,5 +1,7 @@
+import {platformState} from '../admin/platform-settings.js';
 import {analyticsRoutes} from './analytics.js';
 import {communicationRoutes} from './communications.js';
+import {menuQrRoutes,qrStudioOrigin} from './menu-qr.js';
 import {publicMenus} from './public-menu.js';
 import type {MediaService} from '../media/service.js';
 import {imageRoutes} from './images.js';
@@ -43,6 +45,7 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
  workspaceRoutes(app,pool,allowTest,current,orgPath);
  imageRoutes(app,pool,allowTest,current,orgPath,media);
  publicMenus(app,pool,allowTest,origin);
+ menuQrRoutes(app,pool,allowTest,origin,orgPath,current,media);
  communicationRoutes(app,pool,allowTest,current,orgPath);
  analyticsRoutes(app,pool,allowTest,current,orgPath);
  app.addHook('onRequest',async(req,reply)=>{
@@ -80,7 +83,11 @@ export async function businessRoutes(app:FastifyInstance,pool:pg.Pool,mail:Accou
   setCookie(reply,'',0);
   return noContent(reply);
  });
- app.get(base+'/organizations',{schema:hide},async req=>({...await accessibleOrganizations(pool,await current(req),allowTest),images:!!media,qr:secure}));
+ app.get(base+'/organizations',{schema:hide},async req=>{
+  const user=await current(req);
+  const [organizations,settings]=await Promise.all([accessibleOrganizations(pool,user,allowTest),platformState(pool)]);
+  return {...organizations,images:!!media,qr:secure,qrStudio:settings.businessMenuQr&&!!qrStudioOrigin(origin,allowTest)};
+ });
  app.get<{Querystring:{kind:Kind;q:string}}>(base+'/directory',{schema:{...hide,querystring:s.object({kind:organizationKind,q:text(120)})}},
   async req=>{
    await current(req);

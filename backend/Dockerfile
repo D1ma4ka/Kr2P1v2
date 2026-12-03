@@ -20,7 +20,10 @@ COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node legal ./legal
 COPY --chown=node:node admin ./admin
 COPY --chown=node:node business ./business
-RUN mkdir -p /data/media && chown node:node /data/media
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data/media && chown node:node /data/media
 USER node
 EXPOSE 3000
 CMD ["node", "dist/src/main.js"]

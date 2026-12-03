@@ -59029,6 +59029,8 @@ paths:
                     type: boolean
                   helpCenter:
                     type: boolean
+                  businessMenuQr:
+                    type: boolean
                   androidUpdate:
                     type: object
                     additionalProperties: false
@@ -59124,6 +59126,7 @@ paths:
                   - petExpressions
                   - customerSupport
                   - helpCenter
+                  - businessMenuQr
                   - androidUpdate
                   - maintenance
         "400":

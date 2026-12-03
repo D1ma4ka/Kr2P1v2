@@ -51,13 +51,57 @@ export function workspacePages(ui) {
     return body.id;
   }
 
+  async function qrDesigner(org,panel) {
+    const profile=state.images?await api(url(org,'/profile')):null;
+    const elements={
+      paper:choice({a4:'A4',a5:'A5',a6:'A6',table:'Настольная табличка',square:'Квадрат'},'a5'),
+      theme:choice({minimal:'Минимализм',dark:'Тёмный бар',craft:'Крафтовый стиль',light:'Светлый',
+        krapiva:'Фирменный стиль KraPiva',custom:'Пользовательские цвета'},'krapiva'),
+      pattern:choice({plain:'Без рамки',border:'Рамка',dots:'Точечная рамка'},'border'),
+      qr:choice({top:'Верх',middle:'Центр',bottom:'Низ'},'middle'),
+      title:input({maxLength:100,placeholder:org.name}),
+      caption:input({maxLength:120,value:'Откройте актуальное меню'}),
+      background:input({type:'color',value:'#ffffff'}),
+      accent:input({type:'color',value:'#295b42'}),
+      logo:choice({'':'Без логотипа',...(profile?.imageId?{[profile.imageId]:'Главное фото'}:{}),
+        ...Object.fromEntries((profile?.gallery??[]).map((id,index)=>[id,'Галерея · '+(index+1)]))},''),
+    };
+    const custom=row(field('Цвет фона',elements.background),field('Цвет рамки',elements.accent));
+    const image=el('img',{alt:'Предпросмотр QR-таблички',className:'qr-artwork'});
+    const error=text('Не удалось создать QR-табличку.','error');
+    error.setAttribute('role','alert');
+    error.hidden=true;
+    image.addEventListener('load',()=>{error.hidden=true;});
+    image.addEventListener('error',()=>{error.hidden=false;});
+    const exports=Object.fromEntries(['png','pdf','svg'].map(format=>[format,el('a',{className:'link-button',
+      text:format.toUpperCase(),download:'krapiva-menu.'+format,'aria-label':'Скачать '+format.toUpperCase()})]));
+    function update() {
+      const parameters=new URLSearchParams(Object.entries(elements).filter(([key,input])=>key!=='logo'||input.value)
+        .map(([key,input])=>[key,input.value]));
+      custom.hidden=elements.theme.value!=='custom';
+      const endpoint='/business/api'+url(org,'/menu/qr-studio')+'?'+parameters;
+      if(image.getAttribute('src')!==endpoint) image.src=endpoint;
+      for(const [kind,link] of Object.entries(exports)) link.href=endpoint+'&format='+kind+'&download=true';
+    }
+    const controls=stack(row(field('Бумага',elements.paper),field('Тема',elements.theme)),
+      row(field('Фон',elements.pattern),field('Расположение QR',elements.qr)),custom,
+      field('Название на табличке',elements.title),field('Подпись',elements.caption),field('Логотип из профиля',elements.logo),
+      button('Обновить предпросмотр',update),row(...Object.values(exports)));
+    for(const element of Object.values(elements)) element.addEventListener('change',update);
+    panel.replaceChildren(heading('Конструктор QR-меню'),el('div',{className:'qr-designer'},controls,stack(error,image)));
+    update();
+    panel.hidden=false;
+    panel.scrollIntoView({block:'nearest'});
+  }
+
   async function menus() {
     const org=state.org;
     const {draft,published,history}=await api(url(org,'/menu'));
     const source=draft??published;
     const sections=(source?.sections??[]).map(section=>({...section}));
     const items=(source?.items??[]).map(item=>({...item}));
-    const list=stack(), preview=card(heading('Предпросмотр')), results=stack();
+    const list=stack(), preview=card(heading('Предпросмотр')), results=stack(), designer=card();
+    designer.hidden=true;
     preview.hidden=true;
     const sectionName=input({maxLength:120});
     const q=input({maxLength:120,id:'position-search'});
@@ -136,8 +180,13 @@ export function workspacePages(ui) {
           if(!preview.hidden) preview.scrollIntoView({block:'nearest'});
         }),
         published&&el('a',{className:'link-button',href:'/business/menu/'+org.id,target:'_blank',rel:'noopener',text:'Открыть публичное меню'}),
-        published&&state.qr&&el('a',{className:'link-button',href:'/business/menu/'+org.id+'/qr',text:'Скачать QR-код'}))),
-      preview,searchPanel,
+        published&&state.qr&&el('a',{className:'link-button',href:'/business/menu/'+org.id+'/qr',text:'Скачать QR-код'}),
+        published&&state.qrStudio&&button('Оформить QR-табличку',action(async()=>{
+          if(!designer.hidden) { designer.hidden=true;return; }
+          if(designer.childElementCount) { designer.hidden=false;designer.scrollIntoView({block:'nearest'});return; }
+          await qrDesigner(org,designer);
+        })))),
+      preview,designer,searchPanel,
       card(heading('Разделы'),row(field('Название раздела',sectionName),button('Добавить раздел',()=>{
         const name=empty(sectionName);
         if(!name) { sectionName.focus();return; }
