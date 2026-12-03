@@ -68,7 +68,8 @@ def crash():
 def close_error():
     adb("shell", "uiautomator", "dump", "/data/local/tmp/p127-error.xml", check=False)
     xml = adb("shell", "cat", "/data/local/tmp/p127-error.xml", check=False)
-    match = re.search(r'resource-id="android:aerr_close"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    match = re.search(
+        r'resource-id="android:(?:id/)?aerr_close"[^>]+bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if not match:
         return False
     x1, y1, x2, y2 = map(int, match.groups())
@@ -119,6 +120,7 @@ with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
     try:
         await_value(lambda: "ANR receiver ready" in adb("logcat", "-d", "-s", "P127Acceptance:I"),
                     25, "instrumentation did not register the test receiver")
+        stalled = adb("shell", "pidof", PACKAGE)
         broadcast = subprocess.Popen(
             ["adb", "shell", "am", "broadcast", "-f", "0x10000000",
              "-a", "ru.krapiva.app.ACCEPTANCE_ANR", "-p", PACKAGE], stdout=log, stderr=subprocess.STDOUT)
@@ -126,8 +128,8 @@ with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
             await_value(lambda: PACKAGE in adb("logcat", "-b", "events", "-d", "-s", "am_anr"), 35,
                         "Android did not record the foreground broadcast timeout")
             trace("Android recorded a system ANR for the test process")
-            await_value(lambda: runner.poll() is not None or close_error(), 20,
-                        "Android did not close the stalled process")
+            await_value(lambda: adb("shell", "pidof", PACKAGE, check=False) != stalled or close_error(), 25,
+                        "Android ANR dialog did not close the stalled process")
             runner.wait(timeout=20)
         finally:
             if broadcast.poll() is None:
@@ -135,6 +137,8 @@ with open("work/p12-7-anr-instrument.txt", "w", encoding="utf-8") as log:
     finally:
         if runner.poll() is None:
             runner.terminate()
+await_value(lambda: re.search(r"reason=(?:6 \(ANR\)|ANR)", adb("shell", "dumpsys", "activity", "exit-info", PACKAGE)),
+            20, "Android exit history did not classify the termination as ANR")
 launch()
 await_value(lambda: count("anr") == 1, 35, "historical ANR was not delivered after restart")
 adb("shell", "am", "force-stop", PACKAGE)
