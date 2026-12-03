@@ -79,7 +79,14 @@ test('business uploads are private and scoped; deletion preserves the public org
   items:[{positionId:position,sectionId:section,ordinal:0,price:null,currency:null,volumeMl:330,servingFormat:null,available:true}]};
  const writes=await Promise.all([1,2].map(()=>app.inject({method:'PUT',url:base+'/menu',headers:{origin,cookie:owner},payload:draft})));
  assert.deepEqual(writes.map(r=>r.statusCode).sort(),[200,409]);
+ const applicationMenu='/v1/venues/'+venue.id+'/menu';
+ assert.equal((await req('GET',applicationMenu,200,{headers:bearer})).json().menu,null);
  await req('POST',base+'/menu/publish',200,{cookie:owner,body:{expectedRevision:1}});
+ const published=(await req('GET',applicationMenu,200,{headers:bearer})).json();
+ assert.equal(published.venueId,venue.id);
+ assert.equal(published.menu.state,'published');
+ assert.equal(published.menu.revision,1);
+ assert.deepEqual(published.menu.items.map((item:{positionId:string})=>item.positionId),[position]);
  assert.equal((await req('GET','/business/menu/'+venue.id+'/qr',200)).headers['content-type'],'image/png');
  const designer=base+'/menu/qr-studio';
  const expectMenuUrl=origin+'/business/menu/'+venue.id;
