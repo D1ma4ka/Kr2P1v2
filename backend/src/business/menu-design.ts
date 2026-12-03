@@ -51,8 +51,8 @@ export function normalizedMenuStyle(input:MenuStyle) {
   }
   return style;
 }
-export async function publishedDesign(db:Db,id:string) {
-  if(!(await platformState(db)).businessMenuDesign) return null;
+export async function publishedDesign(db:Db,id:string,enabled?:boolean) {
+  if(!(enabled??(await platformState(db)).businessMenuDesign)) return null;
   const {rows:[data]}=await db.query<MenuDesign>(`SELECT ${projection} FROM business_menu_designs WHERE venue_id=$1 AND active`,[id]);
   return data??null;
 }

@@ -1,3 +1,5 @@
+import {reportPanel} from '/business/reports.js';
+
 const dayLength=86_400_000;
 const day=value=>new Date(value).toISOString().slice(0,10);
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format();
@@ -86,8 +88,15 @@ export function analyticsPages(ui) {
         card(heading('Тариф'),text(data.plan.name),data.plan.endsAt&&text('Действует до '+dateLabel(data.plan.endsAt),'muted')));
     }
     await load();
+    const reports=card();
+    reports.hidden=true;
     return stack(title('Аналитика'),card(form([row(field('Период',preset),field('С даты',from),field('По дату',to))],
-      'Показать',load)),results);
+      'Показать',load),state.reports&&button('Отчёты и доставка',action(async()=>{
+        if(!reports.hidden) {reports.hidden=true;return;}
+        await reportPanel(ui,org,reports);
+        reports.hidden=false;
+        reports.scrollIntoView({block:'nearest'});
+      }))),reports,results);
   }
   return {analytics,overview};
 }

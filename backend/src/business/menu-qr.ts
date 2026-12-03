@@ -95,7 +95,7 @@ function artwork(settings:Settings,name:string,menuUrl:string,logo?:Buffer) {
   return {svg,widthMm,heightMm};
 }
 
-function pdfPage(jpeg:Buffer,pixelWidth:number,pixelHeight:number,mmWidth:number,mmHeight:number) {
+export function pdfPage(jpeg:Buffer,pixelWidth:number,pixelHeight:number,mmWidth:number,mmHeight:number) {
   const width=(mmWidth*72/25.4).toFixed(2),height=(mmHeight*72/25.4).toFixed(2);
   const draw=`q\n${width} 0 0 ${height} 0 0 cm\n/MenuImage Do\nQ\n`;
   const parts:Buffer[]=[Buffer.from('%PDF-1.4\n%'),Buffer.from([226,227,207,211,10])];

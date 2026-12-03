@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import {ApiError} from '../http/errors.js';
-export interface AccountMailer { send(to:string,subject:string,text:string):Promise<unknown>; close():void; verify?():Promise<unknown>; }
+export interface AccountMailer { send(to:string,subject:string,text:string,messageId?:string):Promise<unknown>; close():void; verify?():Promise<unknown>; }
 // No external delivery in dev/test. Production requires explicit owner configuration.
 export function accountMailer(env:NodeJS.ProcessEnv=process.env):AccountMailer {
  const production=env.NODE_ENV==='production';
@@ -12,9 +12,9 @@ export function accountMailer(env:NodeJS.ProcessEnv=process.env):AccountMailer {
  const transport=nodemailer.createTransport({host,port,secure:production&&port===465,requireTLS:production,
   ...(!production?{ignoreTLS:true}:{auth:{user:env.SMTP_USER!,pass:env.SMTP_PASSWORD!}}),
   connectionTimeout:3000,greetingTimeout:3000,socketTimeout:5000,disableFileAccess:true,disableUrlAccess:true});
- return {send(to,subject,text) {
+ return {send(to,subject,text,messageId) {
   if(!production&&!/^[a-z0-9._+-]+@example\.invalid$/i.test(to))
    throw new ApiError(422,'LOCAL_MAILBOX_ONLY','Локальная почтовая среда: используйте адрес name@example.invalid и откройте письмо в Mailpit. Доставка во внешнюю почту не настроена.');
-  return transport.sendMail({from:env.SMTP_FROM??'KraPiva <no-reply@example.invalid>',to,subject,text});
+  return transport.sendMail({from:env.SMTP_FROM??'KraPiva <no-reply@example.invalid>',to,subject,text,...(messageId?{messageId}:{})});
  },close:()=>transport.close(),verify:()=>transport.verify()};
 }

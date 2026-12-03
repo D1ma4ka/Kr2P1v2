@@ -7,7 +7,7 @@ import {publishedEvent} from '../discovery/visibility.js';
 import {organizationFields,roles,workspace,type Identity} from './access.js';
 import {activePlan,requirePlanFeature} from './plans.js';
 
-type Period={from:string;to:string};
+export type Period={from:string;to:string};
 const zone='Europe/Moscow';
 const milliseconds=86_400_000;
 const day=(time:number)=>new Date(time).toISOString().slice(0,10);
@@ -21,7 +21,7 @@ function range(period:Period) {
  return [period.from,end,previousStart] as const;
 }
 
-async function analytics(db:pg.PoolClient,org:Identity,business:string,period:Period) {
+export async function analytics(db:pg.PoolClient,org:Identity,business:string,period:Period) {
  const [from,end,previousStart]=range(period);
  const venue=org.kind==='venue',key=organizationFields[org.kind].key;
  const {rows:[summary]}=await db.query(`WITH dates AS (
@@ -46,8 +46,10 @@ async function analytics(db:pg.PoolClient,org:Identity,business:string,period:Pe
   avg(c.rating_quarters) FILTER(WHERE c.occurred_at<dates.a)::float8/4 AS "previousRating",
   (SELECT count(*)::int FROM discovery_events e WHERE e.${key}=$1 AND ${publishedEvent}) AS "upcomingEvents",
   (SELECT count(*)::int FROM kra_event_participation p JOIN discovery_events e ON e.id::text=p.event_id
-    WHERE e.${key}=$1 AND e.published AND e.starts_at>=dates.a AND e.starts_at<dates.b AND p.partner_id=$1::text) AS "eventParticipations"
-  FROM dates LEFT JOIN public_checkins c ON true GROUP BY dates.a,dates.b`,[org.id,from,end,previousStart]);
+    WHERE e.${key}=$1 AND e.published AND e.starts_at>=dates.a AND e.starts_at<dates.b AND p.partner_id=$1::text) AS "eventParticipations",
+  (SELECT count(*)::int FROM kra_event_participation p JOIN discovery_events e ON e.id::text=p.event_id
+    WHERE e.${key}=$1 AND e.published AND e.starts_at>=dates.p AND e.starts_at<dates.a AND p.partner_id=$1::text) AS "previousEventParticipations"
+  FROM dates LEFT JOIN public_checkins c ON true GROUP BY dates.a,dates.b,dates.p`,[org.id,from,end,previousStart]);
  const {rows:[coverage]}=await db.query(`SELECT (started_at AT TIME ZONE '${zone}')::date::text AS "from" FROM business_analytics_epoch WHERE singleton`);
  const {rows:followerDays}=await db.query(`SELECT day::text,followed::int,unfollowed::int FROM business_follower_days
   WHERE kind=$1 AND organization_id=$2 AND day>=$3 AND day<$4 ORDER BY day`,[org.kind,org.id,previousStart,end]);

@@ -72,6 +72,16 @@ export function businessRoutes(app:FastifyInstance,path:string,pool:pg.Pool,key:
    return clean;
   });
  });
+ app.get(path+'/business/report-operations',{schema:{hide:true}},async req=>{
+  requireSection(await current(req),'settings');
+  const [{rows:deliveries},{rows:[job]},{rows:[preferences]}]=await Promise.all([
+   pool.query(`SELECT state,count(*)::int AS count FROM business_report_deliveries
+     WHERE updated_at>=now()-interval '30 days' GROUP BY state ORDER BY state`),
+   pool.query(`SELECT result,finished_at AS "finishedAt" FROM platform_job_status WHERE name='business_reports'`),
+   pool.query('SELECT count(*)::int AS enabled FROM business_report_preferences WHERE enabled'),
+  ]);
+  return {deliveries,job:job??null,enabled:preferences.enabled};
+ });
  app.get(path+'/business/menu-presets',{schema:{hide:true}},async req=>{
   requireSection(await current(req),'venues');
   return {items:(await pool.query('SELECT id,name,version,published,style FROM business_menu_design_presets ORDER BY name,id')).rows};

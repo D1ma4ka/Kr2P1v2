@@ -1,3 +1,5 @@
+import {accountMailer} from "./mail/accounts.js";
+import {runBusinessReports} from "./business/reports.js";
 import {runScheduledPublications} from "./business/scheduling.js";
 import {databaseConfig} from "./db/config.js";
 import {MediaService} from "./media/service.js";
@@ -11,19 +13,24 @@ async function main() {
   const pool = createPool(database.url,database.max);
   const storage=new FileStorage(process.env.MEDIA_ROOT ?? "../work/media");
   await storage.initialize();
-  const app = buildApp(config,pool,new MediaService(pool,storage));
+  const mailer=accountMailer({...process.env,NODE_ENV:config.environment});
+  const app = buildApp(config,pool,new MediaService(pool,storage),mailer);
   pool.on("error",()=>app.log.error("database connection lost"));
   let scheduledWork:Promise<void>|undefined;
   let scheduleTimer:ReturnType<typeof setInterval>|undefined;
   const tick=()=>{
     if(scheduledWork) return;
-    scheduledWork=runScheduledPublications(pool,config.environment!=="production")
-      .then(()=>undefined).catch(()=>{app.log.error("scheduled publications failed");})
-      .finally(()=>{scheduledWork=undefined;});
+    const allowTest=config.environment!=="production";
+    scheduledWork=Promise.allSettled([runScheduledPublications(pool,allowTest),runBusinessReports(pool,mailer,allowTest)])
+      .then(([publications,reports])=>{
+        if(publications.status==="rejected") app.log.error("scheduled publications failed");
+        if(reports.status==="rejected") app.log.error("business reports failed");
+      }).finally(()=>{scheduledWork=undefined;});
   };
   app.addHook("onClose",async()=>{
     clearInterval(scheduleTimer);
     await scheduledWork;
+    mailer.close();
     await pool.end();
   });
   let stopping = false;

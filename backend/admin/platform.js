@@ -1,7 +1,7 @@
 const controlLabels={social:'Социальные функции',pets:'Питомцы',nearby:'Находки рядом'};
 const actionLabels={catalogSubmissions:'Новые предложения и исправления каталога',shopSales:'Новые покупки в магазине питомцев',
  comments:'Новые комментарии',companionInvites:'Новые отметки друзей',organizationFollows:'Новые подписки на организации',
- tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX',businessNetworks:'Сети заведений',businessScheduling:'Планировщик публикаций бизнеса',businessMenuDesign:'Оформление меню и TV'};
+ tasteCompatibility:'Сравнение вкусов друзей',experienceTraining:'Знакомство и подсказки в приложении',homeWidgets:'Персональные домашние виджеты Android',petExpressions:'Настроение и фразы питомцев',customerSupport:'Обратная связь и диагностика',helpCenter:'Справочный центр и предложения',businessMenuQr:'Конструктор QR-меню',businessTv:'KraPiva TV',businessMenuImport:'Импорт меню CSV и XLSX',businessNetworks:'Сети заведений',businessScheduling:'Планировщик публикаций бизнеса',businessMenuDesign:'Оформление меню и TV',businessReports:'Отчёты и просмотры меню бизнеса'};
 const audienceLabels={all:'Все пользователи',verified:'С подтверждённой почтой',recent:'Зарегистрировались за последние 7 дней'};
 const releaseTypes={optional:'Необязательное',recommended:'Рекомендуемое',required:'Обязательное'};
 const releasePackages={'ru.krapiva.app':'Основное приложение','ru.krapiva.app.debug':'Проверочная сборка',
@@ -59,6 +59,19 @@ export function platformTools(ui,{field,form}) {
     showAction(title,()=>body);
   }
 
+  async function reportStatus() {
+    const panel=layout('stack-sm',message('Загружаем состояние…'));
+    showAction('Доставка отчётов бизнеса',()=>panel);
+    try {
+      const status=await api('/business/report-operations');
+      const labels={queued:'В очереди',sending:'Отправляются',sent:'Отправлены',failed:'Ошибки',
+        skipped:'Пропущены',uncertain:'Требуют проверки'};
+      panel.replaceChildren(message('Включённых подписок · '+status.enabled),
+        message(status.job?'Последний запуск · '+timestamp(status.job.finishedAt)+' · '+(status.job.result==='success'?'выполнен':'ошибка'):
+          'Фоновая обработка пока не запускалась.'),
+        ...status.deliveries.map(item=>message((labels[item.state]??item.state)+' · '+item.count)));
+    } catch(error) {panel.replaceChildren(message(error.message,'notice error','alert'));}
+  }
   async function settings(container,latest,signal) {
     container.append(message('Загружаем настройки…'));
     const {items}=await api('/settings',{signal});
@@ -83,6 +96,7 @@ export function platformTools(ui,{field,form}) {
       message('Сведения о выпуске Android пока не заданы.');
     container.replaceChildren(card('Доступность функций',button('Изменить настройки',edit,'primary'),desc,actions),
       card('Версии приложения',button('Настроить Android-выпуск',editRelease),versions,releaseSummary),
+      card('Отчёты бизнеса',button('Состояние доставки',reportStatus),message('Настройка доступности находится среди отдельных действий.')),
       card('История настроек',undefined,...(history.length?history.map(entry=>layout('check-row',
         element('span',{text:'Версия '+entry.version+' · '+timestamp(entry.createdAt)}),
         button('Восстановить',()=>confirmation('Восстановить настройки',

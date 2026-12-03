@@ -59041,6 +59041,8 @@ paths:
                     type: boolean
                   businessMenuDesign:
                     type: boolean
+                  businessReports:
+                    type: boolean
                   androidUpdate:
                     type: object
                     additionalProperties: false
@@ -59142,6 +59144,7 @@ paths:
                   - businessNetworks
                   - businessScheduling
                   - businessMenuDesign
+                  - businessReports
                   - androidUpdate
                   - maintenance
         "400":

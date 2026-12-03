@@ -4,6 +4,8 @@ import QRCode from 'qrcode';
 import * as s from '../http/schemas.js';
 import {notFound} from '../http/errors.js';
 import {readMenu} from '../menus/repository.js';
+import {platformState} from '../admin/platform-settings.js';
+import {recordMenuVisit} from './menu-views.js';
 import {enabledFields,menuAnonymous,menuPhotoIds,publishedDesign} from './menu-design.js';
 import {card} from './access.js';
 
@@ -16,10 +18,12 @@ export function publicMenus(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,o
  const path='/business/menu/:id';
  app.get<{Params:{id:string}}>(path,{schema},async(req,reply)=>{
   const id=req.params.id,org=await card(pool,{id,kind:'venue'},allowTest);
-  const [{menu},design]=await Promise.all([readMenu(pool,menuAnonymous,id,allowTest,'published',null,true),publishedDesign(pool,id)]);
+  const [{menu},flags]=await Promise.all([readMenu(pool,menuAnonymous,id,allowTest,'published',null,true),platformState(pool)]);
+  if(!menu) throw notFound();
+  const design=await publishedDesign(pool,id,flags.businessMenuDesign);
   const fields=design?enabledFields(design):new Set(['brewery','volume','price','availability']);
   const route='/business/menu/'+id.toLowerCase();
-  if(!menu) throw notFound();
+  if(req.method==='GET'&&flags.businessReports&&!flags.maintenance) await recordMenuVisit(pool,id,origin.startsWith('https:'),req,reply);
   const photos=design?.photos?await menuPhotoIds(pool,id):new Map();
   const sections=menu.sections.map((section:{id:string;name:string})=>{
    const items=(menu.items as MenuItem[]).filter(item=>item.sectionId===section.id);
