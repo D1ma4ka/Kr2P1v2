@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,18 +27,25 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.NavigationMark
+import ru.krapiva.app.account.RatingHistogram
+import ru.krapiva.app.account.StyleDonut
+import ru.krapiva.app.account.StyleShare
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import ru.krapiva.app.catalog.CatalogRepository
 import ru.krapiva.app.catalog.BeerPositionCard
 import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.*
 
 @Composable
-fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}) {
+fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}, initialFilters: DiaryFilters = DiaryFilters(), returnToProfile: Boolean = false) {
     val model = providedModel ?: viewModel<DiaryViewModel>(key = "diary-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = DiaryViewModel(api,upload,expired) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
-    LaunchedEffect(request) { model.entry(request,entry,position,venue) }
+    LaunchedEffect(request) { model.entry(request,entry,position,venue,initialFilters) }
     if(state.success && state.data != null) {
         BackHandler { model.dismissSuccess(); returnFromMenu?.invoke() }
         CheckinSuccess(state.data!!,api,model::dismissSuccess,{ model.new() },{ model.dismissSuccess();onSocial(null) })
@@ -74,6 +82,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
             pendingNavigation = returnFromMenu
             leave = true
         } else if (returnFromMenu != null) returnFromMenu()
+        else if (returnToProfile && state.page.name == entry) onProfile()
         else if (state.page == DiaryPage.HOME) onHome()
         else model.open(DiaryPage.HOME)
     }
@@ -81,7 +90,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
             if(state.page != DiaryPage.EDITOR) {
-                ClubHeader("Моё пиво",onCheckin = {model.new()})
+                ClubHeader("Мои записи", onCheckin = { model.new() })
                 if(state.page==DiaryPage.HOME)Row {TextButton(onBadges){Text("Достижения")};TextButton(onPlaces){Text("Места и карта")}}
                 if(state.page != DiaryPage.HOME) TextButton(back,enabled = !state.busy) {Text("Назад")}
             }
@@ -117,7 +126,14 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
 }
 @Composable private fun DiaryList(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Моё пиво";DiaryPage.DIARY -> "История чекинов";DiaryPage.UNIQUE -> "Попробованное пиво";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики · не отправлено" }) }
+        item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики · не отправлено" }) }
+        if (state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(state.page == DiaryPage.DIARY, { model.open(DiaryPage.DIARY, state.filters) }, label = { Text("Все") }, enabled = !state.busy)
+                FilterChip(state.page == DiaryPage.UNIQUE, { model.open(DiaryPage.UNIQUE, state.filters) }, label = { Text("Уникальные") }, enabled = !state.busy)
+                FilterChip(false, { model.open(DiaryPage.HOME) }, label = { Text("Списки") }, enabled = !state.busy)
+            }
+        }
         if(state.page == DiaryPage.HOME) {
             state.statistics?.let { stats -> item { Summary(stats);Text("Получено значков: ${stats.getInt("earnedBadges")}",color = KraPivaColors.Muted) } }
             item {
@@ -146,8 +162,8 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
                     Text(item.getString("name"),style = MaterialTheme.typography.titleLarge);Text(item.getString("breweryName"));item.text("styleName")?.let { Text(it,color = KraPivaColors.Muted) }
                     if(state.page == DiaryPage.UNIQUE) Text("Чекинов: ${item.getInt("checkins")} · средняя ${DiaryNumbers.average(item.text("averageRating"))}")
                     TextButton({ onPosition(item.getString("id")) },enabled = !state.busy) { Text("Открыть позицию") }
-                    if (state.page == DiaryPage.UNIQUE) item.text("releaseId")?.let { releaseId ->
-                        TextButton({ model.open(DiaryPage.DIARY, DiaryFilters(releaseId = releaseId)) }, enabled = !state.busy) {
+                    if (state.page == DiaryPage.UNIQUE) {
+                        TextButton({ model.open(DiaryPage.DIARY, state.filters.copy(positionId = item.getString("id"))) }, enabled = !state.busy) {
                             Text("Все чекины этого пива")
                         }
                     }
@@ -156,10 +172,18 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
                     Text(item.optString("positionName","Черновик"));Text("Не отправлено",color = KraPivaColors.Amber);Text(item.optString("body"))
                     TextButton({ model.edit(item) },enabled = !state.busy) { Text("Продолжить черновик") };TextButton({ model.removeDraft(item.getString("draftId")) },enabled = !state.busy) { Text("Удалить черновик") }
                 }
+                DiaryPage.DIARY -> ListItem(
+                    headlineContent = { Text(item.getString("positionName")) },
+                    supportingContent = { Text("${item.getString("breweryName")} · ${DiaryDates.display(item.getString("occurredAt"))}") },
+                    trailingContent = { item.text("ratingQuarters")?.toIntOrNull()?.let { Text(DiaryNumbers.rating(it)) } },
+                    modifier = Modifier.clickable(enabled = !state.busy, role = Role.Button) { model.detail(item.getString("id")) },
+                )
                 else -> ClubCheckinCard(item,model.api,state.offline,!state.busy) { model.detail(item.getString("id")) }
             }
         }
-        if(state.next != null && state.page != DiaryPage.HOME) item { DiaryButton("Загрузить ещё",!state.busy) { model.refresh(true) } }
+        if (state.next != null && state.page != DiaryPage.HOME && state.appliedFilters == state.filters) item {
+            DiaryButton("Загрузить ещё", !state.busy) { model.refresh(true) }
+        }
         if (state.page == DiaryPage.HOME) {
             item {
                 DiarySection("Статистика и инструменты") {
@@ -212,16 +236,16 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
 }
 @Composable private fun DiaryFilterPanel(state: DiaryState,model: DiaryViewModel) {
     var expanded by remember(state.page) { mutableStateOf(false) }
-    OutlinedTextField(state.filters.q,{ model.filters(state.filters.copy(q = it.take(120))) },label = { Text("Название, заметка или стиль") },modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(state.filters.q,{ model.filters(state.filters.copy(q = it.take(120))) },label = { Text("Название или пивоварня") },modifier = Modifier.fillMaxWidth())
     TextButton({ expanded = !expanded }) { Text(if(expanded)"Скрыть фильтры" else "Фильтры") }
     if(expanded) {
-        if(state.page == DiaryPage.DIARY) {
-            for((value,label,change) in listOf(Triple(state.filters.from,"От (ГГГГ-ММ-ДД)",{v: String -> model.filters(state.filters.copy(from = v))}),Triple(state.filters.to,"До (ГГГГ-ММ-ДД)",{v: String -> model.filters(state.filters.copy(to = v))}),Triple(state.filters.ratingMin,"Оценка от",{v: String -> model.filters(state.filters.copy(ratingMin = v))}),Triple(state.filters.ratingMax,"Оценка до",{v: String -> model.filters(state.filters.copy(ratingMax = v))}),Triple(state.filters.venue,"Название места",{v: String -> model.filters(state.filters.copy(venue = v))}))) OutlinedTextField(value,change,label = { Text(label) },modifier = Modifier.fillMaxWidth())
+        if(state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) {
+            for((value,label,change) in listOf(Triple(state.filters.from,"От (ГГГГ-ММ-ДД)",{v: String -> model.filters(state.filters.copy(from = v))}),Triple(state.filters.to,"До (ГГГГ-ММ-ДД)",{v: String -> model.filters(state.filters.copy(to = v))}),Triple(state.filters.ratingMin,"Оценка от",{v: String -> model.filters(state.filters.copy(ratingMin = v))}),Triple(state.filters.ratingMax,"Оценка до",{v: String -> model.filters(state.filters.copy(ratingMax = v))}),Triple(state.filters.venue,"Название места",{v: String -> model.filters(state.filters.copy(venue = v))}))) if (label != "Название места" || state.page == DiaryPage.DIARY) OutlinedTextField(value,change,label = { Text(label) },modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(state.filters.unrated,{ model.filters(state.filters.copy(unrated = it)) });Text("Без оценки") }
-            Row { TextButton({ model.filters(state.filters.copy(photo = "true")) }) { Text("С фото") };TextButton({ model.filters(state.filters.copy(photo = "false")) }) { Text("Без фото") };TextButton({ model.filters(state.filters.copy(photo = "")) }) { Text("Любые фото") } }
+            if (state.page == DiaryPage.DIARY) Row { TextButton({ model.filters(state.filters.copy(photo = "true")) }) { Text("С фото") };TextButton({ model.filters(state.filters.copy(photo = "false")) }) { Text("Без фото") };TextButton({ model.filters(state.filters.copy(photo = "")) }) { Text("Любые фото") } }
         }
         val sorts = if(state.page == DiaryPage.DIARY) listOf("date_desc" to "Новые","date_asc" to "Старые","rating_desc" to "Оценка ↓","rating_asc" to "Оценка ↑") else listOf("name" to "Название","latest" to "Последние","rating" to "Оценка")
-        for((sort,label) in sorts) Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(state.filters.sort == sort,{ model.filters(state.filters.copy(sort = sort)) });Text(label) }
+        for((sort,label) in sorts) Row(verticalAlignment = Alignment.CenterVertically) { RadioButton((state.filters.sort == sort || (sort == "latest" && state.filters.sort.startsWith("date")) || (sort == "rating" && state.filters.sort.startsWith("rating"))),{ model.filters(state.filters.copy(sort = sort)) });Text(label) }
         if(state.filters.styleId.isNotBlank())Text("Выбран стиль · фильтр активен",color = KraPivaColors.Amber)
         StyleFilterSelector(model.api,state.busy) { model.filters(state.filters.copy(styleId = it)) }
         TextButton({ model.open(DiaryPage.STATISTICS) },enabled = !state.busy) { Text("Пивоварни и диаграммы") }
@@ -260,37 +284,89 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
     }
     if(full)AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { full = false },title = { Text("Фото чекина") },text = { bitmap?.let { Image(it.asImageBitmap(),"Просмотр фото",Modifier.fillMaxWidth().height(240.dp)) } },confirmButton = { TextButton({ full = false }) { Text("Закрыть") } })
 }
-@Composable private fun StatisticsScreen(state: DiaryState,model: DiaryViewModel) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DiaryTitle("Моя статистика");TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить статистику") }
-        val stats = state.statistics ?: return@Column
-        Summary(stats)
-        if(stats.getInt("totalCheckins") == 0) Text("Запишите первый чекин — здесь появятся ваши данные.",color = KraPivaColors.Muted)
-        stats.getJSONArray("styles").objects().firstOrNull { it.text("name") != null }?.let { Text("Чаще встречается стиль: ${it.getString("name")}",color = KraPivaColors.Muted) }
-        Text("Стили · уникальные позиции",style = MaterialTheme.typography.titleLarge)
-        val total = stats.getInt("uniquePositions")
-        Text("Доли от всех уникальных позиций: $total, включая неизвестный стиль.",color = KraPivaColors.Muted)
-        stats.getJSONArray("styles").objects().forEach { style ->
-            val id = style.text("id") ?: "unknown"
-            StatBar(style.text("name") ?: "Неизвестный стиль",style.getInt("count"),total) { model.open(DiaryPage.UNIQUE,DiaryFilters(styleId = id,sort = "name")) }
-            if(id != "unknown")TextButton({ model.open(DiaryPage.DIARY,DiaryFilters(styleId = id)) }) { Text("Чекины этого стиля") }
+@Composable
+private fun StatisticsScreen(state: DiaryState, model: DiaryViewModel) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DiaryTitle("Подробная статистика")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatisticsPeriod.entries.forEach { period ->
+                FilterChip(state.period == period, { model.changeStatisticsPeriod(period) },
+                    label = { Text(period.label) }, enabled = !state.busy)
+            }
         }
-        Text("Пивоварни · уникальные позиции",style = MaterialTheme.typography.titleLarge)
-        stats.getJSONArray("breweries").objects().forEach { brewery -> StatBar(brewery.getString("name"),brewery.getInt("count"),total) { model.open(DiaryPage.UNIQUE,DiaryFilters(breweryId = brewery.getString("id"),sort = "name")) } }
-        Text("Оценки · все чекины",style = MaterialTheme.typography.titleLarge)
-        val bins = stats.getJSONArray("histogram").objects();val maximum = bins.maxOfOrNull { it.getInt("count") }?.coerceAtLeast(1) ?: 1
-        bins.forEach { bin -> val q = bin.getInt("ratingQuarters");StatBar(DiaryNumbers.rating(q),bin.getInt("count"),maximum,false) { val rating = DiaryNumbers.rating(q);model.open(DiaryPage.DIARY,DiaryFilters(ratingMin = rating,ratingMax = rating)) } }
-        TextButton({ model.open(DiaryPage.DIARY,DiaryFilters(unrated = true)) }) { Text("Без оценки: ${stats.getInt("unratedCheckins")}") }
-        Text("Средняя только по оценённым; округление до двух знаков.",color = KraPivaColors.Muted)
+        val stats = state.statistics
+        if (stats == null) {
+            if (!state.busy) TextButton({ model.refresh() }) { Text("Повторить загрузку") }
+            return@Column
+        }
+        val bounds = DiaryFilters(fromInstant = stats.text("periodStart").orEmpty(), toInstant = stats.text("periodEnd").orEmpty())
+        Text("Средняя оценка · ${DiaryNumbers.average(stats.text("averageRating"))}", style = MaterialTheme.typography.titleLarge)
+        RatingHistogram(stats) { rating ->
+            val value = rating?.let(DiaryNumbers::rating).orEmpty()
+            model.open(DiaryPage.DIARY, bounds.copy(ratingMin = value, ratingMax = value, unrated = rating == null))
+        }
+        Text("Стили · уникальные позиции", style = MaterialTheme.typography.titleLarge)
+        val styles = remember(stats) {
+            stats.getJSONArray("styles").objects().map {
+                StyleShare(it.text("name") ?: "Стиль не указан", it.getInt("count"), it.text("id") ?: "unknown")
+            }
+        }
+        StyleDonut(styles, stats.getInt("uniquePositions")) { model.open(DiaryPage.UNIQUE, bounds.copy(styleId = it, sort = "name")) }
+        Text("Чекины по месяцам", style = MaterialTheme.typography.titleLarge)
+        MonthlyChart(stats, state.period)
+        val breweries = stats.getJSONArray("breweries").objects()
+        if (breweries.isNotEmpty()) {
+            Text("Пивоварни · уникальные позиции", style = MaterialTheme.typography.titleLarge)
+            breweries.forEach { brewery ->
+                ListItem(
+                    headlineContent = { Text(brewery.getString("name")) },
+                    trailingContent = { Text(brewery.getInt("count").toString()) },
+                    modifier = Modifier.clickable(role = Role.Button) {
+                        model.open(DiaryPage.UNIQUE, bounds.copy(breweryId = brewery.getString("id"), sort = "name"))
+                    },
+                )
+            }
+        }
     }
 }
-@Composable private fun StatBar(label: String,count: Int,total: Int,share: Boolean = true,action: () -> Unit) {
-    val fraction = if(total > 0)count.toFloat()/total else 0f
-    Column(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$label: $count" }) {
-        Text("$label: $count" + if(share && total > 0)" · ${DiaryNumbers.average((fraction*100).toString())}%" else "")
-        Box(Modifier.fillMaxWidth().height(10.dp).background(KraPivaColors.Surface)) { Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).fillMaxHeight().background(KraPivaColors.Amber)) }
+
+@Composable
+private fun MonthlyChart(stats: JSONObject, period: StatisticsPeriod) {
+    val months = remember(stats, period) {
+        val actual = stats.optJSONArray("months")?.objects().orEmpty()
+            .associate { YearMonth.parse(it.getString("month")) to it.getInt("count") }
+        val current = YearMonth.now(ZoneId.systemDefault())
+        val first = when (period) {
+            StatisticsPeriod.MONTH -> current
+            StatisticsPeriod.YEAR -> current.withMonth(1)
+            StatisticsPeriod.ALL -> actual.keys.minOrNull() ?: current
+        }
+        val last = if (period == StatisticsPeriod.ALL) maxOf(current, actual.keys.maxOrNull() ?: current) else current
+        generateSequence(first) { month -> month.plusMonths(1).takeIf { it <= last } }.map { it to (actual[it] ?: 0) }.toList()
+    }
+    val max = months.maxOf { it.second }
+    if (max == 0) {
+        Text("За этот период записей нет", color = KraPivaColors.Muted)
+        return
+    }
+    val labels = remember { DateTimeFormatter.ofPattern("LLL yy", Locale.forLanguageTag("ru")) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(stats, scroll.maxValue) {
+        if (scroll.maxValue != Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        months.forEach { (month, count) ->
+            Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(count.toString(), style = MaterialTheme.typography.labelMedium)
+                Box(Modifier.height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.width(20.dp).height((64f * count / max).dp).background(MaterialTheme.colorScheme.primary))
+                }
+                Text(labels.format(month), style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
+
 @Composable fun ProfileDiarySummary(api: AccountApi,open: (String) -> Unit) {
     var data by remember { mutableStateOf<JSONObject?>(null) };var error by remember { mutableStateOf(false) };var offline by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { try { val result = api.catalogGet("v1/me/statistics");data = result.first;offline = result.second }catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = true } }

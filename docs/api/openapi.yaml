@@ -21914,8 +21914,12 @@ paths:
           name: q
           required: false
         - schema:
-            type: string
-            format: uuid
+            anyOf:
+              - type: string
+                format: uuid
+              - type: string
+                enum:
+                  - unknown
           in: query
           name: styleId
           required: false
@@ -21968,6 +21972,13 @@ paths:
               - "false"
           in: query
           name: unrated
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+          in: query
+          name: ratedOnly
           required: false
         - schema:
             type: string
@@ -24969,6 +24980,30 @@ paths:
                   - error
   /v1/me/statistics:
     get:
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - month
+              - year
+              - all
+          in: query
+          name: period
+          required: false
+        - schema:
+            type: string
+            maxLength: 90
+          in: query
+          name: timeZone
+          required: false
+        - schema:
+            type: string
+            enum:
+              - position
+              - release
+          in: query
+          name: groupBy
+          required: false
       security: *a6
       responses:
         "200":
@@ -25002,6 +25037,32 @@ paths:
                   earnedBadges:
                     type: integer
                     minimum: 0
+                  friendsCount:
+                    type: integer
+                    minimum: 0
+                  months:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        month:
+                          type: string
+                          pattern: ^\d{4}-\d{2}$
+                        count:
+                          type: integer
+                          minimum: 0
+                      required:
+                        - month
+                        - count
+                  periodStart:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  periodEnd:
+                    type: string
+                    format: date-time
+                    nullable: true
                   histogram:
                     type: array
                     items:
@@ -25068,6 +25129,10 @@ paths:
                   - ratingSumQuarters
                   - averageRating
                   - earnedBadges
+                  - friendsCount
+                  - months
+                  - periodStart
+                  - periodEnd
                   - histogram
                   - styles
                   - breweries
@@ -25304,6 +25369,30 @@ paths:
                   - error
   /v1/me/home:
     get:
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - month
+              - year
+              - all
+          in: query
+          name: period
+          required: false
+        - schema:
+            type: string
+            maxLength: 90
+          in: query
+          name: timeZone
+          required: false
+        - schema:
+            type: string
+            enum:
+              - position
+              - release
+          in: query
+          name: groupBy
+          required: false
       security: *a6
       responses:
         "200":
@@ -25341,6 +25430,32 @@ paths:
                       earnedBadges:
                         type: integer
                         minimum: 0
+                      friendsCount:
+                        type: integer
+                        minimum: 0
+                      months:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            month:
+                              type: string
+                              pattern: ^\d{4}-\d{2}$
+                            count:
+                              type: integer
+                              minimum: 0
+                          required:
+                            - month
+                            - count
+                      periodStart:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      periodEnd:
+                        type: string
+                        format: date-time
+                        nullable: true
                       histogram:
                         type: array
                         items:
@@ -25407,6 +25522,10 @@ paths:
                       - ratingSumQuarters
                       - averageRating
                       - earnedBadges
+                      - friendsCount
+                      - months
+                      - periodStart
+                      - periodEnd
                       - histogram
                       - styles
                       - breweries
@@ -25861,6 +25980,65 @@ paths:
               - rating
           in: query
           name: sort
+          required: false
+        - schema:
+            type: string
+            enum:
+              - position
+              - release
+          in: query
+          name: groupBy
+          required: false
+        - schema:
+            type: string
+            format: date-time
+          in: query
+          name: from
+          required: false
+        - schema:
+            type: string
+            format: date-time
+          in: query
+          name: to
+          required: false
+        - schema:
+            type: string
+            pattern: ^(?:[1-9]|1[0-9]|20)$
+          in: query
+          name: ratingMin
+          required: false
+        - schema:
+            type: string
+            pattern: ^(?:[1-9]|1[0-9]|20)$
+          in: query
+          name: ratingMax
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: unrated
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+          in: query
+          name: ratedOnly
+          required: false
+        - schema:
+            type: string
+            format: uuid
+          in: query
+          name: positionId
+          required: false
+        - schema:
+            type: string
+            format: uuid
+          in: query
+          name: releaseId
           required: false
       security: *a6
       responses:

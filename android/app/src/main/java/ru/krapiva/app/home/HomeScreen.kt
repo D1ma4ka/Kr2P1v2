@@ -49,7 +49,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     onCollection: () -> Unit, onOwnCheckin: (String) -> Unit, onSocial: (String?) -> Unit,
     onFriends: () -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, expired: () -> Unit,
     bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onBadges: ()->Unit={},
-    discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}) {
+    discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}, onSubscriptions: () -> Unit = {}) {
     val model = providedModel ?: viewModel<HomeViewModel>(key = "home-${profile.getString("userId")}",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = HomeViewModel(api,expired) as T
     })
@@ -79,7 +79,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
         Column(Modifier.safeDrawingPadding()) {
             HomeContent(state,profile,avatar,api,onCheckin,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
                 Modifier.weight(1f),onPlaces,onBadges,discovery,discoveryCity,radius,onVenue,
-                update)
+                update, onSubscriptions)
             bottomBar()
         }
     }
@@ -90,13 +90,21 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
     onCheckin: () -> Unit,onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
     onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,onPlaces: ()->Unit,onBadges: ()->Unit,
     discovery: HomeDiscovery, discoveryCity: DiscoveryCity?, radius: Int, onVenue: (String) -> Unit,
-    update: UpdateNotice?) {
+    update: UpdateNotice?, onSubscriptions: () -> Unit) {
     val scroll = rememberLazyListState()
     LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = 16.dp,vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
                 ClubBrand()
                 Row {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton({ menu = true }) { ClubGlyph(ClubIcon.MORE, description = "Главное меню") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Мои подписки") }, onClick = { menu = false; onSubscriptions() })
+                            DropdownMenuItem(text = { Text("Карта") }, onClick = { menu = false; onPlaces() })
+                        }
+                    }
                     IconButton(onRefresh, enabled = !state.loading) { ClubGlyph(ClubIcon.REFRESH, description = "Обновить") }
                     IconButton(onSettings,Modifier.testTag("home-settings")) { ClubGlyph(ClubIcon.SETTINGS,description = "Настройки") }
                 }

@@ -18,20 +18,45 @@ import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.catalog.text
 import java.util.UUID
 import java.time.Instant
+import java.time.ZoneId
 
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
 enum class DiaryPage { HOME, DIARY, UNIQUE, WISHLIST, STATISTICS, DETAIL, EDITOR, PICK, DRAFTS, COLLECTIONS, TASTE, DISCOVERY, YEAR, NOTIFICATIONS }
-data class DiaryFilters(val q: String = "", val styleId: String = "",val breweryId: String = "",val from: String = "",val to: String = "",val ratingMin: String = "",val ratingMax: String = "",val unrated: Boolean = false,val photo: String = "",val venueId: String = "",val venue: String = "",val sort: String = "date_desc",val releaseId: String = "") {
-    fun query(page: DiaryPage,cursor: String? = null): String {
-        val params = linkedMapOf("limit" to "20", "q" to q, "styleId" to styleId,"breweryId" to breweryId)
-        if (page == DiaryPage.DIARY) params.putAll(mapOf("from" to DiaryDates.boundary(from,false),"to" to DiaryDates.boundary(to,true),"ratingMin" to (DiaryNumbers.quarters(ratingMin)?.toString() ?: ""),"ratingMax" to (DiaryNumbers.quarters(ratingMax)?.toString() ?: ""),"unrated" to if(unrated) "true" else "","hasPhoto" to photo,"venueId" to venueId,"venue" to venue,"sort" to sort,"releaseId" to releaseId))
-        else params["sort"] = if (sort in setOf("name","latest","rating")) sort else "name"
+data class DiaryFilters(
+    val q: String = "", val styleId: String = "", val breweryId: String = "", val from: String = "", val to: String = "",
+    val ratingMin: String = "", val ratingMax: String = "", val unrated: Boolean = false, val ratedOnly: Boolean = false,
+    val photo: String = "", val venueId: String = "", val venue: String = "", val sort: String = "date_desc",
+    val releaseId: String = "", val positionId: String = "", val fromInstant: String = "", val toInstant: String = "",
+) {
+    fun query(page: DiaryPage, cursor: String? = null): String {
+        val params = linkedMapOf("limit" to "20", "q" to q, "styleId" to styleId, "breweryId" to breweryId)
+        if (page == DiaryPage.DIARY || page == DiaryPage.UNIQUE) {
+            params.putAll(mapOf(
+                "from" to (if (from.isNotBlank()) DiaryDates.boundary(from, false) else fromInstant),
+                "to" to (if (to.isNotBlank()) DiaryDates.boundary(to, true) else toInstant),
+                "ratingMin" to (DiaryNumbers.quarters(ratingMin)?.toString() ?: ""),
+                "ratingMax" to (DiaryNumbers.quarters(ratingMax)?.toString() ?: ""),
+                "unrated" to if (unrated) "true" else "", "ratedOnly" to if (ratedOnly) "true" else "",
+                "releaseId" to releaseId, "positionId" to positionId,
+            ))
+        }
+        if (page == DiaryPage.DIARY) {
+            params.putAll(mapOf("hasPhoto" to photo, "venueId" to venueId, "venue" to venue,
+                "sort" to when (sort) { "latest", "name" -> "date_desc"; "rating" -> "rating_desc"; else -> sort }))
+        } else {
+            params["sort"] = when (sort) { "rating", "rating_desc", "rating_asc" -> "rating"; "latest", "date_desc", "date_asc" -> "latest"; else -> "name" }
+            if (page == DiaryPage.UNIQUE) params["groupBy"] = "position"
+        }
         cursor?.let { params["cursor"] = it }
         return params.filterValues { it.isNotBlank() }.entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" }
     }
 }
-data class DiaryState(val page: DiaryPage = DiaryPage.HOME,val items: List<JSONObject> = emptyList(),val next: String? = null,val data: JSONObject? = null,val statistics: JSONObject? = null,val tags: List<JSONObject> = emptyList(),val filters: DiaryFilters = DiaryFilters(),val busy: Boolean = false,val offline: Boolean = false,val error: String? = null,val notice: String? = null,val editor: JSONObject? = null,val pickerQuery: String = "",val success: Boolean = false,val publishData: JSONObject? = null,val publishCandidates: List<JSONObject>? = null)
+
+enum class StatisticsPeriod(val key: String, val label: String) { MONTH("month", "Месяц"), YEAR("year", "Год"), ALL("all", "Всё время") }
+
+data class DiaryState(val page: DiaryPage = DiaryPage.HOME,val items: List<JSONObject> = emptyList(),val next: String? = null,val data: JSONObject? = null,val statistics: JSONObject? = null,val tags: List<JSONObject> = emptyList(),val filters: DiaryFilters = DiaryFilters(),val busy: Boolean = false,val offline: Boolean = false,val error: String? = null,val notice: String? = null,val editor: JSONObject? = null,val pickerQuery: String = "",val success: Boolean = false,val publishData: JSONObject? = null,val publishCandidates: List<JSONObject>? = null,
+    val period: StatisticsPeriod = StatisticsPeriod.ALL, val appliedFilters: DiaryFilters = filters)
 class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> String,private val expired: () -> Unit): ViewModel() {
     private val mutable = MutableStateFlow(DiaryState())
     val state = mutable.asStateFlow()
@@ -58,10 +83,10 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             })
         } finally { if(generation==requestGeneration)mutable.value = mutable.value.copy(busy = false) } }
     }
-    fun entry(token: Int,page: String,position: JSONObject?,venue: JSONObject?=null) {
+    fun entry(token: Int,page: String,position: JSONObject?,venue: JSONObject?=null,filters: DiaryFilters = DiaryFilters()) {
         if(token == lastRequest) return
         lastRequest = token
-        if(page.startsWith("detail:")) detail(page.removePrefix("detail:")) else if(page == "new") new(position,venue) else open(runCatching { DiaryPage.valueOf(page) }.getOrDefault(DiaryPage.HOME))
+        if(page.startsWith("detail:")) detail(page.removePrefix("detail:")) else if(page == "new") new(position,venue) else open(runCatching { DiaryPage.valueOf(page) }.getOrDefault(DiaryPage.HOME), filters)
     }
     fun filters(value: DiaryFilters) { if(!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
     fun pickerQuery(value: String) { mutable.value = mutable.value.copy(pickerQuery = value.take(120)) }
@@ -73,17 +98,23 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         mutable.value = DiaryState(page = page,filters = filters)
         if(!local || page==DiaryPage.DRAFTS)refresh()
     }
+    fun changeStatisticsPeriod(period: StatisticsPeriod) {
+        if (mutable.value.busy || mutable.value.period == period) return
+        mutable.value = mutable.value.copy(period = period, statistics = null)
+        refresh()
+    }
     fun refresh(more: Boolean = false) = task { load(more) }
     private suspend fun load(more: Boolean = false) {
         val old = mutable.value
+        if (more && (old.next == null || old.appliedFilters != old.filters)) return
         if(old.page in setOf(DiaryPage.COLLECTIONS,DiaryPage.TASTE,DiaryPage.DISCOVERY,DiaryPage.YEAR,DiaryPage.NOTIFICATIONS)) return
         if(old.page == DiaryPage.DRAFTS) { mutable.value = old.copy(items = api.drafts(draftLogin).objects()); return }
         val path = when(old.page) {
-            DiaryPage.HOME -> "v1/me/home"
+            DiaryPage.HOME -> "v1/me/home?groupBy=position"
             DiaryPage.DIARY -> "v1/checkins?${old.filters.query(old.page,if(more)old.next else null)}"
             DiaryPage.UNIQUE -> "v1/me/unique-positions?${old.filters.query(old.page,if(more)old.next else null)}"
             DiaryPage.WISHLIST -> "v1/me/wishlist?${old.filters.query(old.page,if(more)old.next else null)}"
-            DiaryPage.STATISTICS -> "v1/me/statistics"
+            DiaryPage.STATISTICS -> "v1/me/statistics?groupBy=position&period=${old.period.key}&timeZone=${Uri.encode(ZoneId.systemDefault().id)}"
             DiaryPage.DETAIL -> "v1/checkins/${old.data!!.getString("id")}"
             DiaryPage.PICK -> "v1/positions?q=${Uri.encode(old.pickerQuery)}&limit=20" + (if(more)old.next?.let { "&cursor=${Uri.encode(it)}" } ?: "" else "")
             DiaryPage.EDITOR, DiaryPage.DRAFTS, DiaryPage.COLLECTIONS, DiaryPage.TASTE, DiaryPage.DISCOVERY, DiaryPage.YEAR, DiaryPage.NOTIFICATIONS -> return
@@ -97,7 +128,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             }
             DiaryPage.STATISTICS -> mutable.value = mutable.value.copy(statistics = data,offline = offline)
             DiaryPage.DETAIL -> mutable.value = mutable.value.copy(data = data,offline = offline)
-            else -> mutable.value = mutable.value.copy(items = ((if(more)old.items else emptyList()) + data.getJSONArray("items").objects()).distinctBy { it.optString("id") },next = data.text("nextCursor"),offline = offline)
+            else -> mutable.value = mutable.value.copy(items = ((if(more)old.items else emptyList()) + data.getJSONArray("items").objects()).distinctBy { it.optString("id") },next = data.text("nextCursor"),offline = offline,appliedFilters = old.filters)
         }
     }
     fun detail(id: String) = task {

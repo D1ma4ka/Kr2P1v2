@@ -89,9 +89,14 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     var diaryRequest = 0; private set
     var diaryEntry = "HOME"; private set
     var diaryPosition: JSONObject? = null; private set
+    var diaryFilters = ru.krapiva.app.diary.DiaryFilters(); private set
+    var diaryReturnToProfile = false; private set
     val catalogPosition: String? get() = mutable.value.catalogPosition
-    fun openDiary(entry: String = "HOME",position: JSONObject? = null,venue: JSONObject? = null) {
+    fun openDiary(entry: String = "HOME",position: JSONObject? = null,venue: JSONObject? = null,
+        filters: ru.krapiva.app.diary.DiaryFilters = ru.krapiva.app.diary.DiaryFilters()) {
         if (mutable.value.busy) return
+        diaryFilters = filters
+        diaryReturnToProfile = mutable.value.screen == AccountScreen.PROFILE
         diaryRequest++; diaryEntry = entry; diaryPosition = position; diaryVenue=venue; navigate(AccountScreen.DIARY)
     }
     var menuPositionVenue by mutableStateOf<JSONObject?>(null)

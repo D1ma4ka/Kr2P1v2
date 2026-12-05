@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {ApiError} from '../http/errors.js';
 import {validCursorTimestamp} from '../http/pagination.js';
-export interface DiaryQuery {limit?:string;cursor?:string;q?:string;styleId?:string;breweryId?:string;positionId?:string;releaseId?:string;from?:string;to?:string;ratingMin?:string;ratingMax?:string;unrated?:string;hasPhoto?:string;venueId?:string;venue?:string;sort?:string;}
+export interface DiaryQuery {groupBy?:'position'|'release';limit?:string;cursor?:string;q?:string;styleId?:string;breweryId?:string;positionId?:string;releaseId?:string;from?:string;to?:string;ratingMin?:string;ratingMax?:string;unrated?:string;ratedOnly?:string;hasPhoto?:string;venueId?:string;venue?:string;sort?:string;}
 export const active='c.deleted_at IS NULL AND c.hidden_at IS NULL';
 export const joins=`JOIN beer_positions bp ON bp.id=c.position_id JOIN beer_releases r ON r.id=bp.release_id
  JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles st ON st.id=r.style_id LEFT JOIN venues v ON v.id=c.venue_id`;
@@ -27,12 +27,13 @@ export function validDate(value:string) {
  const [y,m,d]=value.slice(0,10).split('-').map(Number) as [number,number,number];
  return m>=1&&m<=12&&d>=1&&d<=new Date(Date.UTC(y,m,0)).getUTCDate()&&Number(value.slice(11,13))<24&&Number(value.slice(14,16))<60&&Number(value.slice(17,19))<60;
 }
-export function where(user:string,q:DiaryQuery) {
+export function where(user:string,q:DiaryQuery,grouped=false,offset=0) {
  const args:unknown[]=[user],parts=[`c.user_id=$1`,active];
- const add=(template:string,value:unknown)=>{args.push(value);parts.push(template.replaceAll('?',`$${args.length}`));};
- if(q.q?.trim()) for(const word of q.q.normalize('NFKC').trim().split(/\s+/u).slice(0,8)) add(`catalog_normalize(r.name||' '||b.name||' '||coalesce(st.name,'')||' '||c.body) LIKE '%'||catalog_normalize(?)||'%'`,word);
- if(q.styleId) add(`r.style_id=?`,q.styleId);
- if(q.breweryId) add(`b.id=?`,q.breweryId);
+ const add=(template:string,value:unknown)=>{args.push(value);parts.push(template.replaceAll('?',`$${args.length+offset}`));};
+ if(!grouped&&q.q?.trim()) for(const word of q.q.normalize('NFKC').trim().split(/\s+/u).slice(0,8)) add(`catalog_normalize(r.name||' '||b.name||' '||coalesce(st.name,'')||' '||c.body) LIKE '%'||catalog_normalize(?)||'%'`,word);
+ if(!grouped&&q.styleId==='unknown') parts.push('r.style_id IS NULL');
+ else if(!grouped&&q.styleId) add(`r.style_id=?`,q.styleId);
+ if(!grouped&&q.breweryId) add(`b.id=?`,q.breweryId);
  if(q.positionId) add(`c.position_id=?`,q.positionId);
  if(q.releaseId) add(`bp.release_id=?`,q.releaseId);
  for(const [key,operator] of [['from','>='],['to','<=']] as const) if(q[key]) {if(!validDate(q[key]!))throw new ApiError(400,'INVALID_DATE','Некорректная дата');add(`c.occurred_at${operator}?::timestamptz`,q[key]);}
@@ -41,6 +42,7 @@ export function where(user:string,q:DiaryQuery) {
  if(q.ratingMax) add(`c.rating_quarters<=?::int`,Number(q.ratingMax));
  if(q.ratingMin&&q.ratingMax&&Number(q.ratingMin)>Number(q.ratingMax))throw new ApiError(400,'INVALID_RANGE','Некорректный диапазон оценок');
  if(q.unrated==='true') parts.push('c.rating_quarters IS NULL');
+ else if(q.ratedOnly==='true') parts.push('c.rating_quarters IS NOT NULL');
  if(q.hasPhoto)parts.push(`${q.hasPhoto==='false'?'NOT ':''}EXISTS(SELECT 1 FROM checkin_media cm JOIN media_assets ma ON ma.id=cm.media_id WHERE cm.checkin_id=c.id AND ma.deleted_at IS NULL AND ma.moderation_status<>'hidden')`);
  if(q.venueId)add('c.venue_id=?',q.venueId);
  if(q.venue?.trim())add(`catalog_normalize(coalesce(c.venue_text,'')||' '||coalesce(v.name,'')) LIKE '%'||catalog_normalize(?)||'%'`,q.venue.trim());

@@ -1,6 +1,7 @@
 package ru.krapiva.app.badges
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -152,17 +157,40 @@ import ru.krapiva.app.offline.*
 }
 
 /** No progress of another user is requested: only intentionally pinned, earned badges. */
-@Composable fun PinnedBadges(api: AccountApi,userId: String,showEmpty: Boolean = false) {
+@Composable fun PinnedBadges(api: AccountApi,userId: String,onManage: (() -> Unit)? = null) {
     var rows by remember(userId) {mutableStateOf<List<JSONObject>>(emptyList())}
     var unavailable by remember(userId) {mutableStateOf(false)}
-    var loaded by remember(userId) {mutableStateOf(false)}
     val owner=LocalLifecycleOwner.current
-    LaunchedEffect(userId,owner) {owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {try {loaded=false;unavailable=false;rows=api.json("v1/users/$userId/badges").getJSONArray("items").objects().filter {it.text("pinSlot")!=null}.sortedBy {it.getInt("pinSlot")};loaded=true}
+    LaunchedEffect(userId,owner) {owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {try {unavailable=false;rows=api.json("v1/users/$userId/badges").getJSONArray("items").objects().filter {it.text("pinSlot")!=null}.sortedBy {it.getInt("pinSlot")}}
         catch(e: Exception){if(e is CancellationException)throw e;unavailable=true}
-        try {awaitCancellation()}finally {rows=emptyList();loaded=false}
+        try {awaitCancellation()}finally {rows=emptyList()}
     }}
     if(unavailable)Text("Закреплённые достижения недоступны",style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)
-    if(showEmpty && loaded && rows.isEmpty()) Text("Можно закрепить до трёх полученных значков",color=KraPivaColors.Muted)
+    if (onManage != null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Закреплённые значки", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onManage) { Text("Изменить") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (slot in 1..3) {
+                val badge = rows.find { it.optInt("pinSlot") == slot }
+                Column(
+                    Modifier.weight(1f).heightIn(min = 72.dp).clickable(role = Role.Button, onClick = onManage),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (badge == null) {
+                        ClubGlyph(ClubIcon.PLUS, Modifier.size(36.dp), description = "Выбрать значок $slot")
+                        Text("Свободно", style = MaterialTheme.typography.labelSmall, color = KraPivaColors.Muted)
+                    } else {
+                        BadgePicture(api, badge, earned = true, pinned = true)
+                        Text(badge.getString("title"), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        return
+    }
     for(row in rows)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         BadgePicture(api,row,earned=true,pinned=true)
         Column {Text(row.getString("title"));Text(shownCategory(row),style=MaterialTheme.typography.bodySmall,color=KraPivaColors.Muted)}

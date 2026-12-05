@@ -50,6 +50,24 @@ test('P5 real HTTP/SQL: A/A/B counts, A13/A14 charts, filters/cursors, own media
  const home=await call('/v1/me/home');assert.equal(home.statistics.uniquePositions,1);const thirdC=await create(third,17);
  let stats=await call('/v1/me/statistics');assert.equal(stats.totalCheckins,4);assert.equal(stats.uniquePositions,2);assert.equal(stats.ratedCheckins,3);assert.equal(stats.unratedCheckins,1);assert.equal(stats.ratingSumQuarters,'53');assert.ok(Math.abs(stats.averageRating-13.25/3)<1e-12);
  assert.equal(stats.histogram.find((x:any)=>x.ratingQuarters===17).count,2);assert.deepEqual(stats.styles.map((x:any)=>x.count).sort(),[1,1]);
+ const byPosition=await call('/v1/me/statistics?groupBy=position');
+ assert.equal(byPosition.uniquePositions,3);
+ assert.deepEqual(byPosition.styles.map((x:any)=>x.count),[2,1]);
+ assert.equal(byPosition.friendsCount,0);
+ const distinctPage=await call(`/v1/me/unique-positions?groupBy=position&styleId=${styles[0].id}&limit=1&sort=latest`);
+ assert.ok(distinctPage.nextCursor);
+ const following=await call(`/v1/me/unique-positions?groupBy=position&styleId=${styles[0].id}&limit=1&sort=latest&cursor=${distinctPage.nextCursor}`);
+ assert.deepEqual(new Set([distinctPage.items[0].id,following.items[0].id]),new Set([f.position,second]));
+ assert.equal((await call('/v1/me/unique-positions?groupBy=position&ratingMin=17&ratingMax=17')).items.length,2);
+ assert.equal((await call('/v1/checkins?ratedOnly=true')).items.length,3);
+ await db.pool.query("UPDATE checkins SET occurred_at='2026-10-31 23:30:00+00' WHERE id=$1",[secondC.id]);
+ assert.deepEqual((await call('/v1/me/statistics?timeZone=UTC')).months,[{month:'2026-10',count:1},{month:'2026-11',count:3}]);
+ assert.deepEqual((await call('/v1/me/statistics?timeZone=Europe/Moscow')).months,[{month:'2026-11',count:4}]);
+ const monthStats=await call('/v1/me/statistics?period=month&timeZone=Europe/Moscow');
+ assert.equal((await call(`/v1/checkins?from=${monthStats.periodStart}&to=${monthStats.periodEnd}`)).items.length,monthStats.totalCheckins);
+ await call('/v1/me/statistics?timeZone=not-a-zone','GET',undefined,f.a.token,400);
+ await db.pool.query('UPDATE checkins SET occurred_at=$1 WHERE id=$2',[secondC.occurredAt,secondC.id]);
+
  await db.pool.query("UPDATE beer_positions SET status='rejected' WHERE id=$1",[third]);await call('/v1/positions/'+third+'/statistics','GET',undefined,f.a.token,404);assert.equal((await call('/v1/me/statistics')).uniquePositions,2);
  await db.pool.query("UPDATE beer_positions SET status='verified' WHERE id=$1",[third]);
  const drill=await call('/v1/me/unique-positions?styleId='+styles[0].id);assert.equal(drill.items.length,1);

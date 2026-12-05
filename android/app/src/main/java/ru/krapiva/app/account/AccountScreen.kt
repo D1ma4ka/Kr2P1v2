@@ -250,7 +250,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 ClubDestination.HOME -> model.openHome()
                 ClubDestination.PETS -> model.navigate(AccountScreen.PETS)
                 ClubDestination.CATALOG -> model.navigate(AccountScreen.CATALOG)
-                ClubDestination.COLLECTION -> model.openDiary()
+                ClubDestination.COLLECTION -> model.openDiary("DIARY")
                 ClubDestination.FEED -> model.openSocial()
                 ClubDestination.PROFILE -> model.navigate(AccountScreen.PROFILE)
             }
@@ -319,13 +319,13 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.SETTINGS) },model::sessionExpired,
                 bottomBar = { navigation { it() } }, onPlaces = { model.openVenues() },
                 onBadges = { model.navigate(AccountScreen.BADGES) }, discoveryCity = model.discoveryCity,
-                onVenue = { model.openVenues(it) })
+                onVenue = { model.openVenues(it) }, onSubscriptions = { model.navigate(AccountScreen.SUBSCRIPTIONS) })
             }
         }
         return
     }
     if (state.screen == AccountScreen.SUBSCRIPTIONS && authenticated) {
-        ru.krapiva.app.organizations.SubscriptionsScreen(model.api, { model.navigate(AccountScreen.PROFILE) },
+        ru.krapiva.app.organizations.SubscriptionsScreen(model.api, model::openHome,
             { model.openVenues(it) }, model::openBrewery, model::sessionExpired)
         return
     }
@@ -363,7 +363,8 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
     if (state.screen == AccountScreen.DIARY && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
             ru.krapiva.app.diary.DiaryApp(model.api,state.profile!!.getString("userId"),model.diaryRequest,model.diaryEntry,model.diaryPosition,model::upload,
-                { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu }, onSocialProfile = model::openSocialProfile)
+                { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu }, onSocialProfile = model::openSocialProfile,
+                initialFilters = model.diaryFilters, returnToProfile = model.diaryReturnToProfile)
         }
         return
     }

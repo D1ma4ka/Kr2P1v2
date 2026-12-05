@@ -2,22 +2,50 @@ import {creditActivity} from '../pets/repository.js';
 import {reconcile} from '../badges/repository.js';
 import type pg from 'pg';
 import * as d from './queries.js';
-import {notFound} from '../http/errors.js';
+import {ApiError,notFound} from '../http/errors.js';
 import {position as catalogPosition} from '../catalog/repository.js';
-export async function statistics(pool:pg.Pool,user:string) {
+export interface StatisticsQuery {
+ period?: 'month' | 'year' | 'all';
+ timeZone?: string;
+ groupBy?: 'position' | 'release';
+}
+
+export async function statistics(pool:pg.Pool,user:string,options:StatisticsQuery={}) {
+ const zone=options.timeZone??'UTC';
+ if (!/^[A-Za-z0-9_+/-]+$/.test(zone) || !(await pool.query('SELECT 1 FROM pg_timezone_names WHERE name=$1',[zone])).rowCount) {
+  throw new ApiError(400,'INVALID_TIME_ZONE','Укажите часовой пояс в формате IANA');
+ }
  await reconcile(pool,user);
- const row=(await pool.query(`WITH mine AS (SELECT c.*,bp.release_id,r.style_id,st.name AS style_name,b.id AS brewery_id,b.name AS brewery_name FROM checkins c ${d.joins} WHERE c.user_id=$1 AND ${d.active}),
- unique_beers AS (SELECT DISTINCT release_id,style_id,style_name,brewery_id,brewery_name FROM mine),
+ const key=options.groupBy==='position'?'position_id':'release_id';
+ const row=(await pool.query(`WITH calendar AS (
+  SELECT CASE WHEN $2='all' THEN NULL ELSE date_trunc($2,now() AT TIME ZONE $3) END AS start_at,
+         CASE WHEN $2='all' THEN NULL ELSE date_trunc($2,now() AT TIME ZONE $3) +
+          CASE WHEN $2='month' THEN interval '1 month' ELSE interval '1 year' END END AS end_at
+ ), mine AS (
+  SELECT c.position_id,bp.release_id,c.rating_quarters,c.occurred_at,r.style_id,st.name AS style_name,b.id AS brewery_id,b.name AS brewery_name
+  FROM checkins c ${d.joins} CROSS JOIN calendar
+  WHERE c.user_id=$1 AND ${d.active} AND (calendar.start_at IS NULL OR
+   c.occurred_at >= (calendar.start_at AT TIME ZONE $3) AND c.occurred_at < (calendar.end_at AT TIME ZONE $3))
+ ), unique_beers AS (SELECT DISTINCT ${key},style_id,style_name,brewery_id,brewery_name FROM mine),
  styles AS (SELECT style_id AS id,style_name AS name,count(*)::int AS count FROM unique_beers GROUP BY style_id,style_name),
- breweries AS (SELECT brewery_id AS id,brewery_name AS name,count(*)::int AS count FROM unique_beers GROUP BY brewery_id,brewery_name)
- SELECT count(*)::int AS "totalCheckins",count(DISTINCT release_id)::int AS "uniquePositions",count(rating_quarters)::int AS "ratedCheckins",
+ breweries AS (SELECT brewery_id AS id,brewery_name AS name,count(*)::int AS count FROM unique_beers GROUP BY brewery_id,brewery_name),
+ months AS (SELECT to_char(occurred_at AT TIME ZONE $3,'YYYY-MM') AS month,count(*)::int AS count FROM mine GROUP BY 1),
+ ratings AS (SELECT rating_quarters,count(*)::int AS count FROM mine WHERE rating_quarters IS NOT NULL GROUP BY rating_quarters)
+ SELECT count(*)::int AS "totalCheckins",count(DISTINCT ${key})::int AS "uniquePositions",count(rating_quarters)::int AS "ratedCheckins",
  count(*) FILTER(WHERE rating_quarters IS NULL)::int AS "unratedCheckins",coalesce(sum(rating_quarters),0)::bigint::text AS "ratingSumQuarters",
  (avg(rating_quarters)/4)::float8 AS "averageRating",
- (SELECT coalesce(jsonb_agg(jsonb_build_object('ratingQuarters',n,'count',(SELECT count(*)::int FROM mine WHERE rating_quarters=n)) ORDER BY n),'[]') FROM generate_series(1,20)n) AS histogram,
+ (SELECT jsonb_agg(jsonb_build_object('ratingQuarters',n,'count',coalesce(ratings.count,0)) ORDER BY n)
+  FROM generate_series(1,20)n LEFT JOIN ratings ON ratings.rating_quarters=n) AS histogram,
  (SELECT coalesce(jsonb_agg(styles ORDER BY count DESC,name NULLS LAST,id),'[]') FROM styles) AS styles,
  (SELECT coalesce(jsonb_agg(breweries ORDER BY count DESC,name,id),'[]') FROM breweries) AS breweries,
+ (SELECT coalesce(jsonb_agg(months ORDER BY month),'[]') FROM months) AS months,
+ (SELECT to_char(start_at AT TIME ZONE $3 AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM calendar) AS "periodStart",
+ (SELECT to_char((end_at AT TIME ZONE $3 AT TIME ZONE 'UTC') - interval '1 microsecond','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM calendar) AS "periodEnd",
+ (SELECT count(*)::int FROM friendships f JOIN users u ON u.id=CASE WHEN f.user_low=$1 THEN f.user_high ELSE f.user_low END
+  JOIN user_profiles p ON p.user_id=u.id
+  WHERE (f.user_low=$1 OR f.user_high=$1) AND u.status='active' AND NOT users_blocked(u.id,$1)) AS "friendsCount",
  (SELECT count(*)::int FROM user_badges ub JOIN badge_rules br ON br.id=ub.rule_id WHERE ub.user_id=$1 AND ub.earned_at IS NOT NULL AND br.active) AS "earnedBadges"
- FROM mine`,[user])).rows[0];
+ FROM mine`,[user,options.period??'all',zone])).rows[0];
  return row;
 }
 export async function positionStatistics(pool:pg.Pool,user:string,id:string) {
@@ -38,15 +66,18 @@ export async function uniquePositions(pool:pg.Pool,user:string,q:d.DiaryQuery, w
  if(q.styleId==='unknown')conditions.push('style_id IS NULL');else if(q.styleId)add('style_id=?::uuid',q.styleId);
  if(q.breweryId)add('brewery_id=?::uuid',q.breweryId);
  if(after){args.push(...after);conditions.push(`(${key},group_id)${text?'>':'<'}($${args.length-1}::${text?'text':sort==='latest'?'timestamptz':'float8'},$${args.length}::uuid)`);}
+ const keyColumn=q.groupBy==='position'?'c.position_id':'bp.release_id';
+ const eligible=d.where(user,q,true,args.length-1);
+ if (!wishlist) args.push(...eligible.args.slice(1));
  args.push(limit+1);
  const base=wishlist?`SELECT w.position_id AS group_id,w.position_id,w.created_at AS last_seen,count(c.id)::int AS checkins,(avg(c.rating_quarters)/4)::float8 AS average_rating FROM wishlist_items w LEFT JOIN checkins c ON c.user_id=w.user_id AND c.position_id=w.position_id AND c.deleted_at IS NULL AND c.hidden_at IS NULL WHERE w.user_id=$1 GROUP BY w.position_id,w.created_at`:
- `SELECT DISTINCT ON (bp.release_id) bp.release_id AS group_id,c.position_id,
+ `SELECT DISTINCT ON (${keyColumn}) ${keyColumn} AS group_id,c.position_id,
    max(c.occurred_at) OVER release AS last_seen,(count(*) OVER release)::int AS checkins,
    ((avg(c.rating_quarters) OVER release)/4)::float8 AS average_rating
-   FROM checkins c JOIN beer_positions bp ON bp.id=c.position_id
-   WHERE c.user_id=$1 AND ${d.active}
-   WINDOW release AS (PARTITION BY bp.release_id)
-   ORDER BY bp.release_id,(bp.status='verified') DESC,c.occurred_at DESC,c.id DESC`;
+   FROM checkins c ${d.joins}
+   WHERE ${eligible.sql}
+   WINDOW release AS (PARTITION BY ${keyColumn})
+   ORDER BY ${keyColumn},(bp.status='verified') DESC,c.occurred_at DESC,c.id DESC`;
  const rows=(await pool.query(`WITH base AS (${base}),items AS (SELECT base.group_id,bp.id,bp.release_id AS "releaseId",r.name,b.id AS brewery_id,b.name AS brewery_name,r.style_id,st.name AS style_name,bp.status,base.checkins,base.average_rating,base.last_seen,catalog_normalize(r.name) AS sort_name
  FROM base JOIN beer_positions bp ON bp.id=base.position_id JOIN beer_releases r ON r.id=bp.release_id JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles st ON st.id=r.style_id)
  SELECT group_id,id,"releaseId",name,brewery_id AS "breweryId",brewery_name AS "breweryName",style_id AS "styleId",style_name AS "styleName",status,checkins,average_rating AS "averageRating",sort_name AS "sortName",to_char(last_seen AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "lastSeen"
