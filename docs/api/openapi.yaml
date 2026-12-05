@@ -12782,6 +12782,14 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                servingFormat:
+                  type: string
+                  enum:
+                    - can
+                    - bottle
+                    - draft
+                    - other
+                    - unknown
                 name:
                   type: string
                   minLength: 1
@@ -12872,8 +12880,12 @@ paths:
               required:
                 - name
                 - breweryName
-                - source
                 - requestId
+              anyOf:
+                - required:
+                    - source
+                - required:
+                    - servingFormat
       security: *a3
       responses:
         "201":
@@ -12901,6 +12913,14 @@ paths:
                     type: object
                     additionalProperties: false
                     properties:
+                      servingFormat:
+                        type: string
+                        enum:
+                          - can
+                          - bottle
+                          - draft
+                          - other
+                          - unknown
                       name:
                         type: string
                         minLength: 1
@@ -12989,6 +13009,10 @@ paths:
                       - name
                       - breweryName
                       - source
+                  temporaryPositionId:
+                    type: string
+                    format: uuid
+                    nullable: true
                   positionId:
                     type: string
                     format: uuid
@@ -13009,6 +13033,7 @@ paths:
                   - status
                   - version
                   - proposedData
+                  - temporaryPositionId
                   - positionId
                   - decisionReason
                   - createdAt
@@ -13293,6 +13318,14 @@ paths:
                           type: object
                           additionalProperties: false
                           properties:
+                            servingFormat:
+                              type: string
+                              enum:
+                                - can
+                                - bottle
+                                - draft
+                                - other
+                                - unknown
                             name:
                               type: string
                               minLength: 1
@@ -13381,6 +13414,10 @@ paths:
                             - name
                             - breweryName
                             - source
+                        temporaryPositionId:
+                          type: string
+                          format: uuid
+                          nullable: true
                         positionId:
                           type: string
                           format: uuid
@@ -13401,6 +13438,7 @@ paths:
                         - status
                         - version
                         - proposedData
+                        - temporaryPositionId
                         - positionId
                         - decisionReason
                         - createdAt
@@ -13652,6 +13690,14 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                servingFormat:
+                  type: string
+                  enum:
+                    - can
+                    - bottle
+                    - draft
+                    - other
+                    - unknown
                 name:
                   type: string
                   minLength: 1
@@ -13779,6 +13825,14 @@ paths:
                     type: object
                     additionalProperties: false
                     properties:
+                      servingFormat:
+                        type: string
+                        enum:
+                          - can
+                          - bottle
+                          - draft
+                          - other
+                          - unknown
                       name:
                         type: string
                         minLength: 1
@@ -13867,6 +13921,10 @@ paths:
                       - name
                       - breweryName
                       - source
+                  temporaryPositionId:
+                    type: string
+                    format: uuid
+                    nullable: true
                   positionId:
                     type: string
                     format: uuid
@@ -13887,6 +13945,7 @@ paths:
                   - status
                   - version
                   - proposedData
+                  - temporaryPositionId
                   - positionId
                   - decisionReason
                   - createdAt
@@ -14171,6 +14230,14 @@ paths:
                           type: object
                           additionalProperties: false
                           properties:
+                            servingFormat:
+                              type: string
+                              enum:
+                                - can
+                                - bottle
+                                - draft
+                                - other
+                                - unknown
                             name:
                               type: string
                               minLength: 1
@@ -14259,6 +14326,10 @@ paths:
                             - name
                             - breweryName
                             - source
+                        temporaryPositionId:
+                          type: string
+                          format: uuid
+                          nullable: true
                         positionId:
                           type: string
                           format: uuid
@@ -14279,6 +14350,7 @@ paths:
                         - status
                         - version
                         - proposedData
+                        - temporaryPositionId
                         - positionId
                         - decisionReason
                         - createdAt
@@ -14882,6 +14954,14 @@ paths:
                     type: object
                     additionalProperties: false
                     properties:
+                      servingFormat:
+                        type: string
+                        enum:
+                          - can
+                          - bottle
+                          - draft
+                          - other
+                          - unknown
                       name:
                         type: string
                         minLength: 1
@@ -14970,6 +15050,10 @@ paths:
                       - name
                       - breweryName
                       - source
+                  temporaryPositionId:
+                    type: string
+                    format: uuid
+                    nullable: true
                   positionId:
                     type: string
                     format: uuid
@@ -14990,6 +15074,7 @@ paths:
                   - status
                   - version
                   - proposedData
+                  - temporaryPositionId
                   - positionId
                   - decisionReason
                   - createdAt

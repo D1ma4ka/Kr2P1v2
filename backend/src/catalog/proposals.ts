@@ -8,11 +8,11 @@ import {normalizeGtin} from './gtin.js';
 import {type Db,position} from './repository.js';
 import {requirePlatformFeature} from '../admin/platform-settings.js';
 export interface ProposalInput {
- name:string;breweryName:string;source:string;breweryId?:string|null;breweryCountry?:string|null;breweryCity?:string|null;brewerySource?:string|null;
+ name:string;breweryName:string;source?:string;servingFormat?:'can'|'bottle'|'draft'|'other'|'unknown';breweryId?:string|null;breweryCountry?:string|null;breweryCity?:string|null;brewerySource?:string|null;
  styleName?:string|null;brand?:string|null;abv?:number|null;ibu?:number|null;packaging?:string|null;volumeMl?:number|null;
  edition?:string|null;variant?:string|null;description?:string|null;gtin?:string|null;imageAssetId?:string|null;imageSource?:string|null;rightsConfirmed?:boolean;
 }
-const columns=`id,status,version,proposed_data AS "proposedData",position_id AS "positionId",decision_reason AS "decisionReason",
+const columns=`id,status,version,proposed_data AS "proposedData",position_id AS "positionId",temporary_position_id AS "temporaryPositionId",decision_reason AS "decisionReason",
  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",decided_at AS "decidedAt"`;
 export async function requireModerator(db:Db,user:string) {
  const result=await db.query("SELECT role FROM users WHERE id=$1 AND status='active'",[user]);
@@ -20,6 +20,18 @@ export async function requireModerator(db:Db,user:string) {
 }
 async function validate(db:Db,user:string,data:ProposalInput) {
  const cleaned=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,typeof v==='string'?v.trim()||null:v])) as unknown as ProposalInput;
+ if (cleaned.servingFormat) {
+  for (const field of ['name','breweryName'] as const) {
+   const value=cleaned[field]?.normalize('NFKC').replace(/\s+/gu,' ').trim();
+   if (!value || value.length>200 || !/[\p{L}\p{N}]/u.test(value) || /[\p{Cc}\p{Cf}]/u.test(value)) {
+    throw new ApiError(422,'INVALID_CATALOG_NAME','Проверьте название и пивоварню');
+   }
+   cleaned[field]=value;
+  }
+  cleaned.source??='Предложение пользователя KraPiva';
+  const format=cleaned.servingFormat;
+  cleaned.packaging??=format==='can'||format==='bottle'||format==='draft'?format:null;
+ }
  if(!cleaned.name||!cleaned.breweryName||!cleaned.source) throw new ApiError(422,'SOURCE_REQUIRED','Укажите название, пивоварню и источник');
  if(cleaned.gtin) cleaned.gtin=normalizeGtin(cleaned.gtin);
  if(cleaned.breweryId) cleaned.breweryId=cleaned.breweryId.toLowerCase();
@@ -44,29 +56,61 @@ export async function proposalList(db:Db,user:string,query:{limit?:string;cursor
  const items=result.rows.slice(0,limit);
  return {items,nextCursor:result.rows.length>limit?encodeCursor(items.at(-1)!):null};
 }
+async function proposalBrewery(db:pg.PoolClient,data:Awaited<ReturnType<typeof validate>>) {
+ const matches=await db.query(`SELECT id FROM breweries WHERE verification_status='verified'
+  AND catalog_normalize(name)=catalog_normalize($1) ORDER BY id LIMIT 2`,[data.breweryName]);
+ return data.breweryId??(matches.rows.length===1?matches.rows[0].id:null)??
+  (await db.query("INSERT INTO breweries(name,source,verification_status) VALUES($1,$2,'pending') RETURNING id",[data.breweryName,data.source])).rows[0].id as string;
+}
+
+async function temporaryPosition(db:pg.PoolClient,data:Awaited<ReturnType<typeof validate>>) {
+ const brewery=await proposalBrewery(db,data);
+ const release=(await db.query('INSERT INTO beer_releases(brewery_id,name) VALUES($1,$2) RETURNING id',[brewery,data.name])).rows[0].id;
+ return (await db.query(`INSERT INTO beer_positions(release_id,packaging,status,source)
+  VALUES($1,$2,'pending',$3) RETURNING id`,[release,data.packaging??null,data.source])).rows[0].id as string;
+}
+
 export async function propose(pool:pg.Pool,user:string,key:string,data:ProposalInput) {
  return transaction(pool,db=>submitProposal(db,user,key,data));
 }
 export async function submitProposal(db:pg.PoolClient,user:string,key:string,data:ProposalInput) {
   const value=await validate(db,user,data);
   // Serialize this user's request key; retries never create duplicate proposals.
-  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[user+key]);
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[data.servingFormat?`catalog-submission:${user}`:user+key]);
   const old=await db.query(`SELECT ${columns} FROM position_proposals WHERE submitter_id=$1 AND client_request_id=$2`,[user,key]);
   if(old.rows[0]) {
    if(JSON.stringify(Object.entries(old.rows[0].proposedData).sort())!==JSON.stringify(Object.entries(value).sort())) throw conflict();
    return old.rows[0];
   }
   await requirePlatformFeature(db,'catalogSubmissions');
-  const result=await db.query(`INSERT INTO position_proposals(submitter_id,client_request_id,proposed_data) VALUES($1,$2,$3) RETURNING ${columns}`,[user,key,value]);
+  let temporaryId=null;
+  if (value.servingFormat) {
+   const {rows}=await db.query(`SELECT count(*)::int AS count FROM position_proposals WHERE submitter_id=$1
+    AND temporary_position_id IS NOT NULL AND created_at>=now()-interval '24 hours'`,[user]);
+   if (rows[0].count>=8) throw new ApiError(429,'PROPOSAL_LIMIT','Лимит предложений за сутки исчерпан');
+   temporaryId=await temporaryPosition(db,value);
+  }
+  const result=await db.query(`INSERT INTO position_proposals(submitter_id,client_request_id,proposed_data,temporary_position_id)
+   VALUES($1,$2,$3,$4) RETURNING ${columns}`,[user,key,value,temporaryId]);
+  if (temporaryId) await db.query('INSERT INTO catalog_enrichment_jobs(proposal_id) VALUES($1)',[result.rows[0].id]);
   return result.rows[0];
 }
 export async function editProposal(pool:pg.Pool,user:string,id:string,version:number,data:ProposalInput) {
  return transaction(pool,async db=>{
-  const row=await db.query('SELECT status,version,proposed_data FROM position_proposals WHERE id=$1 AND submitter_id=$2 FOR UPDATE',[id,user]);
+  await db.query('SELECT pg_advisory_xact_lock(220024)');
+  const row=await db.query('SELECT status,version,proposed_data,temporary_position_id FROM position_proposals WHERE id=$1 AND submitter_id=$2 FOR UPDATE',[id,user]);
   if(!row.rows[0]) throw notFound();
   if(row.rows[0].status!=='pending'||row.rows[0].version!==version) throw conflict();
   const value=await validate(db,user,data);
   await db.query('INSERT INTO proposal_revisions(proposal_id,version,proposed_data) VALUES($1,$2,$3)',[id,version,row.rows[0].proposed_data]);
+  if (row.rows[0].temporary_position_id) {
+   const temporaryId=row.rows[0].temporary_position_id;
+   const brewery=row.rows[0].proposed_data.breweryName===value.breweryName && row.rows[0].proposed_data.breweryId===value.breweryId
+    ? null : await proposalBrewery(db,value);
+   await db.query('UPDATE beer_releases SET name=$2,brewery_id=coalesce($3,brewery_id) WHERE id=(SELECT release_id FROM beer_positions WHERE id=$1)',[temporaryId,value.name,brewery]);
+   await db.query('UPDATE beer_positions SET packaging=$2 WHERE id=$1',[temporaryId,value.packaging??null]);
+   await db.query("UPDATE catalog_enrichment_jobs SET state='queued',attempts=0,available_at=now(),finished_at=NULL,candidates='[]',source=NULL WHERE proposal_id=$1",[id]);
+  }
   return (await db.query(`UPDATE position_proposals SET proposed_data=$2,version=version+1 WHERE id=$1 RETURNING ${columns}`,[id,value])).rows[0];
  });
 }
@@ -147,6 +191,11 @@ export async function decide(pool:pg.Pool,user:PlatformOperator,id:string,input:
    VALUES($1,$2,$3,$4,$5,$6,'verified',now(),$7,$8) RETURNING id`,[releaseId,data.packaging??null,data.volumeMl??null,data.edition??null,data.variant??null,data.source,data.imageAssetId??null,data.imageSource??null])).rows[0].id;
    if(data.imageAssetId) await db.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1",[data.imageAssetId]);
   }
+  if (positionId && row.temporary_position_id) {
+   if (input.action==='link') await verifyCompatiblePackage(db,positionId,data);
+   await relinkTemporaryPosition(db,row.temporary_position_id,positionId,input.reason,consumerActor(user));
+  }
+  await db.query("UPDATE catalog_enrichment_jobs SET state='done',finished_at=now() WHERE proposal_id=$1",[id]);
   if(positionId&&data.gtin) {
    if((await db.query('SELECT gtin FROM barcode_exclusions WHERE gtin=$1',[data.gtin])).rowCount) throw new ApiError(409,'NON_BEER_CONFLICT','Код отмечен как непивной; сначала исправьте решение');
    const old=await db.query("SELECT position_id FROM barcode_mappings WHERE gtin=$1 AND status='verified'",[data.gtin]);
@@ -165,10 +214,12 @@ export async function decide(pool:pg.Pool,user:PlatformOperator,id:string,input:
 export function reopenProposal(pool:pg.Pool,actor:Exclude<PlatformOperator,string>,id:string,version:number,reason:string) {
  return transaction(pool,async db=>{
   await authorizeOperator(db,actor,'proposals');
+  await db.query('SELECT pg_advisory_xact_lock(220024)');
   const {rows}=await db.query(`UPDATE position_proposals SET status='pending',version=version+1,
    decision_reason=NULL,decided_at=NULL,moderator_id=NULL WHERE id=$1 AND status='rejected' AND version=$2
    RETURNING ${columns},submitter_id`,[id,version]);
   if(!rows[0]) throw conflict();
+  await db.query("UPDATE catalog_enrichment_jobs SET state='queued',attempts=0,available_at=now(),finished_at=NULL WHERE proposal_id=$1",[id]);
   await moderationNotice(db,rows[0].submitter_id,'Предложение возвращено на проверку','Модератор повторно рассмотрит предложение каталога.');
   await auditOperator(db,actor,{action:'catalog.proposal.reopen',type:'position_proposal',id,reason:reason.trim(),
    before:{status:'rejected',version},after:{status:'pending',version:rows[0].version}});
@@ -176,6 +227,26 @@ export function reopenProposal(pool:pg.Pool,actor:Exclude<PlatformOperator,strin
   return proposal;
  });
 }
+async function verifyCompatiblePackage(db:pg.PoolClient,target:string,data:ProposalInput) {
+ const {rows}=await db.query(`SELECT packaging,volume_ml,edition,variant FROM beer_positions WHERE id=$1`,[target]);
+ const item=rows[0];
+ const aliases:Record<string,string>={'банка':'can','бутылка':'bottle','разливное':'draft'};
+ const packageType=(value:string)=>aliases[value.trim().toLowerCase()]??value.trim().toLowerCase();
+ if ((data.packaging && item.packaging && packageType(data.packaging)!==packageType(item.packaging)) ||
+  (data.volumeMl && item.volume_ml && data.volumeMl!==item.volume_ml) ||
+  (data.edition && item.edition && data.edition!==item.edition) || (data.variant && item.variant && data.variant!==item.variant)) {
+  throw new ApiError(409,'PACKAGE_MISMATCH','Упаковка или вариант отличаются. Проверьте позицию вручную');
+ }
+}
+
+export async function relinkTemporaryPosition(db:pg.PoolClient,from:string,to:string,reason:string,actor:string|null) {
+ await db.query('UPDATE checkins SET position_id=$2,version=version+1,updated_at=now() WHERE position_id=$1',[from,to]);
+ const result=await db.query("UPDATE beer_positions SET status='merged',merged_into_id=$2,updated_at=now() WHERE id=$1 AND status='pending'",[from,to]);
+ if (!result.rowCount) throw conflict();
+ await db.query("INSERT INTO audit_events(actor_id,action,entity_type,entity_id,reason) VALUES($1,'catalog.temporary_merge','position',$2,$3)",
+  [actor,from,JSON.stringify({target:to,reason})]);
+}
+
 export async function merge(pool:pg.Pool,user:PlatformOperator,from:string,to:string,reason:string) {
  if(from===to) throw new ApiError(422,'INVALID_MERGE','Нельзя объединить позицию с собой');
  return transaction(pool,async db=>{

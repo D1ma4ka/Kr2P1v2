@@ -7,7 +7,7 @@ import * as d from './queries.js';
 import {checkCompanionInvites} from './companions.js';
 import {requirePublishing} from '../moderation/restrictions.js';
 export interface CheckinInput {positionId:string;ratingQuarters:number|null;body:string;occurredAt:string;visibility:string;servingFormat?:string|null;venueId?:string|null;venueText?:string|null;tagIds?:string[];mediaIds?:string[];companionIds?:string[];}
-export interface Checkin extends CheckinInput {id:string;userId:string;version:number;createdAt:string;updatedAt:string;}
+export interface Checkin extends CheckinInput {id:string;userId:string;version:number;createdAt:string;updatedAt:string;positionStatus:string;}
 export async function getCheckin(client:pg.Pool|pg.PoolClient,userId:string,id:string) {
  const row=(await client.query<Checkin>(`SELECT ${d.cols} FROM checkins c ${d.joins} WHERE c.user_id=$1 AND c.id=$2 AND ${d.active}`,[userId,id])).rows[0];
  if(!row)throw notFound();return row;
@@ -85,7 +85,13 @@ export async function createCheckin(pool:pg.Pool,user:string,key:string,input:Ch
  // Shared catalog lock serializes transitive alias resolution with P4 merge.
  const source=(await client.query("SELECT id,status,merged_into_id FROM beer_positions WHERE id=$1 FOR SHARE",[n.positionId])).rows[0];
  const position=source?.status==='merged'?source.merged_into_id:n.positionId;
- if(!(await client.query("SELECT id FROM beer_positions WHERE id=$1 AND status='verified' FOR SHARE",[position])).rowCount)throw new ApiError(422,'POSITION_UNAVAILABLE','Позиция недоступна');
+ const target=(await client.query('SELECT status FROM beer_positions WHERE id=$1 FOR SHARE',[position])).rows[0];
+ if (target?.status !== 'verified') {
+  const temporary=target?.status==='pending' && (await client.query(`SELECT 1 FROM position_proposals
+   WHERE temporary_position_id=$1 AND submitter_id=$2 AND status='pending'`,[position,user])).rowCount;
+  if (!temporary) throw new ApiError(422,'POSITION_UNAVAILABLE','Позиция недоступна');
+  if (n.visibility!=='private') throw new ApiError(422,'TEMPORARY_CHECKIN_PRIVATE','До проверки позиции запись доступна только вам');
+ }
  const row=(await client.query<{id:string}>(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,occurred_at,visibility,serving_format,venue_id,venue_text)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[user,position,n.ratingQuarters,n.body,n.occurredAt,n.visibility,n.servingFormat,n.venueId,n.venueText])).rows[0]!;
  await attachments(client,user,row.id,n,true,allowTest);
@@ -102,6 +108,8 @@ export async function updateCheckin(pool:pg.Pool,user:string,id:string,input:Omi
  const old=(await client.query('SELECT position_id,version FROM checkins c WHERE c.user_id=$1 AND c.id=$2 AND '+d.active+' FOR UPDATE',[user,id])).rows[0];
  if(!old)throw notFound();if(old.version!==input.version)throw conflict();
  const current=await getCheckin(client,user,id);
+ if(input.visibility!=='private' && current.positionStatus==='pending')
+  throw new ApiError(422,'TEMPORARY_CHECKIN_PRIVATE','До проверки позиции запись доступна только вам');
  const n=normalized({...input,positionId:old.position_id,tagIds:input.tagIds??current.tagIds??[],mediaIds:input.mediaIds??current.mediaIds??[],
  servingFormat:input.servingFormat===undefined?current.servingFormat??null:input.servingFormat,venueId:input.venueId===undefined?current.venueId??null:input.venueId,venueText:input.venueText===undefined?current.venueText??null:input.venueText});
  await attachments(client,user,id,n,true,allowTest);

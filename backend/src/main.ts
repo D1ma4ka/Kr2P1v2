@@ -1,3 +1,4 @@
+import {runCatalogEnrichment} from "./catalog/enrichment.js";
 import {accountMailer} from "./mail/accounts.js";
 import {runBusinessReports} from "./business/reports.js";
 import {runScheduledPublications} from "./business/scheduling.js";
@@ -21,10 +22,15 @@ async function main() {
   const tick=()=>{
     if(scheduledWork) return;
     const allowTest=config.environment!=="production";
-    scheduledWork=Promise.allSettled([runScheduledPublications(pool,allowTest),runBusinessReports(pool,mailer,allowTest)])
-      .then(([publications,reports])=>{
+    scheduledWork=Promise.allSettled([
+      config.businessOrigin ? runScheduledPublications(pool,allowTest) : Promise.resolve(),
+      config.businessOrigin ? runBusinessReports(pool,mailer,allowTest) : Promise.resolve(),
+      runCatalogEnrichment(pool),
+    ])
+      .then(([publications,reports,enrichment])=>{
         if(publications.status==="rejected") app.log.error("scheduled publications failed");
         if(reports.status==="rejected") app.log.error("business reports failed");
+        if(enrichment.status==="rejected") app.log.error("catalog enrichment could not poll queue");
       }).finally(()=>{scheduledWork=undefined;});
   };
   app.addHook("onClose",async()=>{
@@ -46,10 +52,8 @@ async function main() {
   process.once("SIGTERM", () => { void stop(); });
   try {
     await app.listen({ host: config.host, port: config.port });
-    if(config.businessOrigin) {
-      tick();
-      scheduleTimer=setInterval(tick,30_000).unref();
-    }
+    tick();
+    scheduleTimer=setInterval(tick,30_000).unref();
   }
   catch { await app.close(); throw new Error("Server failed to start"); }
 }

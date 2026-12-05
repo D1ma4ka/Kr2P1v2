@@ -67,7 +67,7 @@ internal fun ScannerScreen(state: CatalogState, model: CatalogViewModel, api: ru
         }
         cameraError?.let { Text(it,color = MaterialTheme.colorScheme.error) }
         when (state.lookupState) {
-            "not_found" -> { Text("Позиция не найдена",style = MaterialTheme.typography.titleLarge); Text("Кода нет в проверенной базе. Это не означает, что продукт непивной."); CatalogAction("Предложить позицию",!state.busy) { model.proposal() } }
+            "not_found" -> { Text("Позиция не найдена",style = MaterialTheme.typography.titleLarge); Text("Кода нет в проверенной базе. Это не означает, что продукт непивной."); CatalogAction("Добавить позицию",!state.busy) { model.proposal() } }
             "non_beer" -> { Text("Код подтверждён как непивной"); state.lookupSource?.let { Text("Источник: $it") } }
             "unsupported_qr" -> Text("Это QR-код. Сценарий QR пока не поддерживается; ссылки не открываются.")
         }

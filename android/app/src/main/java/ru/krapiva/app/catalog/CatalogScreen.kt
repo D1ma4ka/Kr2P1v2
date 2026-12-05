@@ -83,7 +83,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             if (state.offline) Text("Нет связи с сервером · сохранённая копия, до 24 часов. Статус мог измениться.", color = KraPivaColors.Muted, modifier = Modifier.padding(horizontal = 16.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.page) {
-                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api)
+                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api, onCheckin)
                     CatalogPage.POSITION, CatalogPage.BREWERY -> Detail(
                         state, model, api, upload, onCheckin, onOwnCheckin,
                         expired = expired,
@@ -99,7 +99,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                             else -> secondComparisonId = id
                         }
                     }
-                    CatalogPage.PROPOSAL -> ProposalForm(state, model)
+                    CatalogPage.PROPOSAL -> ProposalForm(state, model, onCheckin)
                     CatalogPage.SCANNER -> ScannerScreen(state, model, api, upload)
                 }
             }
@@ -115,7 +115,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     OutlinedTextField(value, onChange, label = { Text(label) }, enabled = enabled, modifier = Modifier.fillMaxWidth())
 }
 @Composable
-private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi) {
+private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun search() { keyboard?.hide();focus.clearFocus();model.refresh() }
@@ -198,7 +198,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 if (state.items.isEmpty() && !state.busy) {
                     Text(if (state.error != null) "Список не загружен. Повторите запрос." else "Ничего не найдено", style = MaterialTheme.typography.titleLarge)
                     if (state.page == CatalogPage.POSITIONS && state.error == null) {
-                        OutlinedButton({ model.proposal() }, Modifier.heightIn(min = 48.dp)) { Text("Предложить позицию") }
+                        OutlinedButton({ model.proposal() }, Modifier.heightIn(min = 48.dp)) { Text("Добавить позицию") }
                     }
                 }
             }
@@ -211,6 +211,13 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         Text(item.getJSONObject("proposedData").getString("name"), style = MaterialTheme.typography.titleLarge)
                         Text(when (item.getString("status")) { "pending" -> "Ожидает проверки"; "accepted" -> "Принято"; else -> "Отклонено" })
                         item.text("decisionReason")?.let { Text(it) }
+                        val data = item.getJSONObject("proposedData")
+                        val position = item.text("positionId") ?: item.text("temporaryPositionId")?.takeIf { item.getString("status") == "pending" }
+                        if (position != null && onCheckin != null) TextButton({
+                            onCheckin(JSONObject().put("id", position).put("name", data.getString("name"))
+                                .put("breweryName", data.getString("breweryName")).put("status", item.getString("status"))
+                                .put("servingFormat", servingLabels[data.text("servingFormat")]))
+                        }, enabled = !state.busy) { Text("Сделать чекин") }
                         if (item.getString("status") == "pending") TextButton({ model.proposal(item) }, enabled = !state.busy && !state.offline) { Text("Исправить предложение") }
                         item.text("positionId")?.let { id -> TextButton({ model.detail(id) }, enabled = !state.busy) { Text("Открыть позицию") } }
                     }
@@ -234,7 +241,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
     if (expanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton({ model.open(CatalogPage.BREWERIES) }, enabled = !state.busy) { Text("Пивоварни") }
         TextButton({ model.open(CatalogPage.PROPOSALS) }, enabled = !state.busy) { Text("Мои предложения") }
-        TextButton({ model.proposal() }, enabled = !state.busy) { Text("Предложить позицию") }
+        TextButton({ model.proposal() }, enabled = !state.busy) { Text("Добавить позицию") }
         StyleChips(state, model)
         Text("Сортировка")
         for ((value, label) in listOf("newest" to "Сначала новые", "name" to "По названию", "abv" to "По крепости"))

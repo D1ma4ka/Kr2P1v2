@@ -136,6 +136,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val next = CatalogState(queries=mutable.value.queries,recent=if(brewery)mutable.value.recent else recentValues(mutable.value.recent,id),page = if (brewery) CatalogPage.BREWERY else CatalogPage.POSITION, detail = data, offline = offline, filters = mutable.value.filters)
         if (standalone) mutable.value = next else enter(next)
     }
+    suspend fun proposalLookup(path: String): JSONObject = repository.read(path).first
     fun proposal(existing: JSONObject? = null) {
         if (mutable.value.busy) return
         enter(CatalogState(page = CatalogPage.PROPOSAL, filters = mutable.value.filters, code = mutable.value.code, proposal = existing))

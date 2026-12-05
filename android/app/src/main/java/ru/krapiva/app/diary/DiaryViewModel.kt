@@ -135,7 +135,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         val (data,offline) = api.catalogGet("v1/checkins/$id")
         mutable.value = DiaryState(page = DiaryPage.DETAIL,data = data,offline = offline)
     }
-    private fun blank(position: JSONObject? = null, visibility: String = CheckinVisibility.PRIVATE.value) = JSONObject().put("draftId",UUID.randomUUID().toString()).put("requestId",UUID.randomUUID().toString()).put("status","saved_offline").put("positionId",position?.optString("canonicalId",position.optString("id"))).put("positionName",position?.optString("name")).put("breweryName",position?.optString("breweryName")).put("styleName",position?.text("styleName")).put("imageAssetId",position?.text("imageAssetId")).put("body","").put("ratingQuarters",JSONObject.NULL).put("occurredAt",Instant.now().toString()).put("visibility",visibility).put("tagIds",JSONArray()).put("mediaIds",JSONArray()).put("localPhotos",JSONArray())
+    private fun blank(position: JSONObject? = null, visibility: String = CheckinVisibility.PRIVATE.value) = JSONObject().put("draftId",UUID.randomUUID().toString()).put("requestId",UUID.randomUUID().toString()).put("status","saved_offline").put("positionId",position?.optString("canonicalId",position.optString("id"))).put("positionName",position?.optString("name")).put("positionStatus",position?.text("status")).put("servingFormat",position?.text("servingFormat")).put("breweryName",position?.optString("breweryName")).put("styleName",position?.text("styleName")).put("imageAssetId",position?.text("imageAssetId")).put("body","").put("ratingQuarters",JSONObject.NULL).put("occurredAt",Instant.now().toString()).put("visibility",visibility).put("tagIds",JSONArray()).put("mediaIds",JSONArray()).put("localPhotos",JSONArray())
     fun new(position: JSONObject? = null,venue: JSONObject?=null) = task {
         val visibility = try {
             api.defaultCheckinVisibility()
@@ -143,7 +143,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             if (error is CancellationException) throw error
             CheckinVisibility.PRIVATE
         }
-        val editor = blank(position, visibility.value).apply {
+        val editor = blank(position, if (position?.text("status") == "pending") "private" else visibility.value).apply {
             if (venue != null) {
                 put("venueId", venue.getString("id"))
                 put("venueName", venue.getString("name"))
@@ -211,6 +211,10 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             return@task
         }
         persistDraft(JSONObject(data.toString()).put("status","saved_offline"))
+        if (data.text("positionStatus") == "pending") {
+            publishChanges(data)
+            return@task
+        }
         val name=data.text("positionName") ?: ""
         val brewery=data.text("breweryName") ?: ""
         require(name.isNotBlank() && brewery.isNotBlank()) { "Выберите позицию каталога перед публикацией" }

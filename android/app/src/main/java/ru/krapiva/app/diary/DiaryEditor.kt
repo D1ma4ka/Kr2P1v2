@@ -46,6 +46,7 @@ import java.time.OffsetDateTime
     var venueName by rememberSaveable(id) {mutableStateOf(initial.text("venueName")?:"")}
     var venuePicker by rememberSaveable(id) {mutableStateOf(false)}
     if(venuePicker)ru.krapiva.app.places.VenuePicker(model.api,{row->venueId=row.getString("id");venueName=row.getString("name");venue="";venuePicker=false},{venuePicker=false})
+    val temporary = initial.text("positionStatus") == "pending"
     var visibility by rememberSaveable(id) { mutableStateOf(initial.optString("visibility","private")) }
     var companions by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("companionIds")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
     var chooseCompanions by rememberSaveable(id) { mutableStateOf(false) }
@@ -142,11 +143,12 @@ import java.time.OffsetDateTime
         Text("Только собственные фото или материалы, на которые у вас есть права.",style = MaterialTheme.typography.bodySmall,color = KraPivaColors.Muted)
         ClubCard {
             Text("Кто увидит запись",style = MaterialTheme.typography.titleLarge)
-            for((value,label) in listOf("private" to "Только я","friends" to "Друзья","public" to "Все")) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (temporary) Text("Только вы до проверки позиции", color = KraPivaColors.Muted)
+            else for((value,label) in listOf("private" to "Только я","friends" to "Друзья","public" to "Все")) Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(visibility == value,{ visibility = value },enabled = !state.busy);Text(label)
             }
         }
-        if (initial.text("id") == null) {
+        if (initial.text("id") == null && !temporary) {
             OutlinedButton({ chooseCompanions = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (companions.isEmpty()) "С кем вы были?" else "С кем вы были? · ${companions.size}")
             }
