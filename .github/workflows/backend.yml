@@ -1,10 +1,10 @@
 name: Backend foundation
 on:
   push:
-    branches: [p10/admin-panel, p10/krapiva-for-business]
-    paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
+    branches: [p10/admin-panel, p10/krapiva-for-business, p13/production-deployment]
+    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
   pull_request:
-    paths: ['backend/**', 'infra/**', 'compose.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
             echo 'backend=true' >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- backend/ infra/ compose.yaml .env.example scripts/init_dev.py .github/workflows/backend.yml ':(exclude,glob)backend/**/*.md'; then
+          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- backend/ infra/ compose.yaml compose.production.yaml .env.example scripts/init_dev.py .github/workflows/backend.yml ':(exclude,glob)backend/**/*.md'; then
             echo 'backend=false' >> "$GITHUB_OUTPUT"
           else
             echo 'backend=true' >> "$GITHUB_OUTPUT"
@@ -87,6 +87,28 @@ jobs:
           docker compose up -d --wait api
       - name: Restart and isolated backup restore drill
         run: node --env-file=../.env test/runtime-check.mjs
+      - name: Export verified backend image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/p13/production-deployment'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p work/p13-release
+          image="krapiva-backend:$GITHUB_SHA"
+          docker tag krapiva-backend:p2 "$image"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+          docker image inspect --format '{{.Id}}' "$image" >work/p13-release/image-id.txt
+          printf '%s\n' "$GITHUB_SHA" >work/p13-release/source-commit.txt
+          docker image save "$image" | gzip >work/p13-release/backend.tar.gz
+          (cd work/p13-release && sha256sum backend.tar.gz image-id.txt source-commit.txt >SHA256SUMS)
+      - name: Attach verified backend image to this run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/p13/production-deployment'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: krapiva-production-backend-${{ github.sha }}
+          path: work/p13-release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Stop local services without deleting data
         if: always()
         working-directory: .

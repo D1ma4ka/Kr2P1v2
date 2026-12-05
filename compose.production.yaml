@@ -1,0 +1,97 @@
+name: krapiva-production
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: krapiva
+      POSTGRES_USER: krapiva_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?Set a unique owner password}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set a unique app password}
+    command: [postgres, -c, shared_buffers=256MB, -c, max_connections=35]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/01-runtime-role.sql:/docker-entrypoint-initdb.d/01-runtime-role.sql:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U krapiva_owner -d krapiva]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+    shm_size: 128m
+    mem_limit: 1536m
+
+  api:
+    image: ${KRAPIVA_IMAGE:?Use the verified release image}
+    pull_policy: never
+    restart: unless-stopped
+    logging: *logging
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file:
+      - ${KRAPIVA_API_SETTINGS:-/etc/krapiva/api.env}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: postgresql://krapiva_app:${DB_APP_PASSWORD:?Set an app password}@db:5432/krapiva
+      DB_POOL_MAX: "10"
+      MEDIA_ROOT: /data/media
+    ports:
+      - "127.0.0.1:53001:3000"
+    volumes:
+      - media-data:/data/media
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks: [edge, database]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 15s
+    mem_limit: 1200m
+
+  migrate:
+    image: ${KRAPIVA_IMAGE:?Use the verified release image}
+    pull_policy: never
+    profiles: [tools]
+    command: [node, dist/src/db/migrate.js]
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://krapiva_owner:${DB_OWNER_PASSWORD:?Set an owner password}@db:5432/krapiva
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+
+networks:
+  database:
+    internal: true
+  edge:
+    ipam:
+      config:
+        - subnet: ${KRAPIVA_PROXY_SUBNET:?Set a free private IPv4 subnet}
+          gateway: ${KRAPIVA_PROXY_GATEWAY:?Set the gateway of the edge subnet}
+
+volumes:
+  db-data:
+  media-data:

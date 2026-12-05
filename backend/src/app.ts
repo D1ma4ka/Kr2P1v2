@@ -20,7 +20,7 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
     logger: { level: config.logLevel,
       redact: ["req.headers.authorization", "req.headers.cookie", "res.headers.set-cookie"] },
     logController: new LogController({ disableRequestLogging: true }),
-    trustProxy: false,
+    trustProxy: config.trustedProxyIp ?? false,
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
     bodyLimit: 16 * 1024,
     requestTimeout: 10_000,

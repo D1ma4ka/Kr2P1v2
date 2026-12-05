@@ -6,6 +6,7 @@ export interface Config {
   host: string; port: number;
   environment: "development" | "test" | "production";
   logLevel: LogLevel;
+  trustedProxyIp?: string;
   approvedLegalVersion?: string;
   admin?: AdminConfig;
   businessOrigin?: string;
@@ -24,6 +25,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const logLevel = env.LOG_LEVEL ?? "info";
   if (!levels.includes(logLevel as LogLevel)) throw new Error("LOG_LEVEL is invalid");
+  const trustedProxyIp = env.KRAPIVA_TRUSTED_PROXY_IP;
+  if (trustedProxyIp && !isIP(trustedProxyIp)) throw new Error("KRAPIVA_TRUSTED_PROXY_IP must be a single IP address");
   const admin = readAdminConfig(env, environment === "production");
   const businessOrigin=env.KRAPIVA_BUSINESS_ORIGIN;
   if(businessOrigin) {
@@ -33,5 +36,5 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
       throw new Error('Business requires an HTTPS origin or a local loopback');
   }
   const businessTestPlans=env.KRAPIVA_BUSINESS_TEST_PLANS==='1' && environment!=='production' && admin?.current.stage!=='production';
-  return { host, port, environment, ...(businessTestPlans?{businessTestPlans}:{}), ...(businessOrigin?{businessOrigin}:{}), ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel };
+  return { host, port, environment, ...(businessTestPlans?{businessTestPlans}:{}), ...(businessOrigin?{businessOrigin}:{}), ...(admin ? {admin} : {}), ...(env.KRAPIVA_APPROVED_LEGAL_VERSION ? {approvedLegalVersion:env.KRAPIVA_APPROVED_LEGAL_VERSION}:{}), logLevel: logLevel as LogLevel, ...(trustedProxyIp ? {trustedProxyIp} : {}) };
 }

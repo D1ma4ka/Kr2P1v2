@@ -1,0 +1,10 @@
+[Unit]
+Description=KraPiva encrypted PostgreSQL and media backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/krapiva/infra/production/backup.sh
+TimeoutStartSec=45min
+UMask=0077
