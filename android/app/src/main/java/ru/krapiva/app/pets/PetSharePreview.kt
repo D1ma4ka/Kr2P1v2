@@ -1,6 +1,7 @@
 package ru.krapiva.app.pets
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import ru.krapiva.app.R
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.offline.*
 
@@ -46,7 +48,8 @@ internal fun PetSharePreview(
             checkNotNull(petArtwork(context, api, item.getString("assetHash"), offline)).asImageBitmap()
         }
         withContext(Dispatchers.Default) {
-            renderPetRoom(rig, fits, decorations, theme != ShareTheme.LIGHT)
+            val background = BitmapFactory.decodeResource(context.resources, R.drawable.kra_room).asImageBitmap()
+            renderPetRoom(rig, fits, decorations, theme != ShareTheme.LIGHT, background)
         }
     }, onClose = onClose)
 }
@@ -56,12 +59,13 @@ internal fun renderPetRoom(
     fits: List<PetFit>,
     decorations: Map<String, androidx.compose.ui.graphics.ImageBitmap>,
     dark: Boolean,
+    background: androidx.compose.ui.graphics.ImageBitmap,
 ): Bitmap {
     val frame = Bitmap.createBitmap(900, 1050, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(frame.asImageBitmap())
     val size = Size(frame.width.toFloat(), frame.height.toFloat())
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, size) {
-        drawKraBar(dark, false, decorations)
+        drawKraBar(background, dark, decorations)
         val native = canvas.nativeCanvas
         val drawPet = rig.renderer(fits, room = true)
         rig.drawGrounded(native, size.width, size.height) { drawPet(native, "idle", 0f) }

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import ru.krapiva.app.R
 import ru.krapiva.app.account.AccountApi
 
 internal const val RoomWidth = 360f
@@ -57,27 +59,26 @@ internal data class RoomArea(val x: Float, val y: Float, val width: Float, val h
 
 private enum class RoomSymbol { TROPHY, HANGER, BOWL, LAMP }
 
-private val shelfArea = RoomArea(45f, 82f, 214f, 88f)
-private val wardrobeArea = RoomArea(275f, 132f, 80f, 193f)
-private val foodArea = RoomArea(7f, 253f, 106f, 103f)
-private val interiorArea = RoomArea(271f, 40f, 82f, 82f)
-private val petArea = RoomArea(114f, 204f, 148f, 175f)
+private val shelfArea = RoomArea(32f, 51f, 130f, 77f)
+private val wardrobeArea = RoomArea(270f, 75f, 88f, 158f)
+private val foodArea = RoomArea(0f, 219f, 69f, 98f)
+private val interiorArea = RoomArea(204f, 50f, 62f, 69f)
+private val petArea = RoomArea(110f, 220f, 148f, 150f)
 
-// Artwork fits within these openings and rests on the bottom edge.
 internal val roomDecorAreas = mapOf(
-    "shelf_slot_01" to RoomArea(49f, 84f, 44f, 37f),
-    "shelf_slot_02" to RoomArea(135f, 84f, 51f, 37f),
-    "shelf_slot_03" to RoomArea(78f, 127f, 46f, 37f),
-    "shelf_slot_04" to RoomArea(185f, 127f, 48f, 37f),
-    "wall_left" to RoomArea(6f, 133f, 35f, 67f),
-    "wall_center" to RoomArea(113f, 35f, 132f, 41f),
-    "wall_right" to RoomArea(282f, 46f, 57f, 70f),
-    "table_top" to RoomArea(27f, 247f, 35f, 37f),
-    "floor_left" to RoomArea(6f, 348f, 65f, 57f),
-    "floor_right" to RoomArea(283f, 339f, 65f, 63f),
-    "lighting" to RoomArea(151f, 0f, 64f, 35f),
+    "shelf_slot_01" to RoomArea(81f, 38f, 34f, 33f),
+    "shelf_slot_02" to RoomArea(119f, 38f, 41f, 33f),
+    "shelf_slot_03" to RoomArea(65f, 73f, 40f, 34f),
+    "shelf_slot_04" to RoomArea(117f, 73f, 42f, 34f),
+    "wall_left" to RoomArea(1f, 52f, 32f, 58f),
+    "wall_center" to RoomArea(177f, 75f, 45f, 54f),
+    "wall_right" to RoomArea(224f, 45f, 43f, 58f),
+    "table_top" to RoomArea(1f, 197f, 34f, 43f),
+    "floor_left" to RoomArea(31f, 326f, 62f, 69f),
+    "floor_right" to RoomArea(274f, 321f, 70f, 74f),
+    "lighting" to RoomArea(148f, 12f, 69f, 64f),
 )
-internal val roomServingArea = RoomArea(65f, 255f, 32f, 30f)
+internal val roomServingArea = RoomArea(37f, 205f, 26f, 37f)
 
 @Composable
 internal fun KraRoom(
@@ -87,7 +88,6 @@ internal fun KraRoom(
     adornments: Map<String, JSONObject>,
     decor: Map<String, JSONObject>,
     offline: Boolean,
-    wardrobeOpen: Boolean,
     serving: JSONObject?,
     maxSceneWidth: Dp,
     onPet: () -> Unit,
@@ -109,6 +109,7 @@ internal fun KraRoom(
     val food = serving?.let { rememberItemArt(api, it, offline) }?.let { bitmap ->
         remember(bitmap) { bitmap.asImageBitmap() }
     }
+    val background = ImageBitmap.imageResource(R.drawable.kra_room)
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
     val visibleSlots = fits.map(PetFit::equipmentSlot).toSet()
@@ -120,7 +121,7 @@ internal fun KraRoom(
                 .semantics { if (furniture.isNotEmpty()) stateDescription = "Интерьер: $furniture" },
         ) {
             Canvas(Modifier.matchParentSize().graphicsLayer()) {
-                drawKraBar(dark, wardrobeOpen, artwork)
+                drawKraBar(background, dark, artwork)
             }
             rig?.let {
                 AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true, automaticIdle = automaticIdle)

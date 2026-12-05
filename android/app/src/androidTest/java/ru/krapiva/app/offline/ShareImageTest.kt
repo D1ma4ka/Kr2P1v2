@@ -1,5 +1,6 @@
 package ru.krapiva.app.offline
 
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -85,7 +86,8 @@ class ShareImageTest {
     @Test fun allCardFormatsAndThemesUseExactDimensions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val rig = runBlocking { PetRig.load(context.assets, "starter_hop", true) }
-        val room = renderPetRoom(rig, emptyList(), emptyMap(), true)
+        val background = android.graphics.BitmapFactory.decodeResource(context.resources, ru.krapiva.app.R.drawable.kra_room)
+        val room = renderPetRoom(rig, emptyList(), emptyMap(), true, background.asImageBitmap())
         val samples = listOf(
             ShareCard(ShareCardKind.CHECKIN, "Вечерний портер", "Лесная пивоварня · Портер",
                 listOf(CardLine("Моя оценка · 4,25 / 5"), CardLine("Шоколадные ноты", CardDetail.COMMENT))),

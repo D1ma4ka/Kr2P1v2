@@ -26,10 +26,64 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 
-internal enum class PetCategory(val kind: String, val title: String, val inventoryTitle: String) {
+internal enum class PetCategory(val kind: String, val title: String, val inventoryTitle: String = title) {
     FOOD("food", "Лакомства", "Мои лакомства"),
     WEAR("wear", "Одежда", "Мои вещи"),
+    ACCESSORY("wear", "Аксессуары"),
+    FURNITURE("decor", "Мебель"),
     DECOR("decor", "Интерьер", "Мой декор"),
+    THEME("decor", "Тематическое"),
+    PARTNER("", "Партнёрское"),
+
+    ;
+
+    fun includes(item: JSONObject): Boolean {
+        val category = item.optString("category")
+        val partner = !item.isNull("partnerId")
+        val wearable = item.strings("slots").any { it in setOf("torso_base", "torso_outer", "legs", "footwear") }
+        val furniture = category in setOf("chair", "shelf", "table", "cabinet")
+        val themed = category in setOf("city", "trophy", "figure", "music") || item.optBoolean("collectible")
+        if (this == PARTNER) return partner
+        if (partner || item.optString("kind") != kind) return false
+        return when (this) {
+            WEAR -> wearable
+            ACCESSORY -> !wearable
+            FURNITURE -> furniture
+            DECOR -> !furniture && !themed
+            THEME -> themed && !furniture
+            else -> true
+        }
+    }
+}
+
+internal enum class WardrobeGroup(val title: String) {
+    ALL("Всё"), TEES("Футболки"), SHIRTS("Рубашки"), HEAD("Головные уборы"), GLASSES("Очки"),
+    WATCHES("Часы"), ACCESSORIES("Аксессуары"),
+
+    ;
+
+    fun includes(item: JSONObject): Boolean {
+        val category = item.optString("category")
+        val slots = item.strings("slots")
+        return when (this) {
+            ALL -> true
+            TEES -> category in setOf("tee", "raglan", "pocket", "stripes")
+            SHIRTS -> category in setOf("shirt", "check")
+            HEAD -> "head" in slots
+            GLASSES -> "face" in slots
+            WATCHES -> "wrist" in slots
+            ACCESSORIES -> slots.any { it in setOf("neck", "accessory", "effect") }
+        }
+    }
+}
+
+@Composable
+internal fun WardrobeGroups(selected: WardrobeGroup, onSelect: (WardrobeGroup) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WardrobeGroup.entries.forEach { group ->
+            FilterChip(selected == group, { onSelect(group) }, label = { Text(group.title) })
+        }
+    }
 }
 
 internal fun JSONObject.strings(name: String): List<String> {
