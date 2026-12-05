@@ -230,6 +230,7 @@ class SocialIntegrationTest {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val context = instrumentation.targetContext
         AccountStore(context).use { it.clear() }
+        context.getSharedPreferences("places_intro", 0).edit().putBoolean("seen", true).apply()
         val model = ru.krapiva.app.account.AccountViewModel(context.applicationContext as android.app.Application)
         val theme = mutableStateOf(ru.krapiva.app.designsystem.ThemeMode.LIGHT)
         compose.setContent { KraPivaTheme(mode = theme.value) { ru.krapiva.app.account.AccountApp(model) } }
@@ -256,6 +257,7 @@ class SocialIntegrationTest {
         }
         fun checkHint(id: String, hint: String, control: String, open: () -> Unit) {
             compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.LIGHT; open() }
+            if (id == "profile") compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(hint))
             waitFor(hint)
             val card = compose.onNodeWithText(hint)
             if (!card.isDisplayed()) card.performScrollTo()
@@ -266,6 +268,7 @@ class SocialIntegrationTest {
             screenshotHint(id, dark = true)
             tap("Понятно")
             compose.waitUntil(10_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
+            if (id == "profile") compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(control))
             waitFor(control)
             val target = compose.onNodeWithText(control)
             if (!target.isDisplayed()) target.performScrollTo()
@@ -290,7 +293,7 @@ class SocialIntegrationTest {
 
             checkHint("privacy", "Настрой видимость профиля и отдельно выбери, кто видит новые записи дневника.",
                 "Видимость профиля и фото", ::settings)
-            checkHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.", "Фильтры и разделы") {
+            checkHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.", "Фильтры") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
             }
             checkHint("scanner", "Без камеры введи цифры штрихкода в поле ниже.", "Сканер штрихкода", model::openScanner)
@@ -302,7 +305,7 @@ class SocialIntegrationTest {
             checkHint("places", "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.", "Фильтры") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.VENUES)
             }
-            checkHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.", "Обновить") {
+            checkHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.", "Редактировать профиль") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.PROFILE)
             }
             checkHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.", "Подписки") {
@@ -320,12 +323,12 @@ class SocialIntegrationTest {
             }
             compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
             tap("Магазин")
-            checkHint("pet-shop", "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.", "KraShop") {}
+            checkHint("pet-shop", "Выбери категорию магазина. Стоимость и доступность показаны в карточке предмета.", "Лакомства") {}
 
             val catalogHint = "Ищи по названию или открой фильтры по стилю и пивоварне."
             fun catalog() = model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
             compose.runOnIdle(::catalog)
-            waitFor("Фильтры и разделы")
+            waitFor("Фильтры")
             compose.onNodeWithText(catalogHint).assertDoesNotExist()
             compose.runOnIdle(::settings)
             tap("Перезапустить подсказки")
@@ -335,7 +338,7 @@ class SocialIntegrationTest {
             tap("Пропустить подсказки")
             waitFor("Подсказки скрыты.")
             compose.runOnIdle(::catalog)
-            waitFor("Фильтры и разделы")
+            waitFor("Фильтры")
             compose.onNodeWithText(catalogHint).assertDoesNotExist()
         } finally {
             runBlocking { model.api.clear() }

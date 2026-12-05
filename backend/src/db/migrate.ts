@@ -4,10 +4,15 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type pg from "pg";
 import { createPool } from "./pool.js";
-export async function migrate(pool: pg.Pool, directory = resolve("migrations")) {
+export async function migrationFiles(directory: string | URL) {
   const files = (await readdir(directory)).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
   if (files.length === 0 || new Set(files.map(name => name.slice(0, 3))).size !== files.length)
     throw new Error("Missing or duplicate migration sequence");
+  return files;
+}
+
+export async function migrate(pool: pg.Pool, directory = resolve("migrations")) {
+  const files=await migrationFiles(directory);
   const client = await pool.connect();
   let locked = false;
   try {

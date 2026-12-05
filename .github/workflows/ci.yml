@@ -1,7 +1,7 @@
 name: Foundation checks
 on:
   push:
-    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade]
+    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade, p13.1/ux-rework]
     paths: ['android/**', 'backend/**', 'tools/p12/**', '.github/workflows/ci.yml']
   pull_request:
     paths:
@@ -264,6 +264,15 @@ jobs:
           python tools/p12/acceptance-diagnostics.py || result=1
           node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
           exit "$result"
+      - name: P13.1 visual acceptance on the real test API
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        run: |
+          node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
+          (cd backend && node --env-file=../.env dist/src/operations/p13-venue-seed.js && node --env-file=../.env dist/src/operations/p13-zagovor-seed.js)
+          adb push work/p4-android.json /data/local/tmp/p131-evidence.json
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-visual-result.txt
+          grep -Fq 'OK (1 test)' work/p131-visual-result.txt
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
