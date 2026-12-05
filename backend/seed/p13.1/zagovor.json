@@ -1,0 +1,122 @@
+{
+  "brewery": {
+    "id": "4b15c517-90a8-5429-b69a-568abe866cdc",
+    "name": "ZAGOVOR Brewery",
+    "city": "Москва",
+    "country": "Россия",
+    "source": "https://untappd.com/ZagovorBrewery",
+    "website": "https://zagovorbrewery.com/"
+  },
+  "beers": [
+    {
+      "id": "e54f7864-6435-54b0-9e31-ed03231b80a5",
+      "name": "HazyLeaks",
+      "style": "IPA - New England / Hazy",
+      "abv": 6.7,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-hazyleaks/2084054",
+      "packagingSource": null
+    },
+    {
+      "id": "a06429fa-4977-5b4f-9ea7-e91501b3b9e4",
+      "name": "Trafaret",
+      "style": "Sour - Fruited Gose",
+      "abv": 7,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-trafaret/2471178",
+      "packagingSource": null
+    },
+    {
+      "id": "3ab797b9-e426-530a-ae41-8c69072a6c73",
+      "name": "Soulmate",
+      "style": "IPA - New England / Hazy",
+      "abv": 6.5,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-soulmate/3303415",
+      "packagingSource": null
+    },
+    {
+      "id": "b2af10b9-5165-5702-97b0-5c408bf913b3",
+      "name": "Sadwave IPA",
+      "style": "IPA - New England / Hazy",
+      "abv": 6.5,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-sadwave-ipa/2446110",
+      "packagingSource": null
+    },
+    {
+      "id": "2c5af044-3e5e-50b5-954c-e42fc26cd041",
+      "name": "All Summer In A Day",
+      "style": "Sour - Fruited Gose",
+      "abv": 5,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-all-summer-in-a-day/2353314",
+      "packagingSource": null
+    },
+    {
+      "id": "76167b50-6f76-52d4-8c21-dd23a8863d2c",
+      "name": "FRACTAL",
+      "style": "IPA - New England / Hazy",
+      "abv": 6.5,
+      "packaging": "can",
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-fractal/2286684",
+      "packagingSource": "https://drppr.ru/catalog/item/zagovor-brewery-fractal-zhb"
+    },
+    {
+      "id": "0a4f373c-738b-58e8-a2e2-584d235ccab6",
+      "name": "Hop Division",
+      "style": "IPA - American",
+      "abv": 6.5,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-hop-division/1460473",
+      "packagingSource": null
+    },
+    {
+      "id": "94267699-e14e-56f8-aa0c-38ca0480d061",
+      "name": "Stoner",
+      "style": "Stout - Milk / Sweet",
+      "abv": 5.5,
+      "packaging": "can",
+      "volumeMl": 500,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-stoner/873889",
+      "packagingSource": "https://birdekel.shop/product/%D0%B7%D0%B0%D0%B3%D0%BE%D0%B2%D0%BE%D1%80-%D1%81%D1%82%D0%BE%D1%83%D0%BD%D0%B5%D1%80-zagovor-stoner-05%D0%BB-%D0%B6-%D0%B1-55/"
+    },
+    {
+      "id": "6c046693-9a08-5980-a04c-29dc88f9cb62",
+      "name": "STOP'N'GO: DDH+Lupulin Powder",
+      "style": "IPA - New England / Hazy",
+      "abv": 7,
+      "packaging": null,
+      "volumeMl": null,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-stop-n-go-ddh-lupulin-powder/2502871",
+      "packagingSource": null
+    },
+    {
+      "id": "d4272e45-a3eb-5b2a-9937-513eab77ecfe",
+      "name": "Stamp of Approval",
+      "style": "IPA - Imperial / Double New England / Hazy",
+      "abv": 8,
+      "packaging": "can",
+      "volumeMl": 500,
+      "gtin": null,
+      "source": "https://untappd.com/b/zagovor-brewery-stamp-of-approval/3390284",
+      "packagingSource": "https://myshop-nu956.myinsales.ru/product/pivo-zagovor-stamp-of-approval-banka-05"
+    }
+  ]
+}
