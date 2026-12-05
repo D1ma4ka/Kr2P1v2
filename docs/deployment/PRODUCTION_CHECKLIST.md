@@ -5,28 +5,28 @@
 | Этап | Контроль | Статус | Подтверждение или зависимость |
 |---|---|---|---|
 | 0 | Локальный checkout, ветки GitHub, выбор кандидата | VERIFIED | origin обновлён, кандидат P12.7 включает P12 catalog, business и P10, рабочее дерево изолировано |
-| 0 | SSH с Mac | FAILED | Host key подтверждён локальным known_hosts, сервер принимает public key, доступный SSH agent без ключа; бывают таймауты баннера |
-| 0 | VPS ОС, права, оборудование, пакеты, firewall | BLOCKED | Нужен вход SSH |
+| 0 | SSH с Mac | VERIFIED | Независимый вход по ключу с проверкой host key после изменения SSH и UFW прошёл |
+| 0 | VPS ОС, права, оборудование, пакеты, firewall | VERIFIED | Ubuntu 24.04.5 x86_64, 2 CPU, 3,8 ГиБ RAM, swap 2 ГиБ и sudo проверены |
 | 0 | Проверка readiness кода и план | VERIFIED | Ledger 001–074, требования SMTP, доверенного прокси и разрешения UGC сверены по исходникам; ссылки в отчёте |
-| 1 | Ключ, права и защита SSH | BLOCKED | Требуется независимая рабочая сессия |
-| 1 | Firewall, Fail2ban, обновления, журналирование, swap и секреты | BLOCKED | Требуется инвентаризация на VPS |
-| 2 | Пакеты и службы на VPS | BLOCKED | Требуется инвентаризация/установка |
+| 1 | Ключ, права и защита SSH | VERIFIED | 0700/0600, password и keyboard-interactive отключены, root login закрыт |
+| 1 | Firewall, Fail2ban, обновления, журналирование, swap и секреты | VERIFIED | UFW deny incoming с правилами 22/80/443, jail sshd, unattended-upgrades, persistent journal, swap и файлы root 0600 |
+| 2 | Пакеты и службы на VPS | VERIFIED | Docker 29.1.3, Compose 2.40.3, nginx 1.24, Fail2ban, age и Certbot 5.10 установлены |
 | 2 | Ротация, лимиты и рестарт контейнеров | IMPLEMENTED | Отражены в production Compose; нужен запуск |
-| 3 | Read-only deploy key и доступ VPS к GitHub | BLOCKED | Нужен SSH и права настройки репозитория |
-| 3 | CI сборка образа с идентификацией проверенной ревизии | IMPLEMENTED | Изменён Backend foundation |
+| 3 | Read-only deploy key и доступ VPS к GitHub | IMPLEMENTED | Read-only HTTPS-доступ VPS к публичной ветке подтверждён; отдельный GitHub deploy key не зарегистрирован |
+| 3 | CI сборка образа с идентификацией проверенной ревизии | VERIFIED | Workflow 47512430577, образ 3531a1f Linux amd64 и его хеши подтверждены |
 | 3 | Обновление, блокировка, health и откат | IMPLEMENTED | Процедура определена; нужен целевой прогон |
-| 4 | Production Compose без Mailpit | IMPLEMENTED | Compose config успешно проверен; нужен целевой запуск |
-| 4 | Backend и health на VPS | BLOCKED | Нужны SSH и TLS SMTP |
-| 5 | PostgreSQL, ограниченная роль, миграции и сохранение данных | IMPLEMENTED | Использованы прежняя роль и мигратор; нужен целевой прогон |
+| 4 | Production Compose без Mailpit | VERIFIED | Конфигурация проверена на VPS, PostgreSQL и мигратор прошли запуск, Mailpit отсутствует |
+| 4 | Backend и health на VPS | BLOCKED | Ожидается настройка выбранного Gmail-ящика |
+| 5 | PostgreSQL, ограниченная роль, миграции и сохранение данных | VERIFIED | Healthy, 74 миграции, runtime без DDL и записи в журнал миграций, шифрованный dump восстановлен с совпадением ledger |
 | 5 | Контроль каталога, импорт и файлы | BLOCKED | Нужен валидированный mapping и целевая база; медиа-лимит задан, нужен runtime |
 | 6 | Reverse proxy, размеры, таймауты, rate limit и admin ACL | IMPLEMENTED | nginx API allowlist, доверие к одному прокси, нужна внешняя проверка |
-| 6 | Действующий HTTPS и продление | BLOCKED | Нужен доступ к VPS и подтверждение ACME; штатному APK нужен DNS-адрес |
-| 7 | Реальный SMTP, register, verify, resend и reset | BLOCKED | Нужны настройки отправителя и контрольный ящик |
+| 6 | Действующий HTTPS и продление | VERIFIED | Доверенный TLS на имени FATMETAL, работающий таймер Certbot и успешный dry-run с nginx reload hook |
+| 7 | Реальный SMTP, register, verify, resend и reset | BLOCKED | TLS до Gmail подтверждён; нужны отдельный ящик с паролем приложения и затем контрольная доставка |
 | 8 | Local/staging/production конфигурации Android | VERIFIED | Существующие варианты в Gradle сверены, HTTPS обязателен для staging/release |
-| 8 | Эмулятор, телефон и готовый APK на VPS | BLOCKED | Нужен внешний HTTPS на DNS-имени |
-| 9 | Проверки состояния VPS и журнал | IMPLEMENTED | systemd timer и локальные проверки подготовлены |
+| 8 | Эмулятор, телефон и готовый APK на VPS | IMPLEMENTED | Staging APK подписан и установлен на эмулятор; приложение запускается, подключение к API ждёт Gmail |
+| 9 | Проверки состояния VPS и журнал | IMPLEMENTED | Unit-файлы установлены и валидированы; таймер API ожидает запуска приложения |
 | 9 | Нагрузка до 100 зарегистрированных пользователей | BLOCKED | Нужен изолированный целевой стенд и профиль |
-| 10 | Ежедневный архив и шифрование | IMPLEMENTED | Timer, backup, ротация; нужен целевой прогон |
-| 10 | Копия вне VPS и репетиция восстановления | BLOCKED | Нужна доверенная age identity вне сервера, место хранения и стенд |
+| 10 | Ежедневный архив и шифрование | IMPLEMENTED | Шифрование начального dump проверено; ежедневный DB/media/config таймер будет включён после проверки рабочего API |
+| 10 | Копия вне VPS и репетиция восстановления | IMPLEMENTED | Начальный зашифрованный dump на Mac восстановлен в отдельном контейнере без сети; перенос и восстановление media ждут API |
 | 11 | Приёмка приложения и инфраструктуры | BLOCKED | Нужны VPS, SMTP, HTTPS, каталог и устройство |
 | 12 | Эксплуатационная документация и передача | VERIFIED | Документы и точка продолжения созданы, действия с VPS помечены как ожидающие |

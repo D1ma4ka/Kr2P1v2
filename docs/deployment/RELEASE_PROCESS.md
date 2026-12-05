@@ -7,7 +7,7 @@ GitHub Actions `Backend foundation` проверяет изменения backen
 ## Backend
 
 1. Сверить окно обслуживания, текущий образ, текущую миграцию и последнюю проверенную копию. Сохранять предыдущий образ и конфигурацию. Остановить прочие источники записи. Перед обновлением выполнить свежий [согласованный backup](BACKUP_RESTORE.md).
-2. В каталоге доверенного артефакта выполнить `sha256sum -c SHA256SUMS`. Сверить `source-commit.txt` с успешным запуском, загрузить образ командой `gzip -dc backend.tar.gz | docker image load` с `set -o pipefail`. Сверить `docker image inspect --format '{{.Id}}' krapiva-backend:<SHA>` со значением `image-id.txt`. Сохранить артефакт и SHA для восстановления отдельно от VPS.
+2. В каталоге доверенного артефакта выполнить `sha256sum -c SHA256SUMS`. Сверить `source-commit.txt` с успешным запуском, загрузить образ командой `gzip -dc backend.tar.gz | docker image load` с `set -o pipefail`. Запустить `sudo python3 /opt/krapiva/infra/production/verify-release-image.py /path/to/verified-artifact`. Проверка сверяет платформу, слои и идентичность конфигурации образа. Если Docker 29 возвращает digest манифеста OCI, дополнительно проверяется связь этого манифеста с конфигурацией из CI. Сохранить артефакт и SHA для восстановления отдельно от VPS.
 3. В одной административной Bash-сессии выполнить `exec 9>/run/lock/krapiva-production.lock` и `flock -n 9`. При занятом lock дождаться завершения другой операции и повторить. Сверить состояние данных после созданной копии и остановить API перед миграцией. Если после снимка были записи, согласовать потери либо снять новый снимок с остановленными записями перед расширением схемы. Обновить root-owned `KRAPIVA_IMAGE` в `/etc/krapiva/compose.env`, установить согласованную ревизию манифеста и проверить `config --quiet`.
 4. С тем же lock выполнить из `/opt/krapiva`:
 
@@ -15,7 +15,8 @@ GitHub Actions `Backend foundation` проверяет изменения backen
 kr=(docker compose --env-file /etc/krapiva/compose.env -f /opt/krapiva/compose.production.yaml)
 "${kr[@]}" up -d --wait --wait-timeout 120 db
 "${kr[@]}" stop api
-"${kr[@]}" run --rm migrate
+"${kr[@]}" run --rm -T migrate </dev/null
+"${kr[@]}" exec -T db psql -X -U krapiva_owner -d krapiva -v ON_ERROR_STOP=1 < infra/production/restrict-migration-ledger.sql
 "${kr[@]}" up -d --wait --wait-timeout 120 api
 curl -fsS --max-time 5 http://127.0.0.1:53001/health/live
 curl -fsS --max-time 5 http://127.0.0.1:53001/health/ready
