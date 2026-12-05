@@ -1,6 +1,12 @@
-# P13.1 · KraPiva UX и оптимизация · 5 декабря 2026
+# P13.1 · Безопасная остановка по просьбе владельца · 5 декабря 2026
 
-Рабочая ветка `p13.1/ux-rework` создана от `0032cda` (`p13/production-deployment`). Состояние этапов и актуальные проверки ведутся в [отчёте P13.1](docs/audits/P13_1_UX_REWORK_REPORT.md). Исходная Android-сборка для сравнения собирается в отдельной рабочей копии. VPS из Cloud закрыт политикой исходящей сети. Изменения проверяются на локальных PostgreSQL и Mailpit, к production P13.1 не применялся.
+Рабочая ветка `p13.1/ux-rework` от `0032cda` (`p13/production-deployment`). Последняя ревизия реализации `66e3e3f`. Код профиля, питомцев, предложений, карты и поиска, тестовый каталог, настройки Release и целевые тесты закоммичены отдельными этапами. Работа остановлена на выходе из H и приёмке I. [Отчёт P13.1](docs/audits/P13_1_UX_REWORK_REPORT.md)
+
+- В `/workspace/shared/downloads/KraPiva-P13.1/` сохранены четыре Release APK без подписи, подписанный Debug APK для локального API, контрольные суммы и кадр исходного запуска. Подпись и установка Release остаются открытыми.
+- Совместный запуск `assembleRelease bundleRelease` с `-PkrapivaSplitApks=true` собрал APK, затем упал в `buildReleasePreBundle` с `Sequence contains more than one matching element`. При возобновлении проверить отдельную сборку `bundleRelease` без флага сплитов и уточнить команду в `android/README.md`.
+- Backend 99/100. Тест OpenAPI отклоняет `required: []` внутри `filters` в схеме из `backend/src/catalog/personal-search.ts`. После правки регенерировать OpenAPI и повторить приёмку. Android JVM 55 PASS и 1 пропуск. Lint и сборка инструментального APK прошли. Прогон исходной версии на программном Android 35 завершился `Process crashed`. Полный обход и серия сравнительных снимков открыты.
+- Локальные журналы и исходная копия базы находятся в `work/p13.1/`. PostgreSQL и Mailpit остановлены, volumes сохранены. Локальный API и тестовый эмулятор остановлены. VPS и его БД не изменялись. Запрос HTTP-доступа Cloud к VPS завершился без применения.
+- Запрос отмены [Android CI](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47550002181) принят. [Backend CI](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47550002154) завершился ошибкой. Возобновлять по команде владельца.
 
 # P12.7 · Реакции питомцев и экипировка · 3 декабря 2026
 
