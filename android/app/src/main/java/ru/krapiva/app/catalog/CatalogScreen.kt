@@ -36,7 +36,7 @@ import androidx.compose.foundation.horizontalScroll
 import ru.krapiva.app.diary.objects
 
 @Composable
-fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}, requestedScanner: Boolean = false, consumeScanner: () -> Unit = {}) {
+fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}, requestedScanner: Boolean = false, consumeScanner: () -> Unit = {}, onVenue: (String) -> Unit = {}, onPeople: () -> Unit = {}) {
     val styles = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
     val suggestedFilters = styles.firstOrNull()?.let { CatalogFilters(styleId = it.id, styleLabel = it.name) }
     val model: CatalogViewModel = providedModel ?: viewModel(key = "catalog-$userId-$standalonePosition", factory = object : ViewModelProvider.Factory {
@@ -65,7 +65,14 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     BackHandler { if (!model.back()) onProfile() }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            ClubHeader(if(state.page == CatalogPage.POSITIONS) "Пивная база" else null,onSettings,if(state.page == CatalogPage.POSITIONS && onCheckin != null) ({ onCheckin(null) }) else null)
+            ClubHeader(if (state.page in searchSections) "Поиск" else null, onSettings)
+            if (state.page in searchSections) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Пиво", "Пивоварни", "Заведения", "Список желаний").zip(searchSections).forEach { (label, page) ->
+                        FilterChip(state.page == page, { model.browse(page) }, label = { Text(label) }, enabled = !state.busy)
+                    }
+                }
+            }
             if (state.page == CatalogPage.POSITIONS && firstComparisonName != null) {
                 ListItem(
                     headlineContent = { Text("Открой карточку второй упаковки") },
@@ -73,7 +80,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                     trailingContent = { TextButton(::clearComparison) { Text("Сбросить") } },
                 )
             }
-            if(standalonePosition || state.page != CatalogPage.POSITIONS) TextButton(onClick = { if(!model.back()) onProfile() },enabled = !state.busy) { Text("Назад") }
+            if(standalonePosition || state.page !in searchSections) TextButton(onClick = { if(!model.back()) onProfile() },enabled = !state.busy) { Text("Назад") }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }) }
             if (standalonePosition && state.error != null && state.detail == null) {
@@ -83,7 +90,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             if (state.offline) Text("Нет связи с сервером · сохранённая копия, до 24 часов. Статус мог измениться.", color = KraPivaColors.Muted, modifier = Modifier.padding(horizontal = 16.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.page) {
-                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api, onCheckin)
+                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api, onCheckin, onVenue, onPeople)
                     CatalogPage.POSITION, CatalogPage.BREWERY -> Detail(
                         state, model, api, upload, onCheckin, onOwnCheckin,
                         expired = expired,
@@ -115,7 +122,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     OutlinedTextField(value, onChange, label = { Text(label) }, enabled = enabled, modifier = Modifier.fillMaxWidth())
 }
 @Composable
-private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?) {
+private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?, onVenue: (String) -> Unit, onPeople: () -> Unit) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun search() { keyboard?.hide();focus.clearFocus();model.refresh() }
@@ -123,11 +130,11 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if(state.page != CatalogPage.POSITIONS) CatalogTitle(when (state.page) { CatalogPage.BREWERIES -> "Пивоварни"; CatalogPage.STYLES -> "Выбрать стиль"; CatalogPage.PROPOSALS -> "Мои предложения"; else -> "Каталог пива" })
-                if (state.page == CatalogPage.POSITIONS) {
-                    ru.krapiva.app.experience.TrainingHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.")
+                if(state.page !in searchSections) CatalogTitle(when (state.page) { CatalogPage.BREWERIES -> "Пивоварни"; CatalogPage.STYLES -> "Выбрать стиль"; CatalogPage.PROPOSALS -> "Мои предложения"; else -> "Каталог пива" })
+                if (state.page == CatalogPage.POSITIONS || state.page == CatalogPage.WISHLIST) {
+                    if (state.page == CatalogPage.POSITIONS) ru.krapiva.app.experience.TrainingHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.")
                     val interests = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
-                    if (interests.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    if (state.page == CatalogPage.POSITIONS && interests.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (style in interests) {
                             val selected = state.filters.styleId == style.id
@@ -158,8 +165,22 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     Button({ search() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy) {
                         Text("Найти")
                     }
-                    Filters(state, model)
-                    if (state.queries.isNotEmpty() || state.recent.isNotEmpty()) {
+                    CatalogFilterPanel(state, model, api)
+                    if (state.page == CatalogPage.POSITIONS) {
+                        CatalogPresets(api, state.filters, state.busy, state.offline) {
+                            model.filters(it)
+                            search()
+                        }
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton({ menu = true }) { Text("Ещё") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text("Мои предложения") }, { menu = false; model.open(CatalogPage.PROPOSALS) })
+                                DropdownMenuItem({ Text("Найти людей") }, { menu = false; onPeople() })
+                            }
+                        }
+                    }
+                    if (state.page == CatalogPage.POSITIONS && (state.queries.isNotEmpty() || state.recent.isNotEmpty())) {
                         OutlinedButton(
                             { showHistory = !showHistory },
                             Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -194,7 +215,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     CatalogInput("Поиск по названию", state.pickerQuery, !state.busy, model::pickerQuery)
                     CatalogAction("Найти", !state.busy) { model.refresh() }
                 }
-                if (state.page != CatalogPage.POSITIONS) TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить") }
+                if (state.page == CatalogPage.PROPOSALS) TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить") }
                 if (state.items.isEmpty() && !state.busy) {
                     Text(if (state.error != null) "Список не загружен. Повторите запрос." else "Ничего не найдено", style = MaterialTheme.typography.titleLarge)
                     if (state.page == CatalogPage.POSITIONS && state.error == null) {
@@ -205,7 +226,13 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         }
         items(state.items, key = { it.getString("id") }) { item ->
             when (state.page) {
-                CatalogPage.POSITIONS -> BeerPositionCard(item, model.repository, state.offline, !state.busy,rating = {CatalogRating(api,item.getString("id"),state.offline)},trailing = { WishlistMark(api,item.getString("id"),state.offline) },onClick = { model.detail(item.getString("id")) })
+                CatalogPage.POSITIONS, CatalogPage.WISHLIST -> BeerPositionCard(item, model.repository, state.offline, !state.busy,rating = {CatalogRating(api,item.getString("id"),state.offline)},trailing = { WishlistMark(api,item.getString("id"),state.offline) { if (state.page == CatalogPage.WISHLIST || state.filters.wishlist.isNotBlank()) model.refresh() } },onClick = { model.detail(item.getString("id")) })
+                CatalogPage.VENUES -> ListItem(
+                    headlineContent = { Text(item.getString("name")) },
+                    supportingContent = { Text(listOfNotNull(item.text("city"), item.text("address")).joinToString(" · ")) },
+                    trailingContent = { ClubGlyph(ClubIcon.CHEVRON) },
+                    modifier = Modifier.clickable { onVenue(item.getString("id")) },
+                )
                 CatalogPage.PROPOSALS -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = KraPivaColors.Surface)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(item.getJSONObject("proposedData").getString("name"), style = MaterialTheme.typography.titleLarge)
@@ -230,31 +257,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 }
             }
         }
-        if (state.next != null) item { CatalogAction("Загрузить ещё", !state.busy) { model.refresh(true) } }
-    }
-}
-@Composable private fun Filters(state: CatalogState, model: CatalogViewModel) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton({ expanded = !expanded }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(if (expanded) "Скрыть фильтры" else "Фильтры и разделы")
-    }
-    if (expanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ model.open(CatalogPage.BREWERIES) }, enabled = !state.busy) { Text("Пивоварни") }
-        TextButton({ model.open(CatalogPage.PROPOSALS) }, enabled = !state.busy) { Text("Мои предложения") }
-        TextButton({ model.proposal() }, enabled = !state.busy) { Text("Добавить позицию") }
-        StyleChips(state, model)
-        Text("Сортировка")
-        for ((value, label) in listOf("newest" to "Сначала новые", "name" to "По названию", "abv" to "По крепости"))
-            FilterChip(colors = FilterChipDefaults.filterChipColors(selectedContainerColor = KraPivaColors.Amber.copy(alpha = .16f), selectedLabelColor = KraPivaColors.Amber), selected = state.filters.sort == value, enabled = !state.busy, onClick = { model.filters(state.filters.copy(sort = value)) }, label = { Text(label) })
-        CatalogInput("Упаковка (если известна)", state.filters.packaging, !state.busy) { model.filters(state.filters.copy(packaging = it.take(80))) }
-        CatalogInput("Крепость от, %", state.filters.abvMin, !state.busy) { model.filters(state.filters.copy(abvMin = it.replace(',', '.').take(6))) }
-        CatalogInput("Крепость до, %", state.filters.abvMax, !state.busy) { model.filters(state.filters.copy(abvMax = it.replace(',', '.').take(6))) }
-        Text("Пивоварня: ${state.filters.breweryLabel.ifBlank { "Все" }}")
-        TextButton({ model.open(CatalogPage.BREWERIES) }, enabled = !state.busy) { Text("Выбрать пивоварню") }
-        Text("Стиль: ${state.filters.styleLabel.ifBlank { "Все" }}")
-        TextButton({ model.open(CatalogPage.STYLES) }, enabled = !state.busy) { Text("Выбрать стиль") }
-        CatalogAction("Применить фильтры", !state.busy) { model.refresh() }
-        TextButton(model::resetFilters, enabled = !state.busy) { Text("Сбросить фильтры") }
+        if (state.next != null && state.appliedFilters == state.filters && state.appliedPickerQuery == state.pickerQuery) item { CatalogAction("Загрузить ещё", !state.busy) { model.refresh(true) } }
     }
 }
 @Composable internal fun CatalogImage(data: JSONObject, repository: CatalogRepository, offline: Boolean, large: Boolean = false) {
@@ -268,7 +271,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             failed = bitmap == null
         } catch (error: Exception) { if (error is kotlinx.coroutines.CancellationException) throw error; failed = true }
     }
-    val modifier = if (large) Modifier.fillMaxWidth().height(180.dp) else Modifier.width(112.dp).height(112.dp)
+    val modifier = if (large) Modifier.fillMaxWidth().height(180.dp) else Modifier.width(76.dp).height(76.dp)
     if (bitmap != null) Image(bitmap!!.asImageBitmap(), "Фото ${data.optString("name")}", modifier.clip(ClubTokens.ControlShape), contentScale = ContentScale.Crop)
     else {
         Image(painterResource(R.drawable.ic_brand_mark), if (id == null) "Фотография отсутствует" else "Фотография недоступна", modifier.padding(8.dp))

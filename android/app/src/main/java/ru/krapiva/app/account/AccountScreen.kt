@@ -350,7 +350,8 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 consumePosition = model::consumeCatalogPosition,onOwnCheckin = model::openOwnCheckin, bottomBar = { navigation { it() } },
                 onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = menuVenue != null,
                 requestedBrewery = model.catalogBrewery, consumeBrewery = model::consumeCatalogBrewery,
-                requestedScanner = model.catalogScannerRequested, consumeScanner = model::consumeScanner)
+                requestedScanner = model.catalogScannerRequested, consumeScanner = model::consumeScanner,
+                onVenue = { model.openVenues(it) }, onPeople = model::openFriendSearch)
         }
         return
     }

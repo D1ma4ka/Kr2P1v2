@@ -45,7 +45,7 @@ import ru.krapiva.app.diary.DiaryNumbers
 }
 
 /** No optimistic bookmark: both initial value and changes are confirmed by the real API. */
-@Composable fun WishlistMark(api: AccountApi,id: String,offline: Boolean) {
+@Composable fun WishlistMark(api: AccountApi,id: String,offline: Boolean,onChange: (Boolean) -> Unit = {}) {
     var wished by remember(api,id) { mutableStateOf(false) }
     var busy by remember(api,id) { mutableStateOf(true) }
     var known by remember(api,id) { mutableStateOf(false) }
@@ -60,7 +60,7 @@ import ru.krapiva.app.diary.DiaryNumbers
     Column(Modifier.widthIn(max = 80.dp)) {
         IconButton({
             busy = true;scope.launch {
-                try { wished = api.json("v1/me/wishlist/$id",if(wished)"DELETE" else "PUT").getBoolean("wished");api.invalidateDiary();failed = false }
+                try { wished = api.json("v1/me/wishlist/$id",if(wished)"DELETE" else "PUT").getBoolean("wished");api.invalidateDiary();failed = false;onChange(wished) }
                 catch(e: Exception) { if(e is CancellationException) throw e;failed = true }
                 finally { busy = false }
             }

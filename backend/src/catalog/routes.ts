@@ -5,6 +5,7 @@ import * as c from './schemas.js';
 import * as repo from './repository.js';
 import {countCardView} from '../organizations/card-views.js';
 import * as p from './proposals.js';
+import {personalSearchRoutes} from './personal-search.js';
 import {correctionRoutes} from './corrections.js';
 import {normalizeGtin} from './gtin.js';
 import {verifyReleaseDate,type ReleaseDateInput} from './release-dates.js';
@@ -12,11 +13,12 @@ import {ApiError,notFound} from '../http/errors.js';
 import {transaction} from '../db/pool.js';
 export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean) {
  await correctionRoutes(app,pool,allowTest);
+ await personalSearchRoutes(app,pool);
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  const simpleQuery=s.object({limit:s.pageQuery.properties.limit,cursor:c.query.properties.cursor,q:c.query.properties.q},[]);
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});
  app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.position)),querystring:c.query}},async request=>{
-  const result=await repo.positions(pool,request.query);
+  const result=await repo.positions(pool,request.query,request.userId);
   if(request.query.q?.trim()&&!request.query.cursor)
    request.usageEvent=result.items.length?'search_found':'search_empty';
   return result;
@@ -26,7 +28,7 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  app.get<{Querystring:repo.CatalogQuery}>('/v1/breweries',{schema:{...schema(s.page(c.brewery)),querystring:simpleQuery}},request=>repo.breweries(pool,request.query));
  app.get<{Params:{id:string}}>('/v1/breweries/:id',{onSend:countCardView(pool,'brewery'),schema:{...schema(c.brewery),params:s.idParams}},request=>repo.brewery(pool,request.params.id));
  app.get<{Params:{id:string};Querystring:repo.CatalogQuery}>('/v1/breweries/:id/positions',{schema:{...schema(s.page(c.position)),params:s.idParams,querystring:c.query}},async request=>{
-  await repo.brewery(pool,request.params.id);return repo.positions(pool,{...request.query,breweryId:request.params.id});
+  await repo.brewery(pool,request.params.id);return repo.positions(pool,{...request.query,breweryId:request.params.id},request.userId);
  });
  app.get<{Querystring:{code:string;kind:'gtin'|'qr';source?:'camera'}}>('/v1/barcodes/lookup',{schema:{...schema(s.object({state:{type:'string',enum:['found','not_found','non_beer','unsupported_qr']},gtin:{type:['string','null']},position:{anyOf:[c.position,{type:'null'}]},source:{type:['string','null']}})),querystring:s.object({
    code:{type:'string',minLength:1,maxLength:2048},kind:{type:'string',enum:['gtin','qr']},source:{type:'string',const:'camera'}

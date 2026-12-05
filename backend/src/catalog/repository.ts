@@ -4,7 +4,11 @@ import {ApiError,notFound} from '../http/errors.js';
 import {validCursorTimestamp} from '../http/pagination.js';
 import {normalizeGtin} from './gtin.js';
 export type Db=pg.Pool|pg.PoolClient;
-export interface CatalogQuery {limit?:string;cursor?:string;q?:string;breweryId?:string;styleId?:string;packaging?:string;abvMin?:string;abvMax?:string;sort?:'newest'|'name'|'abv';}
+export interface CatalogQuery {
+ limit?:string;cursor?:string;q?:string;breweryId?:string;breweryIds?:string;styleId?:string;styleIds?:string;
+ packaging?:string;country?:string;abvMin?:string;abvMax?:string;ratingMin?:string;personalRatingMin?:string;
+ tried?:'yes'|'no';wishlist?:'yes'|'no';sort?:'newest'|'name'|'abv'|'rating'|'popular'|'relevance';
+}
 export const normalize=(s:string)=>s.normalize('NFKC').toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function signature(query:CatalogQuery,scope:string) {
  const {cursor:_cursor,limit:_limit,...filters}=query;
@@ -16,7 +20,7 @@ function cursorFor(query:CatalogQuery,scope:string):[string,string]|null {
   const [sig,key,id]=JSON.parse(Buffer.from(query.cursor,'base64url').toString('utf8')) as unknown[];
   if(sig!==signature(query,scope)||typeof key!=='string'||key.length>600||typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw Error();
   if((query.sort??'newest')==='newest' && !validCursorTimestamp(key)) throw Error();
-  if(query.sort==='abv' && (!/^-?\d+(?:\.\d+)?$/.test(key)||Number(key)<-1||Number(key)>100)) throw Error();
+  if(['abv','rating','popular','relevance'].includes(query.sort??'') && (!/^-?\d+(?:\.\d+)?$/.test(key)||Number(key)<-1||!Number.isFinite(Number(key)))) throw Error();
   return [key,id];
  } catch {throw new ApiError(400,'INVALID_CURSOR','Курсор не соответствует запросу. Обновите список.');}
 }
@@ -32,24 +36,52 @@ export const positionColumns=`p.id,p.id AS "requestedId",p.id AS "canonicalId",p
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN p.image_source ELSE NULL END AS "imageSource"`;
 const joins=`JOIN beer_releases r ON r.id=p.release_id JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles s ON s.id=r.style_id LEFT JOIN media_assets a ON a.id=p.image_asset_id`;
-export async function positions(db:Db,query:CatalogQuery) {
+export async function positions(db:Db,query:CatalogQuery,user?:string) {
  if(Number(query.abvMin??0)>Number(query.abvMax??100)||Number(query.abvMax??100)>100) throw new ApiError(422,'INVALID_RANGE','Некорректный диапазон ABV');
  const values:unknown[]=[],where:string[]=[];
  const bind=(value:unknown)=>{values.push(value);return `$${values.length}`;};
  const terms=[...new Set(normalize(query.q??'').split(' ').filter(Boolean))];
+ const sort=query.sort??'newest';
+ const personal=Boolean(query.personalRatingMin||query.tried||query.wishlist);
+ const publicStats=Boolean(query.ratingMin||sort==='rating'||sort==='popular');
+ const viewer=personal||publicStats?bind(user??null):null;
  if(terms.length>8) throw new ApiError(422,'QUERY_TOO_LONG','Введите не более восьми слов');
  for(const term of terms) where.push(`c.search_text LIKE ${bind('%'+term+'%')}`);
- for(const [key,column] of [['breweryId','brewery_id'],['styleId','style_id'],['packaging','packaging']] as const)
+ for(const [key,column] of [['breweryId','brewery_id'],['styleId','style_id']] as const)
   if(query[key]) where.push(`c.${column}=${bind(query[key])}`);
+ for(const [key,column] of [['breweryIds','brewery_id'],['styleIds','style_id']] as const) {
+  const ids=query[key]?.split(',');
+  if(ids) {
+   if(ids.some(id=>!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)))) throw new ApiError(400,'INVALID_FILTER','Проверьте выбранные пивоварни и стили');
+   where.push(`c.${column}=ANY(${bind(ids)}::uuid[])`);
+  }
+ }
+ if(query.packaging) where.push(`(CASE catalog_normalize(c.packaging) WHEN 'банка' THEN 'can' WHEN 'бутылка' THEN 'bottle'
+  WHEN 'разливное' THEN 'draft' ELSE catalog_normalize(c.packaging) END)=catalog_normalize(${bind(query.packaging)})`);
+ if(query.country) where.push(`catalog_normalize(b.country)=catalog_normalize(${bind(query.country)})`);
  if(query.abvMin!==undefined) where.push(`c.abv>=${bind(Number(query.abvMin))}`);
  if(query.abvMax!==undefined) where.push(`c.abv>=0 AND c.abv<=${bind(Number(query.abvMax))}`);
- const sort=query.sort??'newest',col=sort==='name'?'c.name_key COLLATE "C"':sort==='abv'?'c.abv':'c.created_at';
- const after=cursorFor(query,'positions');
- if(after) where.push(`(${col},c.position_id)${sort==='newest'?'<':'>'}(${bind(after[0])}${sort==='name'?'::text COLLATE "C"':sort==='abv'?'::numeric':'::timestamptz'},${bind(after[1])}::uuid)`);
- const key=sort==='newest'?`to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`:sort==='abv'?'c.abv::text':'c.name_key';
+ if(query.tried) where.push(`${query.tried==='no'?'NOT ':''}EXISTS(SELECT 1 FROM checkins x WHERE x.user_id=${viewer} AND x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL)`);
+ if(query.wishlist) where.push(`${query.wishlist==='no'?'NOT ':''}EXISTS(SELECT 1 FROM wishlist_items w WHERE w.user_id=${viewer} AND w.position_id=p.id)`);
+ if(query.personalRatingMin) where.push(`(SELECT avg(x.rating_quarters)/4 FROM checkins x WHERE x.user_id=${viewer}
+  AND x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL)>=${bind(Number(query.personalRatingMin))}`);
+ if(query.ratingMin) where.push(`public_stats.rating>=${bind(Number(query.ratingMin))}`);
+ const rank=sort==='relevance'?`similarity(c.name_key,${bind(terms.join(' '))})`:null;
+ const col=sort==='name'?'c.name_key COLLATE "C"':sort==='abv'?'c.abv':sort==='rating'?'coalesce(public_stats.rating,-1)':
+  sort==='popular'?'public_stats.popularity':sort==='relevance'?rank!:'c.created_at';
+ const desc=!['name','abv'].includes(sort);
+ const after=cursorFor(query,personal||publicStats?`positions:${user??'none'}`:'positions');
+ const cast=sort==='name'?'::text COLLATE "C"':sort==='newest'?'::timestamptz':sort==='relevance'?'::real':'::numeric';
+ if(after) where.push(`(${col},c.position_id)${desc?'<':'>'}(${bind(after[0])}${cast},${bind(after[1])}::uuid)`);
+ const key=sort==='newest'?`to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`:`(${col})::text`;
+ const publicJoin=publicStats?`CROSS JOIN LATERAL (SELECT avg(x.rating_quarters)/4 AS rating,count(*) AS popularity
+  FROM checkins x JOIN users u ON u.id=x.user_id JOIN user_profiles profile ON profile.user_id=u.id
+  WHERE x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND x.visibility='public' AND profile.profile_visibility='public'
+   AND u.status='active' AND (${viewer}::uuid IS NULL OR NOT users_blocked(u.id,${viewer}))) public_stats`:'';
+ const direction=desc?'DESC':'ASC';
  const result=await db.query(`SELECT ${positionColumns},${key} AS _key FROM catalog_search c JOIN beer_positions p ON p.id=c.position_id ${joins}
- ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY ${col} ${sort==='newest'?'DESC':'ASC'},c.position_id ${sort==='newest'?'DESC':'ASC'} LIMIT ${bind(Number(query.limit??20)+1)}`,values);
- return catalogPage(result.rows,query,'positions');
+ ${publicJoin} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY ${col} ${direction},c.position_id ${direction} LIMIT ${bind(Number(query.limit??20)+1)}`,values);
+ return catalogPage(result.rows,query,personal||publicStats?`positions:${user??'none'}`:'positions');
 }
 export async function position(db:Db,id:string) {
  const resolved=await db.query(`WITH RECURSIVE path AS (

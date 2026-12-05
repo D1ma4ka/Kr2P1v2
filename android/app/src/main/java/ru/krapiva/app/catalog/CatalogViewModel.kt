@@ -11,19 +11,36 @@ import org.json.JSONObject
 import ru.krapiva.app.account.ApiFailure
 import java.io.IOException
 
-enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, STYLES, PROPOSAL, PROPOSALS, SCANNER }
+enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, VENUES, WISHLIST, STYLES, PROPOSAL, PROPOSALS, SCANNER }
+internal val searchSections = listOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST)
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
-    val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "") {
-    fun query(cursor: String? = null): String = listOf("q" to q, "sort" to sort, "breweryId" to breweryId, "styleId" to styleId,
-        "packaging" to packaging, "abvMin" to abvMin, "abvMax" to abvMax, "cursor" to (cursor ?: ""), "limit" to "20")
-        .filter { it.second.isNotBlank() }.joinToString("&") { "${it.first}=${Uri.encode(it.second)}" }
+    val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
+    val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
+    val ratingMin: String = "", val personalRatingMin: String = "", val tried: String = "", val wishlist: String = "") {
+    private fun values() = mapOf("q" to q, "sort" to sort, "breweryId" to breweryId, "styleId" to styleId,
+        "packaging" to packaging, "abvMin" to abvMin, "abvMax" to abvMax, "country" to country, "ratingMin" to ratingMin,
+        "personalRatingMin" to personalRatingMin, "styleIds" to styleIds.sorted().joinToString(","),
+        "breweryIds" to breweryIds.sorted().joinToString(","), "tried" to tried, "wishlist" to wishlist)
+
+    fun toJson() = JSONObject(values().filterValues(String::isNotBlank))
+    fun query(cursor: String? = null): String = (values() + mapOf("cursor" to cursor.orEmpty(), "limit" to "20"))
+        .filterValues(String::isNotBlank).entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" }
+
+    companion object {
+        fun read(data: JSONObject): CatalogFilters = CatalogFilters(
+            data.optString("q"), data.optString("sort", "newest"), data.optString("breweryId"), data.optString("breweryLabel"),
+            data.optString("styleId"), data.optString("styleLabel"), data.optString("packaging"), data.optString("abvMin"), data.optString("abvMax"),
+            data.optString("styleIds").split(',').filter(String::isNotBlank).toSet(), data.optString("breweryIds").split(',').filter(String::isNotBlank).toSet(),
+            data.optString("country"), data.optString("ratingMin"), data.optString("personalRatingMin"), data.optString("tried"), data.optString("wishlist"),
+        )
+    }
 }
 data class CatalogState(val page: CatalogPage = CatalogPage.POSITIONS, val items: List<JSONObject> = emptyList(),
     val next: String? = null, val detail: JSONObject? = null, val filters: CatalogFilters = CatalogFilters(),
     val busy: Boolean = false, val offline: Boolean = false, val error: String? = null, val notice: String? = null,
     val queries: List<String> = emptyList(),val recent: List<String> = emptyList(),
     val code: String = "", val lookupState: String? = null, val lookupSource: String? = null,
-    val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false)
+    val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false, val appliedFilters: CatalogFilters = filters, val appliedPickerQuery: String = pickerQuery)
 class CatalogViewModel(val repository: CatalogRepository, private val upload: suspend (Uri) -> String,
     private val expired: () -> Unit, standalone: Boolean = false, initialFilters: CatalogFilters? = null) : ViewModel() {
     private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS))
@@ -80,11 +97,17 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         if (refreshResults && old.refreshOnBack) refresh()
         return true
     }
+    fun browse(page: CatalogPage) {
+        val current = mutable.value
+        if (current.busy || current.page == page) return
+        mutable.value = current.copy(page = page, pickerQuery = "", items = emptyList(), next = null, detail = null)
+        refresh()
+    }
     fun open(page: CatalogPage) {
         if (mutable.value.busy) return
         if (page == CatalogPage.SCANNER && mutable.value.page == page) mutable.value = CatalogState(page = page, filters = mutable.value.filters)
         else enter(CatalogState(page = page, filters = mutable.value.filters,queries=mutable.value.queries,recent=mutable.value.recent))
-        if (page in setOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.STYLES, CatalogPage.PROPOSALS)) refresh()
+        if (page in searchSections || page in setOf(CatalogPage.STYLES, CatalogPage.PROPOSALS)) refresh()
     }
     fun filters(value: CatalogFilters) { if (!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
     fun pickerQuery(value: String) { if (!mutable.value.busy) mutable.value = mutable.value.copy(pickerQuery = value.take(120)) }
@@ -102,7 +125,8 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     fun refresh(more: Boolean = false) = task { load(more) }
     private suspend fun load(more: Boolean) {
         val old = mutable.value
-        if(!more && old.page in setOf(CatalogPage.POSITIONS,CatalogPage.BREWERIES,CatalogPage.STYLES,CatalogPage.PROPOSALS))mutable.value=mutable.value.copy(items=emptyList(),next=null)
+        if (more && (old.next == null || old.appliedFilters != old.filters || old.appliedPickerQuery != old.pickerQuery)) return
+        if(!more && (old.page in searchSections || old.page in setOf(CatalogPage.STYLES,CatalogPage.PROPOSALS)))mutable.value=mutable.value.copy(items=emptyList(),next=null)
         if(old.page == CatalogPage.POSITIONS && !more) {
             repository.history.search(old.filters)
             mutable.value = mutable.value.copy(queries=recentValues(old.queries,old.filters.q))
@@ -110,6 +134,8 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val cursor = if (more) old.next else null
         val path = when (old.page) {
             CatalogPage.POSITIONS -> "v1/positions?${old.filters.query(cursor)}"
+            CatalogPage.WISHLIST -> "v1/positions?${old.filters.copy(wishlist = "yes").query(cursor)}"
+            CatalogPage.VENUES -> "v1/venues?q=${Uri.encode(old.pickerQuery)}&limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
             CatalogPage.PROPOSALS -> "v1/me/position-proposals?limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
             CatalogPage.BREWERIES, CatalogPage.STYLES -> "v1/${if (old.page == CatalogPage.BREWERIES) "breweries" else "styles"}?q=${Uri.encode(old.pickerQuery)}&limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
             CatalogPage.POSITION -> "v1/positions/${old.detail!!.getString("requestedId")}"
@@ -121,7 +147,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         else {
             val array = data.getJSONArray("items"); val items = (0 until array.length()).map { array.getJSONObject(it) }
             mutable.value = mutable.value.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
-                next = data.text("nextCursor"), offline = offline)
+                next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery)
         }
     }
     fun retryStandalone() { standaloneId?.let { detail(it, standalone = true) } }

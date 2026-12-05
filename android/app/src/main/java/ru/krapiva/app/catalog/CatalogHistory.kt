@@ -13,11 +13,7 @@ class CatalogHistory(private val api: AccountApi) {
     suspend fun search(filters: CatalogFilters) {
         api.editLocalDocument("catalog-history-v1") { data ->
             data.put("queries",JSONArray(recentValues(data.optJSONArray("queries")?.strings().orEmpty(),filters.q)))
-            data.put("filters",JSONObject().apply {
-                for((key,value) in listOf("q" to filters.q,"sort" to filters.sort,"breweryId" to filters.breweryId,
-                    "breweryLabel" to filters.breweryLabel,"styleId" to filters.styleId,"styleLabel" to filters.styleLabel,
-                    "packaging" to filters.packaging,"abvMin" to filters.abvMin,"abvMax" to filters.abvMax)) put(key,value)
-            })
+            data.put("filters",filters.toJson().put("breweryLabel",filters.breweryLabel).put("styleLabel",filters.styleLabel))
         }
     }
     suspend fun viewed(id: String) { api.editLocalDocument("catalog-history-v1") { data -> data.put("recent",JSONArray(recentValues(data.optJSONArray("recent")?.strings().orEmpty(),id))) } }
@@ -29,6 +25,6 @@ class CatalogHistory(private val api: AccountApi) {
     }
     fun filters(data: JSONObject): CatalogFilters {
         val f=data.optJSONObject("filters") ?: return CatalogFilters()
-        return CatalogFilters(f.optString("q"),f.optString("sort","newest"),f.optString("breweryId"),f.optString("breweryLabel"),f.optString("styleId"),f.optString("styleLabel"),f.optString("packaging"),f.optString("abvMin"),f.optString("abvMax"))
+        return CatalogFilters.read(f)
     }
 }

@@ -26,7 +26,15 @@ export const proposal=s.object({id:s.uuid,status:{type:'string',enum:['pending',
  proposedData:input,temporaryPositionId:nullable(s.uuid),positionId:nullable(s.uuid),decisionReason:s.nullableText(2000),createdAt:s.timestamp,decidedAt:nullable(s.timestamp)});
 export const similarCandidate=s.object({id:s.uuid,requestedId:s.uuid,canonicalId:s.uuid,name:{type:'string'},breweryName:{type:'string'},styleName:s.nullableText(120),abv:{type:['number','null']},packaging:s.nullableText(80),volumeMl:{type:['integer','null']},imageAssetId:nullable(s.uuid),match:{type:'string',enum:['barcode','name','brewery','similar']},score:{type:'number',minimum:0,maximum:1}});
 export const similarQuery=s.object({name:text(200),breweryName:text(200),gtin:{type:'string',pattern:'^(?:[0-9]{8}|[0-9]{12,14})$'},abv:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},packaging:s.nullableText(80),volumeMl:{type:'string',pattern:'^[1-9][0-9]{0,4}$'}},['name','breweryName']);
-export const query=s.object({limit:s.pageQuery.properties.limit,cursor:{type:'string',maxLength:2048,pattern:'^[A-Za-z0-9_-]+$'},
- q:{type:'string',maxLength:120},breweryId:s.uuid,styleId:s.uuid,packaging:text(80),
+const uuidList={type:'string',pattern:'^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$',maxLength:739};
+const rating={type:'string',pattern:'^(?:[0-4](?:\\.[0-9]{1,2})?|5(?:\\.0{1,2})?)$'};
+export const catalogFilters={
+ q:{type:'string',maxLength:120},breweryId:s.uuid,breweryIds:uuidList,styleId:s.uuid,styleIds:uuidList,
+ packaging:text(80),country:text(100),
  abvMin:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},
- abvMax:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},sort:{type:'string',enum:['newest','name','abv']}},[]);
+ abvMax:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},
+ ratingMin:rating,personalRatingMin:rating,
+ tried:{type:'string',enum:['yes','no']},wishlist:{type:'string',enum:['yes','no']},
+ sort:{type:'string',enum:['newest','name','abv','rating','popular','relevance']},
+};
+export const query=s.object({limit:s.pageQuery.properties.limit,cursor:{type:'string',maxLength:2048,pattern:'^[A-Za-z0-9_-]+$'},...catalogFilters},[]);

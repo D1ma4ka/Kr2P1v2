@@ -37,7 +37,7 @@ async function eraseDueAccount(pool:pg.Pool) {
       `DELETE FROM reactions WHERE actor_user_id=$1 OR checkin_id IN (${ownCheckins})`,
       `DELETE FROM checkin_tags WHERE checkin_id IN (${ownCheckins})`,
       'DELETE FROM checkin_media WHERE owner_id=$1','DELETE FROM checkins WHERE user_id=$1',
-      'DELETE FROM wishlist_items WHERE user_id=$1','DELETE FROM profile_links WHERE user_id=$1',
+      'DELETE FROM wishlist_items WHERE user_id=$1','DELETE FROM saved_catalog_filters WHERE user_id=$1','DELETE FROM profile_links WHERE user_id=$1',
       "DELETE FROM catalog_corrections WHERE submitter_id=$1 AND applied_change IS NULL",
       "UPDATE catalog_corrections SET submitter_id=NULL,comment=NULL,source_url=NULL,evidence_id=NULL WHERE submitter_id=$1",
       "UPDATE catalog_correction_history SET note=NULL WHERE actor_id=$1 AND action IN ('submitted','clarified')",
