@@ -79,7 +79,17 @@ android {
             buildConfigField("String", "API_ENVIRONMENT", quoted("production"))
             buildConfigField("boolean", "ALLOW_LOCAL_HTTP", "false")
             isMinifyEnabled = true
+            isShrinkResources = true
+            versionNameSuffix = "-p13.1"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("krapivaSplitApks").map(String::toBooleanStrict).orElse(false).get()
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = false
         }
     }
     compileOptions {
@@ -91,6 +101,10 @@ android {
     // Correctness errors fail CI; version advisories remain visible in its lint report.
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = true }
 }
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    variant.outputs.forEach { output -> output.versionCode.set(5) }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
