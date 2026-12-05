@@ -217,7 +217,7 @@ try {
   assert.match(await page.getByRole('button',{name:/Активное окружение/}).textContent(),/Изолированный стенд/);
 
   await page.getByRole('link',{name:'Главная',exact:true}).click();
-  await page.getByRole('link',{name:'Управлять техработами',exact:true}).click();
+  await page.getByRole('navigation').getByRole('link',{name:'Технические работы',exact:true}).click();
   await page.getByRole('button',{name:'Включить техработы',exact:true}).click();
   await dialog.getByText('Основные функции приложения станут временно недоступны.',{exact:false}).waitFor();
   await screenshot('maintenance-confirmation');
