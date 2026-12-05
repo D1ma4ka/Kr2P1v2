@@ -1,6 +1,12 @@
 package ru.krapiva.app.places
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +68,7 @@ import ru.krapiva.app.menu.checkinSeed
         onDispose {owner.lifecycle.removeObserver(observer);model.stop()}
     }
     var filters by rememberSaveable {mutableStateOf(false)}
+    var sheetExpanded by rememberSaveable { mutableStateOf(false) }
     var scopeMenu by remember { mutableStateOf(false) }
     var cities by rememberSaveable(request) {mutableStateOf(chooseCityOnEntry)}
     var radiusPicker by rememberSaveable { mutableStateOf(false) }
@@ -69,6 +76,14 @@ import ru.krapiva.app.menu.checkinSeed
     var locationError by remember {mutableStateOf<String?>(null)}
     var locating by remember {mutableStateOf(false)}
     val context = locationContext
+    val mapPreferences = remember(context) { context.getSharedPreferences("places_intro", Context.MODE_PRIVATE) }
+    var welcome by rememberSaveable {
+        mutableStateOf(!chooseCityOnEntry && requestedId == null && !mapPreferences.getBoolean("seen", false))
+    }
+    fun dismissWelcome() {
+        mapPreferences.edit().putBoolean("seen", true).apply()
+        welcome = false
+    }
     val scope = rememberCoroutineScope()
     val nearby = remember(context) { NearbyPreference(context) }
     var locationJob by remember { mutableStateOf<Job?>(null) }
@@ -105,6 +120,17 @@ import ru.krapiva.app.menu.checkinSeed
             cities = true
         }
     }
+    fun requestLocation() {
+        val activity = context as? Activity
+        if (hasLocationPermission(context)) locate()
+        else if (activity != null && mapPreferences.getBoolean("asked", false) &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        } else {
+            mapPreferences.edit().putBoolean("asked", true).apply()
+            permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+    }
     fun useCurrentLocation() {
         if (hasLocationPermission(context)) locate()
         else explainLocation = true
@@ -113,7 +139,7 @@ import ru.krapiva.app.menu.checkinSeed
     LaunchedEffect(request) {
         if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city.isBlank()) {
             if (initialCity != null) model.chooseCity(initialCity)
-            else if (!emulatedDevice && hasLocationPermission(context)) locate()
+
         }
     }
     DisposableEffect(owner, locationJob) {
@@ -210,9 +236,6 @@ import ru.krapiva.app.menu.checkinSeed
                     }
                 }
                 }
-                if (state.camera == null && !locating && locationError == null) {
-                    Text("Геопозиция нужна, чтобы открыть карту рядом с тобой и показать расстояния.", color = KraPivaColors.Muted)
-                }
                 locationError?.let { Text(it, color = KraPivaColors.Muted) }
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,7 +243,7 @@ import ru.krapiva.app.menu.checkinSeed
                             Text(state.city.ifBlank { "Выбрать город" })
                         }
                         TextButton(::useCurrentLocation, Modifier.weight(1f), enabled = !locating) {
-                            Text(if (locating) "Определяем…" else if (showEmulatorLocation) "Позиция эмулятора" else if (state.deviceLocation != null) "На мою позицию" else "Рядом со мной")
+                            Text(if (locating) "Определяем…" else if (state.deviceLocation != null) "На мою позицию" else "Рядом со мной")
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,8 +267,7 @@ import ru.krapiva.app.menu.checkinSeed
                             }
                         }
                     }
-                    if (state.origin != null) {
-                        Text(if (state.city.isNotBlank()) "От центра поиска · ${state.city}" else if (showEmulatorLocation) "Тестовая геопозиция эмулятора" else "От текущей геопозиции")
+                    if (filters && state.origin != null) {
                         TextButton({ radiusPicker = true }, Modifier.heightIn(min = 48.dp)) { Text("Радиус · ${nearby.radius} км") }
                     } else if (filters) {
                         Row {
@@ -269,12 +291,25 @@ import ru.krapiva.app.menu.checkinSeed
             }
             if(showMap) {
                 if(fallback)Text(if (!configured) missingMapKey else state.providerError.orEmpty(),color=KraPivaColors.Error,modifier=Modifier.padding(12.dp))
-                if (!state.busy && state.error == null) Text(when {
-                    state.truncated -> "Показаны первые 500 мест. Уточни фильтр."
-                    state.points.isEmpty() -> "Здесь нет мест с подтверждёнными координатами."
-                    state.origin != null -> "В радиусе ${state.radius} км · ${state.points.size} мест"
-                    else -> "${state.points.size} мест в области. Нажми на метку или кластер."
-                },minLines=2,maxLines=2,modifier=Modifier.padding(horizontal=16.dp),color=KraPivaColors.Muted)
+                if (!fallback && !state.busy && state.error == null) {
+                    val available = state.points.isNotEmpty()
+                    TextButton({ sheetExpanded = !sheetExpanded }, Modifier.fillMaxWidth().padding(horizontal = 8.dp), enabled = available) {
+                        Text(when {
+                            !available -> "В этой области нет заведений"
+                            state.truncated -> "Заведения · первые 500"
+                            else -> "Заведения · ${state.points.size}${if (sheetExpanded) " ▾" else " ▴"}"
+                        })
+                    }
+                    if (sheetExpanded && available) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 164.dp).padding(horizontal = 12.dp)) {
+                        items(state.points, key = { it.getString("id") }) { place ->
+                            ListItem(
+                                headlineContent = { Text(place.getString("name")) },
+                                supportingContent = { place.text("address")?.let { Text(it) } },
+                                trailingContent = { TextButton({ sheetExpanded = false; model.select(place.getString("id"), true) }) { Text("Открыть") } },
+                            )
+                        }
+                    }
+                }
             }
             if(!showMap||fallback)LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if(state.items.isEmpty()&&!state.busy&&state.error==null)item {
@@ -296,6 +331,15 @@ import ru.krapiva.app.menu.checkinSeed
         }
         bottomBar()
     }}
+    if (welcome && !showingMenu && requestedId == null) {
+        AlertDialog(
+            onDismissRequest = ::dismissWelcome,
+            title = { Text("Места рядом") },
+            text = { Text("Найдите бары, магазины и пивоварни рядом или выберите город вручную.") },
+            confirmButton = { TextButton({ dismissWelcome(); requestLocation() }) { Text("Показать места рядом") } },
+            dismissButton = { TextButton({ dismissWelcome(); cities = true }) { Text("Выбрать город вручную") } },
+        )
+    }
     if(cities) {
         var manual by rememberSaveable {mutableStateOf(state.city)}
         LaunchedEffect(manual) {
@@ -319,7 +363,7 @@ import ru.krapiva.app.menu.checkinSeed
             confirmButton = {
                 TextButton({
                     explainLocation = false
-                    permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    requestLocation()
                 }) { Text("Продолжить") }
             },
             dismissButton = { TextButton({ explainLocation = false }) { Text("Отмена") } },
