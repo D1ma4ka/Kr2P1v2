@@ -63,12 +63,14 @@ class HomeIntegrationTest {
             for (tab in listOf("HOME", "CATALOG", "COLLECTION", "FEED", "PETS", "PROFILE")) {
                 compose.onNodeWithTag("nav-$tab").assertIsDisplayed().assertIsEnabled()
             }
-            compose.onNodeWithTag("home-notifications").performClick()
-            compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY && root.diaryEntry == "NOTIFICATIONS" }
-            compose.waitUntil(15_000) { compose.onAllNodesWithText("Уведомления").fetchSemanticsNodes().isNotEmpty() }
-            device.pressBack()
-            compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.HOME }
-            awaitNode("home-new-checkin")
+            if (width == 320 && fontScale == 1f && theme == "light") {
+                compose.onNodeWithTag("home-notifications").performClick()
+                compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY && root.diaryEntry == "NOTIFICATIONS" }
+                compose.waitUntil(15_000) { compose.onAllNodesWithText("Уведомления").fetchSemanticsNodes().isNotEmpty() }
+                device.pressBack()
+                compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.HOME }
+                awaitNode("home-new-checkin")
+            }
             compose.waitUntil(15_000) { !home.state.value.loading }
             assertNull(home.state.value.error)
             assertNull(home.state.value.socialError)

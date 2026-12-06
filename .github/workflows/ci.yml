@@ -23,10 +23,15 @@ on:
         description: Recreate the P13 comparison screenshots
         type: boolean
         default: false
+      p132_focus:
+        description: Repeat selected P13.2 checks on a fresh isolated API
+        type: choice
+        options: [all, regression, device]
+        default: all
 permissions:
   contents: read
 concurrency:
-  group: foundation-${{ github.event.pull_request.number || github.ref }}
+  group: foundation-${{ github.event.pull_request.number || github.ref }}-${{ inputs.p132_focus || 'all' }}
   cancel-in-progress: ${{ github.ref_name != 'p13.2/final-polish' }}
 jobs:
   changed-components:
@@ -48,6 +53,7 @@ jobs:
           BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || 'HEAD^' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
+          P132_FOCUS: ${{ inputs.p132_focus || 'all' }}
         run: |
           if [[ "$EVENT_NAME" == push && "$GITHUB_REF_NAME" == p12/experience-business-upgrade ]] &&
              ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- tools/p12/acceptance-diagnostics.py tools/p12/acceptance-diagnostics-admin.mjs &&
@@ -61,17 +67,17 @@ jobs:
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
+          if [[ "$P132_FOCUS" == all ]] && { [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; }; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish && "$P132_FOCUS" == all ]]; then
             echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
              { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts assets/ android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt android/app/src/androidTest/java/ru/krapiva/app/pets/PetAcceptanceTest.kt; }; then
             echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ]] &&
+          if [[ "$P132_FOCUS" != regression && ( "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ) ]] &&
              { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/app/src/androidTest/java/ru/krapiva/app/ReleaseReadinessTest.kt; }; then
             echo 'p131_upgrade=true' >> "$GITHUB_OUTPUT"
@@ -244,7 +250,7 @@ jobs:
         id: fixture
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
       - name: Publish and edit a check-in in the real Android diary
-        if: github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish'
+        if: ${{ inputs.p132_focus != 'device' && (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') }}
         working-directory: android
         run: |
           set -o pipefail
@@ -255,7 +261,7 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p131-diary-result.txt
           grep -Fq 'OK (1 test)' ../work/p131-diary-result.txt
       - name: Real Android HTTP SQL SMTP catalog camera and motion UI acceptance
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && inputs.p132_focus != 'device' }}
         id: ui
         env:
           P12_DIAGNOSTICS_ONLY: ${{ needs.changed-components.outputs.p12_diagnostics_only }}
@@ -308,10 +314,10 @@ jobs:
           node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
           exit "$result"
       - name: Cold process restores real authenticated profile
-        if: ${{ !cancelled() && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
+        if: ${{ !cancelled() && inputs.p132_focus != 'device' && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
         run: python scripts/check_android_cold_start.py
       - name: Exercise taste and training with their isolated server flags enabled
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && (inputs.p132_focus || 'all') == 'all' }}
         run: |
           set -o pipefail
           set_experience() {
@@ -329,9 +335,15 @@ jobs:
           grep -Fq 'OK (3 tests)' work/p132-experience-result.txt
           if grep -Eq '^INSTRUMENTATION_STATUS_CODE: -[34]' work/p132-experience-result.txt; then exit 1; fi
       - name: Verify the Home request budget on Android
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && inputs.p132_focus != 'regression' }}
+        env:
+          P132_FOCUS: ${{ inputs.p132_focus }}
         run: |
           set -o pipefail
+          if [[ "$P132_FOCUS" == device ]]; then
+            adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          fi
           adb shell pm clear ru.krapiva.app.debug
           start=$(wc -c < work/android-api.log)
           adb shell am instrument --user 0 -w -r \
@@ -374,7 +386,7 @@ jobs:
           grep -Fq 'OK (1 test)' work/p131-visual-result.txt || result=1
           exit "$result"
       - name: Real emulator tilt changes the rendered liquid surface
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' && (inputs.p132_focus || 'all') == 'all' }}
         run: |
           # Same APK; clear only the isolated synthetic account after cold-start check.
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -382,7 +394,7 @@ jobs:
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
       - name: Check populated Home across screen widths and themes
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && inputs.p132_focus != 'regression' }}
         run: |
           set -o pipefail
           P61_FIXTURE_PHOTO=assets/brand/avatar.png node --env-file=.env scripts/prepare_p61_fixture.mjs
@@ -408,7 +420,7 @@ jobs:
           for viewport in 320:1.0 360:1.0 393:1.0 412:1.0 600:1.0 320:1.3 360:1.3 393:1.3 412:1.3 600:1.3; do
             width=${viewport%:*}
             font=${viewport#*:}
-            if [[ "$viewport" == 412:1.0 || "$viewport" == 360:1.3 ]]; then
+            if [[ "$viewport" == 320:1.3 ]]; then
               sleep "$((60 - $(date -u +%s) % 60))"
             fi
             log="work/p132-home-layout-$width-$font.txt"
@@ -556,7 +568,7 @@ jobs:
           sha256sum "$aab" | tee -a work/p132-release-sha256.txt
           sha256sum work/p131-release-test-signed.apk | tee -a work/p132-release-sha256.txt
       - name: Check the Android update notice and dismissal against the isolated API
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && inputs.p132_focus != 'regression' }}
         run: |
           set -o pipefail
           package=ru.krapiva.app.debug

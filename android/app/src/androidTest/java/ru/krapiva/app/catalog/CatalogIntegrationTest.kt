@@ -70,7 +70,9 @@ class CatalogIntegrationTest {
         val api = AccountApi(store)
         runBlocking { api.accept(api.json("v1/auth/login","POST",JSONObject().put("email",fixture.getString("email")).put("password",fixture.getString("password")),false)) }
         val model = CatalogViewModel(CatalogRepository(api), { error("Not used") }, { error("Session expired") }).also { activeModel = it }
+        var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
         compose.setContent {
+            keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             // The same production UI, repository, state and scanner implementations.
             KraPivaTheme { CatalogApp(api,store.session()!!.getString("userId"), { error("Not used") }, {}, {},model) }
         }
@@ -145,14 +147,16 @@ class CatalogIntegrationTest {
         compose.waitUntil(10_000) { !cameraAvailable.get() }
         screenshot("p4-scanner-camera.png")
         compose.onNodeWithText("Введите EAN / UPC / GTIN").performScrollTo().performTextInput(fixture.getString("gtin"))
-        compose.onNodeWithText("Проверить код").performScrollTo().performClick()
+        compose.runOnIdle { keyboard?.hide() }
+        compose.onNodeWithText("Проверить код").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Synthetic Android Тёмный Ёж").fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(10_000) { cameraAvailable.get() }
         cameraManager.unregisterAvailabilityCallback(availability)
         compose.onNodeWithText("Назад").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Проверить код").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Введите EAN / UPC / GTIN").performScrollTo().performTextReplacement("96385074")
-        compose.onNodeWithText("Проверить код").performScrollTo().performClick()
+        compose.runOnIdle { keyboard?.hide() }
+        compose.onNodeWithText("Проверить код").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Позиция не найдена").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p4-scanner-unknown.png")
         compose.onNodeWithText("Добавить позицию").performScrollTo().performClick()

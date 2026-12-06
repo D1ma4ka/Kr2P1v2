@@ -480,6 +480,7 @@ class SocialIntegrationTest {
             ready(model)
             assertEquals(oldest, model.state.value.data?.getString("id"))
             assertTrue(androidx.test.uiautomator.UiDevice.getInstance(instrumentation).pressBack())
+            compose.waitUntil(20_000) { model.state.value.page == SocialPage.FEED && !model.state.value.busy }
             ready(model)
             assertEquals(22, model.state.value.items.size)
             assertEquals(top, discussion.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 2f)
@@ -616,9 +617,13 @@ class SocialIntegrationTest {
             shell("svc wifi disable");shell("svc data disable")
             compose.waitUntil(15_000) { runCatching { request("health/ready");false }.getOrDefault(true) }
             compose.runOnIdle { model.refresh() };compose.waitUntil(25_000) { !model.state.value.busy };assertNotNull(model.state.value.error);assertTrue(model.state.value.items.isEmpty());TestEvidence.screenshot("p6-offline.png")
-            shell("svc wifi enable");shell("svc data enable")
         } finally {
-            shell("svc wifi enable");shell("svc data enable");compose.runOnIdle { model.hide() };runBlocking { api.clear() };store.close()
+            shell("svc wifi enable"); shell("svc data enable")
+            try {
+                compose.waitUntil(30_000) { runCatching { request("health/ready"); true }.getOrDefault(false) }
+            } finally {
+                compose.runOnIdle { model.hide() }; runBlocking { api.clear() }; store.close()
+            }
         }
     }
 }
