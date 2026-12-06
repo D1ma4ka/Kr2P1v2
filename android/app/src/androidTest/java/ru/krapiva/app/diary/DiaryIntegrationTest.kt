@@ -50,7 +50,12 @@ class DiaryIntegrationTest {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
             compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick();ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
-            compose.onNodeWithText("Бутылка").performScrollTo().performClick()
+            compose.runOnIdle { keyboard?.hide() }
+            val bottle = compose.onNodeWithText("Бутылка").performScrollTo().assertIsDisplayed()
+            if (compose.onAllNodes(hasText("Бутылка") and isSelected()).fetchSemanticsNodes().isEmpty()) {
+                bottle.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
+            }
+            bottle.assertIsSelected()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
             compose.runOnIdle { keyboard?.hide() }
             // Real native photo picker: cancel and select a generated own image.
@@ -68,6 +73,7 @@ class DiaryIntegrationTest {
             add?.click()
             assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
             compose.onNodeWithText("1 из 4").assertExists()
+            bottle.assertIsSelected()
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick();ready(model)
             compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку")).performClick()
             compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
