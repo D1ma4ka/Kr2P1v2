@@ -15,4 +15,16 @@
 | Итоговые снимки, BEFORE/AFTER и замеры | IN PROGRESS. Android 35 и локальный HTTP описаны в отдельных отчётах |
 | Доступ к production, свежая копия и проверка восстановления VPS | BLOCKED, отдельное разрешение владельца |
 
-В `/workspace/shared/downloads/KraPiva-P13.2-QA/` есть четыре APK с тестовой подписью v2/v3, AAB без подписи, исходный SHA и контрольные суммы. `zipalign -c -P 16 4`, `aapt dump badging` и `apksigner verify` прошли для каждого APK. Bundletool 1.18.3 проверил AAB с четырьмя ABI. Архив содержит ресурсы карты и пяти питомцев. Сборка использует тестовый адрес `https://example.invalid`, пакет `ru.krapiva.app`, `versionCode=6` и `versionName=0.1.0-p13.2`. Кандидат идентифицируется коммитом из `SOURCE_COMMIT.txt`. [Прогон кандидата](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47671928931)
+## Пакеты QA
+
+Четыре APK с тестовой подписью v2/v3, AAB без подписи и контрольные суммы находятся в `/workspace/shared/downloads/KraPiva-P13.2-QA/`. Исходная ревизия приложения `839fdb3b14ced06496ac33e38b979c5f61317bf7`. Проверен нулевой diff исходников и Gradle-конфигурации приложения и ресурсов до ревизии Android CI `6f27449fe716c9e8d65c8775c3eb42a0f21876f7`. Метаданные Gradle не определили Git из отдельного worktree. Происхождение записано в `SOURCE_COMMIT.txt` и подтверждено проверкой git diff и журналами сборки. [Прогон Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47676098915)
+
+Каждый APK проверен `zipalign -c -P 16 4`, `aapt dump badging` и `apksigner verify`. Bundletool 1.18.3 проверил AAB с четырьмя ABI, библиотеками MapKit и ресурсами пяти питомцев. `sha256sum -c SHA256SUMS.txt` прошёл для пяти пакетов и четырёх файлов метаданных. Адрес сборок `https://example.invalid`, пакет `ru.krapiva.app`, `versionCode=6`, `versionName=0.1.0-p13.2`. SHA-256 QA-сертификата `fe1065bf88b2a9ed557848fd7f9e4bafc0aca52bbc94c563c6a558886f0b7626`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 571 486 | `7cf6d6b52a95b81cc0741c80ddc21b0314bcf01a8e9175f75d51cb55f715a3be` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 051 238 | `acb63dec6c65b0a14cf0c6c32502e16e486f94abd4d187577c197c3a8ab7f2c9` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 848 850 | `5d3dd4407e65c01a8c4429c270a3b29845b9728a9c5c2e1d47380f1e2bfbd0df` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 274 822 | `00ddbc2a306a5fb1f7068eaa2ea4625d8799f7b986cce5c9a2e85024e7f2cf20` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 712 210 | `fd96a376371fdb9c1adfe1444c6881c3a6a717435b447cb5abff58b382d58f5b` |
