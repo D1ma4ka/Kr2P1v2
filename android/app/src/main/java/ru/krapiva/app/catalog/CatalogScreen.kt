@@ -66,10 +66,15 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             consumeScanner()
         }
     }
-    BackHandler { if (!model.back()) onProfile() }
+    val back = { if (!model.back()) onProfile() }
+    BackHandler(onBack = back)
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            ClubHeader(if (state.page in searchSections) "Поиск" else null, onSettings)
+            ClubHeader(
+                if (state.page in searchSections) "Поиск" else null, onSettings,
+                onBack = back.takeIf { standalonePosition || state.page !in searchSections },
+                backEnabled = !state.busy || state.searching,
+            )
             if (state.page in searchSections) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Пиво", "Пивоварни", "Заведения", "Список желаний").zip(searchSections).forEach { (label, page) ->
@@ -84,7 +89,6 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                     trailingContent = { TextButton(::clearComparison) { Text("Сбросить") } },
                 )
             }
-            if(standalonePosition || state.page !in searchSections) TextButton(onClick = { if(!model.back()) onProfile() },enabled = !state.busy) { Text("Назад") }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }) }
             if (standalonePosition && state.page in setOf(CatalogPage.POSITION, CatalogPage.BREWERY) &&
@@ -286,7 +290,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
             failed = bitmap == null
         } catch (error: Exception) { if (error is kotlinx.coroutines.CancellationException) throw error; failed = true }
     }
-    val modifier = if (large) Modifier.fillMaxWidth().height(180.dp) else Modifier.width(76.dp).height(76.dp)
+    val modifier = if (large) Modifier.fillMaxWidth().height(if (id == null) 96.dp else 180.dp) else Modifier.size(76.dp)
     if (bitmap != null) Image(bitmap!!.asImageBitmap(), "Фото ${data.optString("name")}", modifier.clip(ClubTokens.ControlShape), contentScale = ContentScale.Crop)
     else {
         Image(painterResource(R.drawable.ic_brand_mark), if (id == null) "Фотография отсутствует" else "Фотография недоступна", modifier.padding(8.dp))
@@ -319,12 +323,16 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 else ru.krapiva.app.moderation.CorrectionTarget.BREWERY
             ru.krapiva.app.moderation.CorrectionMenu(api, target, data.getString("id"), upload, state.code.takeIf { it.isNotBlank() })
         }
+        if (state.page == CatalogPage.POSITION && onCheckin != null) {
+            CatalogAction("Сделать чекин", !state.busy) { onCheckin(data) }
+        }
         Text("Проверено по источнику", color = KraPivaColors.HopLight)
         if (state.page == CatalogPage.POSITION) {
-            ru.krapiva.app.moderation.ReportAction(api,"position",data.getString("id"))
             TextButton({ model.detail(data.getString("breweryId"), true) }, enabled = !state.busy) { Text(data.getString("breweryName")) }
             for ((field,label) in listOf("brand" to "Бренд", "styleName" to "Стиль", "abv" to "ABV, %", "ibu" to "IBU", "packaging" to "Упаковка", "volumeMl" to "Объём, мл", "edition" to "Выпуск", "variant" to "Вариант"))
                 data.text(field)?.let { Text("$label: $it") }
+            ru.krapiva.app.diary.PositionDiaryActions(api, data.getString("canonicalId"))
+            ru.krapiva.app.moderation.ReportAction(api,"position",data.getString("id"))
             val comparisonLabel = when (firstComparisonId) {
                 null -> "Сравнить с другой упаковкой"
                 data.getString("canonicalId") -> "Убрать из сравнения"
@@ -355,7 +363,6 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         if(state.page == CatalogPage.POSITION) key(data) {
             ru.krapiva.app.offline.AddToCollection(api,data.getString("canonicalId"))
             PositionPersonalHistory(api,data.getString("canonicalId"),onOwnCheckin)
-            ru.krapiva.app.diary.PositionDiaryActions(api,data.getString("canonicalId")) { onCheckin?.invoke(data) }
         }
         TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить карточку") }
     }

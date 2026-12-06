@@ -380,7 +380,7 @@ private fun MonthlyChart(stats: JSONObject, period: StatisticsPeriod) {
     Row { TextButton({ open("DIARY") }) { Text("Коллекция") };TextButton({ open("STATISTICS") }) { Text("Статистика") } }
     Row { TextButton({ open("UNIQUE") }) { Text("Уникальные") };TextButton({ open("WISHLIST") }) { Text("Список желаний") } }
 }
-@Composable fun PositionDiaryActions(api: AccountApi,id: String,newCheckin: () -> Unit) {
+@Composable fun PositionDiaryActions(api: AccountApi, id: String) {
     var stats by remember(api, id) { mutableStateOf<JSONObject?>(null) }
     var wished by remember(api, id) { mutableStateOf<Boolean?>(null) }
     var busy by remember(api, id) { mutableStateOf(true) }
@@ -401,7 +401,6 @@ private fun MonthlyChart(stats: JSONObject, period: StatisticsPeriod) {
             error = "Не удалось загрузить статистику или список желаний. Обновите карточку."
         } finally { busy = false }
     }
-    DiaryButton("Сделать чекин",!busy,newCheckin)
     stats?.let { s -> DiaryCard { Text("Доступные вам чекины: ${s.getInt("totalCheckins")} · пользователей: ${s.getInt("users")}");Text("Оценок: ${s.getInt("ratedCheckins")} · средняя: ${DiaryNumbers.average(s.text("averageRating"))}");Text("Лично: ${s.getInt("personalCheckins")} чекинов · средняя ${DiaryNumbers.average(s.text("personalAverageRating"))}",color = KraPivaColors.Muted);if(offline)Text("Сохранённые агрегаты",color = KraPivaColors.Muted) } }
     error?.let { Text(it,color = KraPivaColors.Error) }
     TextButton(

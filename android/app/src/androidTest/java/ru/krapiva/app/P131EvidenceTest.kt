@@ -114,6 +114,15 @@ class P131EvidenceTest {
                 wait("История")
                 compose.onNodeWithTag("nav-HOME").performClick()
             }
+            capture("position") {
+                navigate(AccountScreen.HOME)
+                compose.runOnIdle { model.openPosition(credentials.getString("positionId")) }
+                wait("Проверено по источнику")
+                compose.onNodeWithText("Сделать чекин").assertIsDisplayed().assertIsEnabled()
+                shot("position", dark = darkWalkthrough)
+                tap("Назад")
+                compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.HOME }
+            }
         }
 
         capture("profile") {

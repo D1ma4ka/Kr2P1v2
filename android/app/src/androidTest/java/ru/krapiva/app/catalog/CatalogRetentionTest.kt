@@ -70,6 +70,7 @@ class CatalogRetentionTest {
             assertEquals(fixture.getString("positionId"),reopenedCatalog.state.value.detail!!.getString("id"))
         }
         compose.waitForIdle()
+        compose.onNodeWithText("Сделать чекин").assertIsDisplayed().assertIsEnabled()
         TestEvidence.screenshot("p4-recreated-position.png")
         compose.onNodeWithText("Назад").performClick()
         compose.waitUntil(15_000) { catalog.state.value.page == CatalogPage.POSITIONS }

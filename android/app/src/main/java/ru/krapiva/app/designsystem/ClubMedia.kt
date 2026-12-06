@@ -41,13 +41,15 @@ import ru.krapiva.app.account.AccountApi
     }
 }
 
-@Composable fun ClubHeader(title: String? = null, onSettings: (() -> Unit)? = null, onCheckin: (() -> Unit)? = null) {
-    if (title == null && onSettings == null && onCheckin == null) return
+@Composable fun ClubHeader(title: String? = null, onSettings: (() -> Unit)? = null, onCheckin: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null, backEnabled: Boolean = true) {
+    if (title == null && onSettings == null && onCheckin == null && onBack == null) return
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = KraPivaSpacing.Medium),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small),
     ) {
+        if (onBack != null) TextButton(onBack, enabled = backEnabled) { Text("Назад") }
         if (title == null) {
             Spacer(Modifier.weight(1f))
         } else {
