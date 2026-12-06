@@ -1,10 +1,12 @@
 package ru.krapiva.app.home
 
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -22,6 +24,58 @@ class HomeIntegrationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private fun awaitNode(tag: String) = compose.waitUntil(60_000) {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test fun primaryActionsAndTabsFitTheConfiguredWidthInBothThemes() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val width = requireNotNull(arguments.getString("p132Width")).toInt()
+        val fontScale = requireNotNull(arguments.getString("p132FontScale")).toFloat()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p61-android.json"),
+        ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
+        lateinit var root: AccountViewModel
+        compose.runOnIdle {
+            val activity = compose.activity
+            val configuration = activity.resources.configuration
+            val actualWidth = configuration.screenWidthDp
+            assertTrue("Expected $width dp, measured $actualWidth dp", kotlin.math.abs(actualWidth - width) <= 2)
+            assertEquals(fontScale, configuration.fontScale, 0.01f)
+            root = ViewModelProvider(activity)[AccountViewModel::class.java]
+        }
+        compose.waitUntil(30_000) { !root.state.value.busy }
+        if (root.state.value.profile == null) {
+            compose.runOnIdle { root.login(fixture.getString("email"), fixture.getString("password")) }
+        }
+        awaitNode("home-new-checkin")
+        val owner = requireNotNull(root.state.value.profile).getString("userId")
+        lateinit var home: HomeViewModel
+        compose.runOnIdle { home = ViewModelProvider(root.catalogOwner)["home-$owner", HomeViewModel::class.java] }
+        for ((theme, label) in listOf("light" to "Светлая", "dark" to "Тёмная")) {
+            compose.onNodeWithTag("home-settings").performClick()
+            compose.onNodeWithText(label).performScrollTo().performClick()
+            compose.onNodeWithTag("nav-HOME").performClick()
+            awaitNode("home-latest")
+            for (tag in listOf("home-new-checkin", "home-scanner", "home-notifications", "home-settings")) {
+                compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+            }
+            for (tab in listOf("HOME", "CATALOG", "COLLECTION", "FEED", "PETS", "PROFILE")) {
+                compose.onNodeWithTag("nav-$tab").assertIsDisplayed().assertIsEnabled()
+            }
+            compose.onNodeWithTag("home-notifications").performClick()
+            compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY && root.diaryEntry == "NOTIFICATIONS" }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Уведомления").fetchSemanticsNodes().isNotEmpty() }
+            device.pressBack()
+            compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.HOME }
+            awaitNode("home-new-checkin")
+            compose.waitUntil(15_000) { !home.state.value.loading }
+            assertNull(home.state.value.error)
+            assertNull(home.state.value.socialError)
+            TestEvidence.screenshot("p132-home-$width-$fontScale-$theme.png") { frame ->
+                (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == (theme == "dark")
+            }
+        }
     }
 
     @Test fun revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed() {

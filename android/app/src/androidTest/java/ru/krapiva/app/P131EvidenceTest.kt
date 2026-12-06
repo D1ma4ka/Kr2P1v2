@@ -4,9 +4,10 @@ import android.Manifest
 import android.app.Application
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -24,11 +25,13 @@ import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.account.AccountViewModel
 import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.ThemeMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class P131EvidenceTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun profileSearchProposalMapAndPetWithRealAccount() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -72,6 +75,11 @@ class P131EvidenceTest {
         }
         fun shot(screen: String, dark: Boolean? = null) {
             compose.waitForIdle()
+            // Compose can settle before the emulator has presented the next frame.
+            val rendered = CountDownLatch(1)
+            val decor = compose.activity.window.decorView
+            decor.postOnAnimation { decor.postOnAnimation { rendered.countDown() } }
+            check(rendered.await(5, TimeUnit.SECONDS)) { "Android did not render $screen" }
             TestEvidence.screenshot("p131-$series-$screen.png") { frame ->
                 dark == null || (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == dark
             }
@@ -129,6 +137,7 @@ class P131EvidenceTest {
         capture("profile") {
             navigate(AccountScreen.PROFILE)
             wait("Редактировать профиль")
+            compose.onNodeWithText("Редактировать профиль").assertIsDisplayed()
             if (darkWalkthrough) {
                 shot("profile", dark = true)
             } else {
@@ -180,7 +189,8 @@ class P131EvidenceTest {
                 wait("ZAGOVOR Brewery")
                 shot("breweries")
                 tap("Список желаний")
-                wait("Найти")
+                val wishlist = hasText("Список желаний") and isSelected()
+                compose.waitUntil(15_000) { compose.onAllNodes(wishlist).fetchSemanticsNodes().isNotEmpty() }
                 shot("wishlist")
                 tap("Пиво")
                 val searchField = hasText("Поиск пива") and isEnabled()

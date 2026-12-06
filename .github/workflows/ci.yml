@@ -61,7 +61,7 @@ jobs:
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == p13.2/final-polish ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
+          if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
@@ -72,7 +72,7 @@ jobs:
             echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ]] &&
-             { [[ "$EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == p13.2/final-polish ]] ||
+             { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/app/src/androidTest/java/ru/krapiva/app/ReleaseReadinessTest.kt; }; then
             echo 'p131_upgrade=true' >> "$GITHUB_OUTPUT"
           fi
@@ -381,6 +381,43 @@ jobs:
           adb shell pm clear ru.krapiva.app.debug
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
+      - name: Check populated Home across screen widths and themes
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          P61_FIXTURE_PHOTO=assets/brand/avatar.png node --env-file=.env scripts/prepare_p61_fixture.mjs
+          adb push work/p61-android.json /data/local/tmp/p61-android.json
+          package=ru.krapiva.app.debug
+          runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          font_scale=$(adb shell settings get system font_scale | tr -d '\r')
+          restore_display() {
+            adb shell wm size reset
+            adb shell wm density reset
+            if [[ "$font_scale" == null ]]; then adb shell settings delete system font_scale; else adb shell settings put system font_scale "$font_scale"; fi
+          }
+          trap restore_display EXIT
+          adb shell pm clear "$package"
+          adb shell wm density 320
+          adb shell wm size 640x1280
+          adb shell settings put system font_scale 1.0
+          suite=ru.krapiva.app.home.HomeIntegrationTest
+          result=0
+          adb shell am instrument --user 0 -w -r -e class "$suite#realHomeThemesNavigationAndConfirmedLike" \
+            "$runner" | tee work/p132-home-populated.txt || result=1
+          grep -Fq 'OK (1 test)' work/p132-home-populated.txt || result=1
+          for viewport in 320:1.0 360:1.0 393:1.0 412:1.0 600:1.0 393:1.3; do
+            width=${viewport%:*}
+            font=${viewport#*:}
+            if [[ "$viewport" == 412:1.0 ]]; then sleep "$((60 - $(date -u +%s) % 60))"; fi
+            log="work/p132-home-layout-$width-$font.txt"
+            adb shell am force-stop "$package"
+            adb shell wm size "$((width * 2))x1280"
+            adb shell settings put system font_scale "$font"
+            adb shell am instrument --user 0 -w -r -e class "$suite#primaryActionsAndTabsFitTheConfiguredWidthInBothThemes" \
+              -e p132Width "$width" -e p132FontScale "$font" "$runner" | tee "$log" || result=1
+            grep -Fq 'OK (1 test)' "$log" || result=1
+          done
+          exit "$result"
       - name: Check out the previous stage for upgrade testing
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && needs.changed-components.outputs.p131_upgrade == 'true' }}
         id: baseline
@@ -487,6 +524,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
             python scripts/preview_android_evidence.py --p132-theme light
             python scripts/preview_android_evidence.py --p132-theme dark
+            python scripts/preview_android_evidence.py --p132-home-layout
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -501,6 +539,8 @@ jobs:
             work/p131-release-welcome.png
             work/p132-home-result.txt
             work/p132-home-requests.json
+            work/p132-home-populated.txt
+            work/p132-home-layout-*.txt
             work/p132-experience-result.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
