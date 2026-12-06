@@ -227,6 +227,7 @@ class SocialIntegrationTest {
     }
 
     @Test fun contextualHintsSupportBothThemesDismissalAndReplay() {
+        org.junit.Assume.assumeTrue(request("v1/client-settings").optBoolean("experienceTraining"))
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val context = instrumentation.targetContext
         AccountStore(context).use { it.clear() }

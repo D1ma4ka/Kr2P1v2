@@ -121,6 +121,10 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                     TextButton({ refresh++ }) { Text("Не удалось загрузить статистику · Повторить") }
                 }
                 if (offline || state.offline) item { Text("Сохранённая копия", color = KraPivaColors.Muted) }
+                if (state.offline || state.error != null) item {
+                    state.error?.let { Text(it, color = KraPivaColors.Error) }
+                    TextButton({ model.refresh(); refresh++ }, enabled = !state.busy) { Text("Обновить профиль") }
+                }
                 statistics?.let { data ->
                     item {
                         RatingHistogram(data) { rating ->
@@ -152,7 +156,6 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                     if (state.cover != null) TextButton({ model.viewPhoto("coverAssetId") }) { Text("Обложка профиля") }
                     TextButton({ model.navigate(AccountScreen.PROFILE_QR) }, enabled = !state.busy) { Text("Мой QR-код") }
                     TextButton(onInviteFriends, enabled = !state.busy) { Text("Пригласить друзей") }
-                    state.error?.let { Text(it, color = KraPivaColors.Error) }
                     state.notice?.let { Text(it) }
                 }
             }

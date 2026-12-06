@@ -75,19 +75,19 @@ class CatalogIntegrationTest {
             KraPivaTheme { CatalogApp(api,store.session()!!.getString("userId"), { error("Not used") }, {}, {},model) }
         }
         compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.items.any { it.optString("name") == "Synthetic Android Тёмный Ёж" } }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
         compose.runOnIdle {
             model.lookup("WIFI:T:WPA;S:Synthetic;P:Synthetic;;","qr")
             assertEquals("unsupported_qr",model.state.value.lookupState)
             assertEquals("",model.state.value.code); assertFalse(model.state.value.busy)
         }
         screenshot("p4-catalog.png")
-        compose.onNode(hasScrollAction()).performScrollToIndex(0)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.onNodeWithText("Поиск пива").performTextInput("темный еж stout")
         compose.onNodeWithText("Найти").performClick()
         compose.waitUntil(15_000) { !model.state.value.busy }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Synthetic Android Тёмный Ёж").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
         compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Проверено по источнику").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p4-position.png")

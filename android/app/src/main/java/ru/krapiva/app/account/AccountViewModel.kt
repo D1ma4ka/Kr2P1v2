@@ -202,7 +202,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException || error is ApiFailure && error.status == 401) throw error
-                mutable.value = mutable.value.copy(error = "Не удалось загрузить фото. Нажмите «Обновить», чтобы повторить.")
+                mutable.value = mutable.value.copy(error = "Не удалось загрузить фото профиля.")
                 null
             }
         }

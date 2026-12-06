@@ -82,10 +82,11 @@ class DiaryIntegrationTest {
                 for((position,rating) in listOf(fixture.getString("positionId") to 19,fixture.getString("secondPositionId") to null,fixture.getString("thirdPositionId") to 17)) secondClient.json("v1/checkins","POST",JSONObject().put("positionId",position).put("ratingQuarters",rating ?: JSONObject.NULL).put("body","Synthetic repeated checkin").put("servingFormat","Кран").put("occurredAt","2026-11-07T12:00:00Z").put("visibility","private"),requestId = UUID.randomUUID().toString())
             }
             compose.runOnIdle { model.open(DiaryPage.HOME) };ready(model);compose.onNodeWithText("Всего чекинов: 4").assertExists();compose.onNodeWithText("Уникальных позиций: 3").assertExists();shot("p5-home-counts.png")
-            compose.runOnIdle { model.open(DiaryPage.STATISTICS) };ready(model);assertEquals("53",model.state.value.statistics!!.getString("ratingSumQuarters"));compose.onNodeWithText("Средняя оценка: 4,42").assertExists();shot("p5-style-statistics.png")
-            compose.onNodeWithText("4,25: 2").performScrollTo();shot("p5-rating-histogram.png");compose.onNodeWithText("4,25: 2").performClick();ready(model);assertEquals(2,model.state.value.items.size)
+            compose.runOnIdle { model.open(DiaryPage.STATISTICS) };ready(model);assertEquals("53",model.state.value.statistics!!.getString("ratingSumQuarters"));compose.onNodeWithText("Средняя оценка · 4,42").assertExists();shot("p5-style-statistics.png")
+            compose.onNodeWithText("Записи по оценке").performScrollTo();shot("p5-rating-histogram.png")
+            compose.onNodeWithText("Записи по оценке").performClick();compose.onNodeWithText("4,25 · 2").performClick();ready(model);assertEquals(2,model.state.value.items.size)
             compose.runOnIdle { model.open(DiaryPage.STATISTICS) };ready(model)
-            compose.onNodeWithText("Synthetic Android Stout: 2 · 66,67%").performScrollTo().performClick();ready(model);assertEquals(2,model.state.value.items.size);shot("p5-unique-drilldown.png")
+            compose.onNodeWithText("Synthetic Android Stout").performScrollTo().assertTextContains("2 · 66,67%").performClick();ready(model);assertEquals(2,model.state.value.items.size);shot("p5-unique-drilldown.png")
             compose.runOnIdle { model.open(DiaryPage.DIARY,DiaryFilters(q = "цитрус",photo = "true")) };ready(model);assertEquals(1,model.state.value.items.size)
             compose.runOnIdle { model.detail(first.getString("id")) };ready(model)
             compose.waitUntil(20_000) { compose.onAllNodes(hasText("Редактировать чекин") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }

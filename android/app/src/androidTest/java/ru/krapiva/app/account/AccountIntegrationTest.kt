@@ -211,7 +211,10 @@ class AccountIntegrationTest {
         pickLatestPhoto("Выбрать обложку", "Другая обложка · фото выбрано")
         compose.onNodeWithText("Сохранить").performScrollTo().performClick()
         compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Аватар профиля").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Обложка профиля").assertExists()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обложка профиля"))
+        compose.onNodeWithText("Обложка профиля").performClick()
+        compose.onNodeWithContentDescription("Просмотр фото").assertIsDisplayed()
+        compose.onNodeWithText("Закрыть").performClick()
         runBlocking {
             val reopened = AccountApi(AccountStore(context)); assertTrue(reopened.restore())
             val saved = reopened.json("v1/me")
@@ -221,7 +224,8 @@ class AccountIntegrationTest {
             assertEquals(32, android.graphics.BitmapFactory.decodeByteArray(thumbnail, 0, thumbnail.size).width)
             assertNotNull(store.photo(userId, saved.getString("avatarAssetId")))
         }
-        compose.onNodeWithContentDescription("Аватар профиля").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithContentDescription("Аватар профиля").performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Фото профиля").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Закрыть").performClick()
         screenshot("p3-profile-photos.png")
@@ -232,7 +236,7 @@ class AccountIntegrationTest {
         compose.onNodeWithText("Сохранить").performScrollTo().performClick()
         waitForScreen(model, AccountScreen.PROFILE, 20_000)
         compose.onNodeWithContentDescription("Аватар профиля").assertExists()
-        compose.onNodeWithContentDescription("Обложка профиля").assertDoesNotExist()
+        compose.onNodeWithText("Обложка профиля").assertDoesNotExist()
         runBlocking {
             val reopened = AccountApi(AccountStore(context)); assertTrue(reopened.restore())
             assertTrue(reopened.json("v1/me").isNull("coverAssetId"))
@@ -242,13 +246,16 @@ class AccountIntegrationTest {
         try {
             shell("svc wifi disable"); shell("svc data disable")
             compose.waitUntil(20_000) { !networkReady() }
-            compose.onNodeWithText("Обновить").performScrollTo().performClick()
-            compose.waitUntil(40_000) { compose.onAllNodesWithText("Нет связи. Показана сохранённая копия профиля.").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Moscow", substring = true).assertExists()
+            compose.runOnIdle(model::refresh)
+            compose.waitUntil(40_000) { !model.state.value.busy && model.state.value.offline }
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Нет связи. Показана сохранённая копия профиля."))
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
+            compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         } finally { shell("svc data enable"); shell("svc wifi enable") }
         compose.waitUntil(30_000) { networkReady() }
-        compose.onNodeWithText("Обновить").performScrollTo().performClick()
-        compose.waitUntil(30_000) { compose.onAllNodesWithText("Сохранённая копия · изменения требуют сети").fetchSemanticsNodes().isEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обновить профиль"))
+        compose.onNodeWithText("Обновить профиль").performClick()
+        compose.waitUntil(30_000) { !model.state.value.busy && !model.state.value.offline }
         reloginAfterPasswordReset(model, email, handle, keyboard) {
             assertNull(store.cached(userId))
             assertNull(store.session())
