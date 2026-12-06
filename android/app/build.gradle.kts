@@ -80,7 +80,7 @@ android {
             buildConfigField("boolean", "ALLOW_LOCAL_HTTP", "false")
             isMinifyEnabled = true
             isShrinkResources = true
-            versionNameSuffix = "-p13.1"
+            versionNameSuffix = "-p13.2"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -102,7 +102,7 @@ android {
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = true }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-    variant.outputs.forEach { output -> output.versionCode.set(5) }
+    variant.outputs.forEach { output -> output.versionCode.set(6) }
 }
 
 dependencies {
