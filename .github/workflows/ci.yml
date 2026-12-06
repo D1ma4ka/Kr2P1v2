@@ -420,11 +420,11 @@ jobs:
           for viewport in 320:1.0 360:1.0 393:1.0 412:1.0 600:1.0 320:1.3 360:1.3 393:1.3 412:1.3 600:1.3; do
             width=${viewport%:*}
             font=${viewport#*:}
-            if [[ "$viewport" == 320:1.3 ]]; then
-              sleep "$((60 - $(date -u +%s) % 60))"
-            fi
             log="work/p132-home-layout-$width-$font.txt"
-            adb shell am force-stop "$package"
+            # Use a fresh synthetic account so each viewport has its own normal request budget.
+            P61_FIXTURE_PHOTO=assets/brand/avatar.png node --env-file=.env scripts/prepare_p61_fixture.mjs "$viewport"
+            adb push "work/p61-android-$width-$font.json" /data/local/tmp/p61-android.json
+            adb shell pm clear "$package"
             adb shell wm size "$((width * 2))x1280"
             adb shell settings put system font_scale "$font"
             adb shell am instrument --user 0 -w -r -e class "$suite#primaryActionsAndTabsFitTheConfiguredWidthInBothThemes" \
@@ -489,7 +489,26 @@ jobs:
           adb shell am instrument --user 0 -w -r \
             -e class 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionAndDraft' "$runner" | tee work/p131-upgrade-result.txt
           grep -Fq 'OK (1 test)' work/p131-upgrade-result.txt
-      - name: Review all five pet rooms and both Android navigation modes
+      - name: Review all five pet rooms in both themes
+        if: ${{ !cancelled() && steps.wardrobe.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          package=ru.krapiva.app.debug
+          runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          suite=ru.krapiva.app.pets.PetAcceptanceTest
+          restore_display() {
+            adb shell wm size reset
+            adb shell wm density reset
+          }
+          trap restore_display EXIT
+          adb shell wm density 320
+          adb shell wm size 824x1760
+          adb shell pm clear "$package"
+          adb shell am instrument --user 0 -w -r -e class "$suite#redesignedRoomsShowAllFivePetsInBothThemes" \
+            "$runner" | tee work/p132-pet-rooms-result.txt
+          grep -Fq 'OK (1 test)' work/p132-pet-rooms-result.txt
+          adb logcat -d -s KraPetPerf:I '*:S' | tee work/p132-pet-frames.txt
+      - name: Check system bars in three-button and gestural Android navigation
         if: ${{ !cancelled() && steps.wardrobe.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
         run: |
           set -o pipefail
@@ -497,32 +516,31 @@ jobs:
           runner=$package.test/androidx.test.runner.AndroidJUnitRunner
           suite=ru.krapiva.app.pets.PetAcceptanceTest
           overlay_prefix=com.android.internal.systemui.navbar
-          previous_overlay=$(adb shell cmd overlay list --user 0 android | tr -d '\r' | awk -v prefix="$overlay_prefix." '$1 == "[x]" && index($2, prefix) == 1 {print $2}')
-          test -n "$previous_overlay"
-          restore_display() {
-            adb shell wm size reset
-            adb shell wm density reset
-            adb shell cmd overlay enable-exclusive --category --user 0 "$previous_overlay"
+          navigation_mode() {
+            adb shell cmd overlay lookup --user 0 android android:integer/config_navBarInteractionMode | tr -d '\r'
           }
-          trap restore_display EXIT
-          adb shell wm density 320
-          adb shell wm size 824x1760
-          adb shell pm clear "$package"
+          initial_mode=$(navigation_mode)
+          case "$initial_mode" in
+            0) initial_overlay=threebutton ;;
+            1) initial_overlay=twobutton ;;
+            2) initial_overlay=gestural ;;
+            *) printf 'Unrecognized Android navigation mode: %s\n' "$initial_mode"; exit 1 ;;
+          esac
+          trap 'adb shell cmd overlay enable-exclusive --category --user 0 "$overlay_prefix.$initial_overlay"' EXIT
           result=0
-          adb shell am instrument --user 0 -w -r -e class "$suite#redesignedRoomsShowAllFivePetsInBothThemes" \
-            "$runner" | tee work/p132-pet-rooms-result.txt || result=1
-          grep -Fq 'OK (1 test)' work/p132-pet-rooms-result.txt || result=1
           for mode in threebutton gestural; do
-            overlay="$overlay_prefix.$mode"
-            adb shell cmd overlay enable-exclusive --category --user 0 "$overlay"
-            adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx "[x] $overlay"
+            adb shell cmd overlay enable-exclusive --category --user 0 "$overlay_prefix.$mode"
+            expected=0
+            if [[ "$mode" == gestural ]]; then expected=2; fi
+            actual=$(navigation_mode)
+            printf 'Android navigation mode %s: expected %s, actual %s\n' "$mode" "$expected" "$actual"
+            test "$actual" = "$expected"
             adb shell pm clear "$package"
             log="work/p132-system-$mode.txt"
             adb shell am instrument --user 0 -w -r -e class "$suite#systemStatusBarMatchesRoomThemeAcrossRecreation" \
               -e p132SystemNav "$mode" "$runner" | tee "$log" || result=1
             grep -Fq 'OK (1 test)' "$log" || result=1
           done
-          adb logcat -d -s KraPetPerf:I '*:S' | tee work/p132-pet-frames.txt
           exit "$result"
       - name: Install and launch the optimized x86_64 Release on Android 35
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && needs.changed-components.outputs.android_release == 'true' }}
@@ -548,7 +566,7 @@ jobs:
           fi
           adb exec-out screencap -p > work/p131-release-welcome.png
       - name: Verify the P13.2 APK splits and build the AAB separately
-        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' && (inputs.p132_focus || 'all') == 'all' }}
+        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' }}
         env:
           KRAPIVA_PROD_API_BASE_URL: https://example.invalid
         run: |

@@ -5,7 +5,10 @@ import {hashPassword} from '../backend/dist/src/identity/passwords.js';
 import {propose,decide} from '../backend/dist/src/catalog/proposals.js';
 if(process.env.NODE_ENV!=='development'||new URL(process.env.DATABASE_URL).hostname!=='127.0.0.1') throw Error('Local development fixtures only');
 if(!process.env.P61_FIXTURE_PHOTO) throw Error('Set P61_FIXTURE_PHOTO to a local test-only PNG');
-try { await access('work/p61-android.json'); throw Error('Fixture already exists; reuse it'); } catch(e) { if(e.code!=='ENOENT') throw e; }
+const viewport=process.argv[2];
+if(viewport && !/^(320|360|393|412|600):1\.[03]$/.test(viewport)) throw Error('Invalid Home fixture viewport');
+const fixturePath=viewport ? `work/p61-android-${viewport.replace(':','-')}.json` : 'work/p61-android.json';
+try { await access(fixturePath); throw Error('Fixture already exists; reuse it'); } catch(e) { if(e.code!=='ENOENT') throw e; }
 const photo=await readFile(process.env.P61_FIXTURE_PHOTO);
 const db=createPool(process.env.DATABASE_URL);
 const request=async(path,token,method='GET',body)=>{
@@ -39,6 +42,6 @@ try {
  }
  const own=await checkin(a,'Лёгкий солодовый вкус и мягкая горечь','private');
  const friend=await checkin(b,'Тёплый вечер в хорошей компании','friends');
- await writeFile('work/p61-android.json',JSON.stringify({email:a.email,password,positionId:accepted.positionId,ownCheckinId:own.id,friendCheckinId:friend.id}),{flag:'wx',mode:0o600});
- console.log('P6.1 local real-API fixture saved in ignored work/p61-android.json');
+ await writeFile(fixturePath,JSON.stringify({email:a.email,password,positionId:accepted.positionId,ownCheckinId:own.id,friendCheckinId:friend.id}),{flag:'wx',mode:0o600});
+ console.log(`P6.1 local real-API fixture saved in ignored ${fixturePath}`);
 }finally{await db.end();}

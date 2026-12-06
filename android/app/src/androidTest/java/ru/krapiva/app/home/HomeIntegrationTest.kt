@@ -2,10 +2,12 @@ package ru.krapiva.app.home
 
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -51,6 +53,8 @@ class HomeIntegrationTest {
         if (root.state.value.profile == null) {
             compose.runOnIdle { root.login(fixture.getString("email"), fixture.getString("password")) }
         }
+        compose.waitUntil(30_000) { !root.state.value.busy }
+        assertNotNull("Home fixture did not sign in: ${root.state.value.error}", root.state.value.profile)
         awaitNode("home-new-checkin")
         val owner = requireNotNull(root.state.value.profile).getString("userId")
         lateinit var home: HomeViewModel
@@ -63,15 +67,7 @@ class HomeIntegrationTest {
             for (tag in listOf("home-new-checkin", "home-scanner", "home-notifications", "home-settings")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
             }
-            for (tab in ClubDestination.entries) {
-                val tag = "nav-${tab.name}"
-                compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
-                val layout = mutableListOf<TextLayoutResult>()
-                compose.onNode(hasText(tab.label) and hasParent(hasTestTag(tag)), useUnmergedTree = true)
-                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(layout)) }
-                assertFalse(tab.label, layout.single().hasVisualOverflow)
-                if (' ' !in tab.label) assertEquals(tab.label, 1, layout.single().lineCount)
-            }
+            assertNavigationLayout()
             if (width == 320 && fontScale == 1f && theme == "light") {
                 compose.onNodeWithTag("home-notifications").performClick()
                 compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY && root.diaryEntry == "NOTIFICATIONS" }
@@ -87,6 +83,50 @@ class HomeIntegrationTest {
             assertEquals(fixture.getString("friendCheckinId"), home.state.value.feed?.getString("id"))
             TestEvidence.screenshot("p132-home-$width-$fontScale-$theme.png") { frame ->
                 (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == (theme == "dark")
+            }
+            val destinations = mapOf(
+                ClubDestination.CATALOG to AccountScreen.CATALOG,
+                ClubDestination.COLLECTION to AccountScreen.DIARY,
+                ClubDestination.FEED to AccountScreen.SOCIAL,
+                ClubDestination.PETS to AccountScreen.PETS,
+                ClubDestination.PROFILE to AccountScreen.PROFILE,
+                ClubDestination.HOME to AccountScreen.HOME,
+            )
+            for ((tab, screen) in destinations) {
+                val target = compose.onNodeWithTag("nav-${tab.name}")
+                target.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.waitUntil(15_000) { root.state.value.screen == screen }
+                target.assertIsSelected()
+            }
+        }
+    }
+
+    private fun assertNavigationLayout() {
+        val navigation = compose.onNodeWithTag("club-navigation").fetchSemanticsNode().boundsInRoot
+        val minimumTarget = with(compose.density) { 48.dp.toPx() }
+        val targets = mutableListOf<Rect>()
+        for (tab in ClubDestination.entries) {
+            val tag = "nav-${tab.name}"
+            val node = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+                .assertHasClickAction().fetchSemanticsNode()
+            val bounds = node.boundsInRoot
+            assertTrue("${tab.label} target is too small: $bounds",
+                bounds.width >= minimumTarget && bounds.height >= minimumTarget)
+            assertTrue("${tab.label} target is clipped: $bounds",
+                bounds.width >= node.size.width - 1f && bounds.height >= node.size.height - 1f &&
+                    bounds.intersect(navigation) == bounds)
+            assertTrue("${tab.label} target overlaps another tab: $bounds", targets.none { it.overlaps(bounds) })
+            targets += bounds
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            val label = compose.onNode(hasText(tab.label) and hasParent(hasTestTag(tag)), useUnmergedTree = true)
+                .assertIsDisplayed()
+            label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(layouts)) }
+            val layout = layouts.single()
+            assertFalse("${tab.label} is truncated", layout.hasVisualOverflow)
+            for (word in Regex("\\S+").findAll(tab.label)) {
+                assertEquals("${tab.label} wraps inside ${word.value}",
+                    layout.getLineForOffset(word.range.first), layout.getLineForOffset(word.range.last))
             }
         }
     }

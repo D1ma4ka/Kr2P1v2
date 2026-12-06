@@ -617,13 +617,23 @@ class SocialIntegrationTest {
             shell("svc wifi disable");shell("svc data disable")
             compose.waitUntil(15_000) { runCatching { request("health/ready");false }.getOrDefault(true) }
             compose.runOnIdle { model.refresh() };compose.waitUntil(25_000) { !model.state.value.busy };assertNotNull(model.state.value.error);assertTrue(model.state.value.items.isEmpty());TestEvidence.screenshot("p6-offline.png")
+            shell("svc wifi enable"); shell("svc data enable")
+            awaitConnection()
+            click("Обновить")
+            ready(model)
+            compose.onNodeWithText("Вы никого не заблокировали").assertExists()
+            TestEvidence.screenshot("p132-social-reconnected.png")
         } finally {
             shell("svc wifi enable"); shell("svc data enable")
             try {
-                compose.waitUntil(30_000) { runCatching { request("health/ready"); true }.getOrDefault(false) }
+                awaitConnection()
             } finally {
                 compose.runOnIdle { model.hide() }; runBlocking { api.clear() }; store.close()
             }
         }
+    }
+
+    private fun awaitConnection() = compose.waitUntil(30_000) {
+        runCatching { request("health/ready"); true }.getOrDefault(false)
     }
 }
