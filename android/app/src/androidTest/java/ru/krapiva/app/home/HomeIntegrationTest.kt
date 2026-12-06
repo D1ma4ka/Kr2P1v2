@@ -3,6 +3,8 @@ package ru.krapiva.app.home
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +18,7 @@ import ru.krapiva.app.MainActivity
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountViewModel
+import ru.krapiva.app.designsystem.ClubDestination
 import ru.krapiva.app.designsystem.ThemeMode
 import ru.krapiva.app.designsystem.ThemePreference
 
@@ -60,8 +63,14 @@ class HomeIntegrationTest {
             for (tag in listOf("home-new-checkin", "home-scanner", "home-notifications", "home-settings")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
             }
-            for (tab in listOf("HOME", "CATALOG", "COLLECTION", "FEED", "PETS", "PROFILE")) {
-                compose.onNodeWithTag("nav-$tab").assertIsDisplayed().assertIsEnabled()
+            for (tab in ClubDestination.entries) {
+                val tag = "nav-${tab.name}"
+                compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+                val layout = mutableListOf<TextLayoutResult>()
+                compose.onNode(hasText(tab.label) and hasParent(hasTestTag(tag)), useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(layout)) }
+                assertFalse(tab.label, layout.single().hasVisualOverflow)
+                if (' ' !in tab.label) assertEquals(tab.label, 1, layout.single().lineCount)
             }
             if (width == 320 && fontScale == 1f && theme == "light") {
                 compose.onNodeWithTag("home-notifications").performClick()

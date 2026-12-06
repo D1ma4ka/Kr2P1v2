@@ -7,6 +7,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,11 +18,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,29 +101,47 @@ fun ClubGlyph(icon: ClubIcon, modifier: Modifier = Modifier.size(24.dp), color: 
 
 @Composable
 fun ClubNavigation(selected: ClubDestination, enabled: Boolean = true, onSelect: (ClubDestination) -> Unit) {
+    val destinations = ClubDestination.entries
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val longestWordWidth = remember(measurer, labelStyle) {
+        val selectedStyle = labelStyle.copy(fontWeight = FontWeight.SemiBold)
+        destinations.flatMap { it.label.split(' ') }.maxOf { word ->
+            measurer.measure(AnnotatedString(word), selectedStyle, softWrap = false, maxLines = 1).size.width
+        }
+    }
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().selectableGroup().testTag("club-navigation").padding(vertical = 8.dp)) {
-                ClubDestination.entries.forEach { destination ->
-                    val active = selected == destination
-                    val color = if (active) KraPivaColors.Amber else KraPivaColors.Cream
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 52.dp)
-                            .selectable(active, enabled = enabled, role = Role.Tab, onClick = { onSelect(destination) })
-                            .testTag("nav-${destination.name}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ClubGlyph(destination.icon, Modifier.size(25.dp), color)
-                        Text(
-                            destination.label,
-                            color = color,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                        )
+            BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().testTag("club-navigation").padding(vertical = 8.dp)) {
+                val minimumLabelWidth = with(LocalDensity.current) { longestWordWidth.toDp() } + 8.dp
+                val columns = if (maxWidth / destinations.size >= minimumLabelWidth) destinations.size else 3
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    destinations.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { destination ->
+                                val active = selected == destination
+                                val color = if (active) KraPivaColors.Amber else KraPivaColors.Cream
+                                Column(
+                                    Modifier.weight(1f).heightIn(min = 52.dp)
+                                        .selectable(active, enabled = enabled, role = Role.Tab, onClick = { onSelect(destination) })
+                                        .testTag("nav-${destination.name}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ClubGlyph(destination.icon, Modifier.size(25.dp), color)
+                                    Text(
+                                        destination.label,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                        color = color,
+                                        style = labelStyle,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
