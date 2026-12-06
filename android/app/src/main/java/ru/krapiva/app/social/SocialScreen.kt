@@ -82,7 +82,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) model.hide()
             if (event == Lifecycle.Event.ON_START) {
-                if (!catchUp) model.refresh()
+                if (!catchUp) model.restore()
                 catchUp = false
             }
         }

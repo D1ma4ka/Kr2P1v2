@@ -492,6 +492,9 @@ jobs:
           adb shell am start -W -n ru.krapiva.app/ru.krapiva.app.MainActivity | tee -a work/p131-release-install.txt
           grep -Fq 'Status: ok' work/p131-release-install.txt
           adb shell 'path=$(pm path ru.krapiva.app | cut -d: -f2); ls -l "$path"; du -sk "$(dirname "$path")"; dumpsys package ru.krapiva.app | grep -m1 versionCode' | tee -a work/p131-release-install.txt
+          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            grep -Eq '^[[:space:]]*versionCode=6([[:space:]]|$)' work/p131-release-install.txt
+          fi
           adb exec-out screencap -p > work/p131-release-welcome.png
       - name: Verify the P13.2 APK splits and build the AAB separately
         if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' }}
@@ -513,6 +516,27 @@ jobs:
           stat -c '%s %n' "$aab" | tee -a work/p132-release-sizes.txt
           sha256sum "$aab" | tee -a work/p132-release-sha256.txt
           sha256sum work/p131-release-test-signed.apk | tee -a work/p132-release-sha256.txt
+      - name: Check the Android update notice and dismissal against the isolated API
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          package=ru.krapiva.app.debug
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          checksum="$(sha256sum "$apk" | awk '{print $1}')"
+          certificate="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')"
+          test -n "$checksum" && test -n "$certificate"
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v checksum="$checksum" -v certificate="$certificate" <<'SQL'
+          UPDATE platform_settings SET recommended=8,android_update=jsonb_build_object(
+            'type','recommended','versionName','0.13.2-test','minimumName',NULL,'recommendedName','0.13.2-test',
+            'build',8,'minimumSdk',26,'packageName','ru.krapiva.app.debug','publishedAt',now()-interval '1 minute',
+            'source','https://github.com/D1ma4ka/Kr2P1v2/releases/tag/p132-synthetic-check',
+            'notes','Синтетическое описание обновления','checksum',:'checksum','certificate',:'certificate')
+          WHERE version=1;
+          SQL
+          adb shell pm clear "$package"
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.home.AndroidUpdateAcceptanceTest \
+            -e releaseAcceptance true "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee work/p132-update-notice-result.txt
+          grep -Fq 'OK (1 test)' work/p132-update-notice-result.txt
       - name: Retain synthetic UI evidence (no APK or credentials)
         if: always()
         run: |
@@ -541,6 +565,7 @@ jobs:
             work/p132-home-requests.json
             work/p132-home-populated.txt
             work/p132-home-layout-*.txt
+            work/p132-update-notice-result.txt
             work/p132-experience-result.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt

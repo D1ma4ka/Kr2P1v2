@@ -436,6 +436,71 @@ class SocialIntegrationTest {
             runBlocking { model.api.clear() }
         }
     }
+    @Test fun returningFromDiscussionRevalidatesTheSecondFeedPageAndRestoresItsPosition() {
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        val viewer = register("Синтетический читатель ленты")
+        val author = register("Синтетический автор ленты")
+        val viewerToken = viewer.getString("accessToken")
+        val authorToken = author.getString("accessToken")
+        privacy(authorToken, "public")
+        val invitation = "v1/friend-requests/${UUID.randomUUID()}"
+        request(invitation, viewerToken, "PUT", JSONObject().put("userId", author.getString("userId")))
+        request("$invitation/decision", authorToken, "PUT", JSONObject().put("status", "accepted"))
+        val records = (1..22).map { number ->
+            request("v1/checkins", authorToken, "POST", JSONObject()
+                .put("positionId", fixture.getString("positionId"))
+                .put("ratingQuarters", JSONObject.NULL)
+                .put("body", "Синтетическая запись ленты $number")
+                .put("occurredAt", "2026-11-07T12:00:00Z")
+                .put("visibility", "friends"))
+        }
+        val oldest = records.first().getString("id")
+        request("v1/social/checkins/$oldest/comments/${UUID.randomUUID()}", viewerToken, "PUT",
+            JSONObject().put("body", "Синтетическое обсуждение второй страницы"))
+
+        val store = AccountStore(instrumentation.targetContext)
+        store.clear()
+        val api = AccountApi(store)
+        val model = SocialViewModel(api) { error("Expired session") }
+        try {
+            runBlocking { api.accept(viewer) }
+            compose.setContent {
+                KraPivaTheme { SocialApp(api, viewer.getString("userId"), {}, {}, {}, {}, providedModel = model) }
+            }
+            compose.waitUntil(20_000) { model.state.value.items.size == 20 }
+            assertTrue(model.state.value.items.none { it.getString("id") == oldest })
+            click("Следующая страница")
+            ready(model)
+            assertEquals(22, model.state.value.items.size)
+            val label = "Обсуждение · 1"
+            scrollTo(label)
+            val discussion = compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+            val top = discussion.fetchSemanticsNode().boundsInRoot.top
+            discussion.performClick()
+            ready(model)
+            assertEquals(oldest, model.state.value.data?.getString("id"))
+            assertTrue(androidx.test.uiautomator.UiDevice.getInstance(instrumentation).pressBack())
+            ready(model)
+            assertEquals(22, model.state.value.items.size)
+            assertEquals(top, discussion.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 2f)
+            TestEvidence.screenshot("p132-feed-second-page-return.png")
+
+            discussion.performClick()
+            ready(model)
+            val removed = records[1]
+            request("v1/checkins/${removed.getString("id")}", authorToken, "DELETE",
+                JSONObject().put("version", removed.getInt("version")))
+            compose.onNodeWithText("Назад").performClick()
+            ready(model)
+            assertEquals(21, model.state.value.items.size)
+            assertTrue(model.state.value.items.none { it.getString("id") == removed.getString("id") })
+        } finally {
+            compose.runOnIdle { model.hide() }
+            runBlocking { api.clear() }
+            store.close()
+        }
+    }
+
     @Test fun twoRegisteredAccountsFriendshipFeedPhotosReactionsCommentsPrivacyAndOffline() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val a = register("P6 Android A");val b = register("P6 Android B")

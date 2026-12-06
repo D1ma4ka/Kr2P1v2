@@ -26,6 +26,7 @@ data class SocialState(
     val taste: JSONObject? = null, val tasteError: Boolean = false,
     val feedScope: FeedScope = FeedScope.ALL, val query: String = "", val busy: Boolean = false, val error: String? = null,
     val comment: String = "", val pendingComment: Boolean = false, val revision: Int = 0,
+    val feedSize: Int = 0,
 )
 class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): ViewModel() {
     private val mutable = MutableStateFlow(SocialState())
@@ -36,7 +37,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
     // Keep route context only. Each return revalidates the visible content with the API.
     private val history = ArrayDeque<SocialState>()
     fun entry(request: Int, target: String?, initialPage: SocialPage = SocialPage.FEED) {
-        if(lastRequest == request) { refresh();return }
+        if(lastRequest == request) { restore();return }
         lastRequest = request
         history.clear()
         show(if (target == null || initialPage == SocialPage.PROFILE) initialPage else SocialPage.DETAIL, target)
@@ -91,7 +92,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         commentId = UUID.randomUUID().toString()
         invitation = null
         mutable.value = source.copy(revision = mutable.value.revision)
-        refresh()
+        restore()
         return true
     }
 
@@ -103,25 +104,30 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
 
     fun selectFeed(scope: FeedScope) {
         if (mutable.value.busy || mutable.value.feedScope == scope) return
-        mutable.value = mutable.value.copy(feedScope = scope)
-        refresh()
+        mutable.value = mutable.value.copy(feedScope = scope, feedSize = 0)
+        restore()
     }
     fun query(value: String) { if(!mutable.value.busy) mutable.value = mutable.value.copy(query = value.take(80)) }
     fun comment(value: String) { if(!mutable.value.busy && !mutable.value.pendingComment) mutable.value = mutable.value.copy(comment = value.take(2000)) }
     fun refresh(more: Boolean = false) = task { load(if(more)mutable.value.next else null) }
-    private suspend fun load(cursor: String? = null) {
+    fun restore() = task { load(feedSize = mutable.value.feedSize) }
+
+    private suspend fun load(cursor: String? = null, feedSize: Int = 0) {
         val old = mutable.value
         clearContent()
+        if (old.page == SocialPage.FEED) {
+            loadFeed(old, cursor, feedSize)
+            return
+        }
         val params = "limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         val path = when(old.page) {
-            SocialPage.FEED -> "v1/feed/activity?$params&scope=${old.feedScope.wire}"
             SocialPage.SEARCH -> if(old.query.trim().length >= 2) "v1/users?$params&q=${Uri.encode(old.query.trim())}" else null
             SocialPage.FRIENDS -> "v1/friends?$params"
             SocialPage.BLOCKS -> "v1/me/blocks?$params"
             SocialPage.REQUESTS -> "v1/friend-requests?$params"
             SocialPage.PROFILE -> "v1/users/${old.target}/checkins?$params"
             SocialPage.DETAIL -> "v1/social/checkins/${old.target}/comments?$params"
-            SocialPage.TASTE -> null
+            SocialPage.FEED, SocialPage.TASTE -> null
         }
         var data: JSONObject? = null;var stats: JSONObject? = null;var relationship: JSONObject? = null
         if(old.page == SocialPage.PROFILE) {
@@ -131,10 +137,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         }
         if(old.page == SocialPage.DETAIL) data = api.json("v1/social/checkins/${old.target}")
         val result = path?.let { api.json(it) }
-        val rows = result?.getJSONArray("items")?.objects().orEmpty()
-        val items = if (old.page == SocialPage.FEED) rows.mapNotNull {
-            it.optJSONObject("checkin") ?: it.optJSONObject("publication")
-        } else rows
+        val items = result?.getJSONArray("items")?.objects().orEmpty()
         var taste: JSONObject? = null
         var tasteError = false
         if (old.page == SocialPage.TASTE || relationship?.optBoolean("friends") == true) {
@@ -150,6 +153,23 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         mutable.value = mutable.value.copy(data = data, statistics = stats, relationship = relationship,
             items = if (cursor == null) items else (old.items + items).distinctBy { it.optString("id") },
             next = result?.text("nextCursor"), taste = taste, tasteError = tasteError)
+    }
+
+    private suspend fun loadFeed(old: SocialState, cursor: String?, feedSize: Int) {
+        val items = if (cursor == null) mutableListOf() else old.items.toMutableList()
+        var next = cursor
+        var remaining = feedSize.coerceAtLeast(20)
+        do {
+            val limit = remaining.coerceAtMost(50)
+            val after = next?.let { "&cursor=${Uri.encode(it)}" }.orEmpty()
+            val page = api.json("v1/feed/activity?limit=$limit&scope=${old.feedScope.wire}$after")
+            val rows = page.getJSONArray("items").objects()
+            items += rows.mapNotNull { it.optJSONObject("checkin") ?: it.optJSONObject("publication") }
+            remaining -= rows.size
+            next = page.text("nextCursor")
+        } while (rows.isNotEmpty() && remaining > 0 && next != null)
+        val distinct = items.distinctBy { it.optString("id") }
+        mutable.value = mutable.value.copy(items = distinct, next = next, feedSize = distinct.size)
     }
     fun invite() = task {
         val target = mutable.value.target ?: return@task
