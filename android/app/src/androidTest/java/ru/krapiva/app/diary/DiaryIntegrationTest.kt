@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
+import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.KraPivaTheme
 import java.util.UUID
 import java.util.regex.Pattern
@@ -40,6 +41,84 @@ class DiaryIntegrationTest {
     private fun ready(model: DiaryViewModel) { compose.waitUntil(20_000) { !model.state.value.busy };compose.waitForIdle();assertNull(model.state.value.error) }
     private fun shot(name: String) { compose.waitForIdle();UiDevice.getInstance(instrumentation).waitForIdle();TestEvidence.screenshot(name) }
     private fun networkReady(): Boolean = runCatching { val c = java.net.URL("http://10.0.2.2:53000/health/ready").openConnection() as java.net.HttpURLConnection;try { c.connectTimeout = 1000;c.readTimeout = 1000;c.responseCode == 200 }finally { c.disconnect() } }.getOrDefault(false)
+    private fun chooseBottle(): SemanticsNodeInteraction {
+        val chip = hasText("Бутылка") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        val bottle = compose.onNode(chip).performScrollTo().assertIsDisplayed()
+        if (compose.onAllNodes(chip and isSelected()).fetchSemanticsNodes().isEmpty()) {
+            bottle.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+        }
+        return bottle.assertIsSelected()
+    }
+
+    @Test fun publishesBottleCheckinAndRefreshesTheEditedRatingChart() {
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        AccountStore(instrumentation.targetContext).use { store ->
+            store.clear()
+            val api = AccountApi(store)
+            runBlocking {
+                api.accept(api.json("v1/auth/login", "POST", JSONObject()
+                    .put("email", fixture.getString("email"))
+                    .put("password", fixture.getString("password")), false))
+            }
+            val owner = store.session()!!.getString("userId")
+            val model = DiaryViewModel(api, { error("This scenario has no photo") }, { error("Session expired") })
+            var requestId: String? = null
+            try {
+                lateinit var focus: FocusManager
+                compose.setContent {
+                    focus = LocalFocusManager.current
+                    KraPivaTheme { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
+                }
+                ready(model)
+                compose.onNodeWithText("Чекин").performClick()
+                ready(model)
+                val position = "Synthetic Android Тёмный Ёж"
+                compose.onNode(hasScrollAction()).performScrollToNode(hasText(position))
+                compose.onNodeWithText(position).performClick()
+                ready(model)
+                val rating = compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки")
+                rating.performScrollTo().performTextReplacement("4,25")
+                compose.runOnIdle { focus.clearFocus() }
+                chooseBottle()
+                compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
+                ready(model)
+                val pending = checkNotNull(model.state.value.publishData)
+                requestId = pending.getString("requestId")
+                assertEquals("Бутылка", pending.getString("servingFormat"))
+                compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку")).performClick()
+                compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
+                val id = checkNotNull(model.state.value.data).getString("id")
+                val persisted = runBlocking { api.json("v1/checkins/$id") }
+                assertEquals("Бутылка", persisted.getString("servingFormat"))
+                assertEquals(17, persisted.getInt("ratingQuarters"))
+                compose.onNodeWithText("Посмотреть чекин").performScrollTo().performClick()
+                compose.onNodeWithText("Редактировать чекин").performScrollTo().performClick()
+                compose.waitUntil(20_000) { model.state.value.page == DiaryPage.EDITOR && !model.state.value.busy }
+                rating.performScrollTo().performTextReplacement("5")
+                compose.runOnIdle { focus.clearFocus() }
+                compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick()
+                ready(model)
+                assertEquals(20, runBlocking { api.json("v1/checkins/$id").getInt("ratingQuarters") })
+                compose.runOnIdle { model.open(DiaryPage.STATISTICS) }
+                ready(model)
+                assertEquals("20", model.state.value.statistics!!.getString("ratingSumQuarters"))
+                compose.onNodeWithText("Записи по оценке").performScrollTo().performClick()
+                compose.onNodeWithText("5 · 1").assertIsDisplayed()
+                compose.onNodeWithText("4,25 · 1").assertDoesNotExist()
+                shot("p131-diary-rating-after-edit.png")
+            } finally {
+                requestId?.let { request ->
+                    runBlocking {
+                        api.json("v1/me/checkin-requests/$request").text("checkinId")?.let { id ->
+                            val current = api.json("v1/checkins/$id")
+                            api.json("v1/checkins/$id", "DELETE", JSONObject().put("version", current.getInt("version")))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun realDiaryEditingChartsWishlistPhotosDraftsAndOfflineCache() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val context = instrumentation.targetContext
@@ -66,13 +145,7 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick();ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
             closeKeyboard()
-            val servingChip = hasText("Бутылка") and
-                SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
-            val bottle = compose.onNode(servingChip).performScrollTo().assertIsDisplayed()
-            if (compose.onAllNodes(servingChip and isSelected()).fetchSemanticsNodes().isEmpty()) {
-                bottle.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
-            }
-            bottle.assertIsSelected()
+            val bottle = chooseBottle()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
             closeKeyboard()
             // Real native photo picker: cancel and select a generated own image.
@@ -83,8 +156,9 @@ class DiaryIntegrationTest {
             fun openPhotoPicker() {
                 // The photo button is inside a horizontal strip. Move the
                 // outer editor before interacting with the strip.
-                compose.onNodeWithText("Фото").performScrollTo()
-                compose.onNodeWithText("Добавить фото").performScrollTo().assertIsDisplayed().performClick()
+                compose.onNodeWithText("Только собственные фото или материалы, на которые у вас есть права.").performScrollTo()
+                compose.onNodeWithText("Добавить фото").performScrollTo().assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
                 compose.mainClock.advanceTimeByFrame()
                 compose.waitForIdle()
             }
@@ -99,7 +173,7 @@ class DiaryIntegrationTest {
             val add = device.wait(Until.findObject(By.text(Pattern.compile("(?i).*(add|добавить).*"))),3000)
             add?.click()
             assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
-            compose.onNodeWithText("1 из 4").assertExists()
+            waitForText("1 из 4")
             bottle.assertIsSelected()
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick();ready(model)
             assertEquals("Бутылка", model.state.value.publishData?.getString("servingFormat"))

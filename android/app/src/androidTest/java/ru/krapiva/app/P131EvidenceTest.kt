@@ -140,9 +140,12 @@ class P131EvidenceTest {
                 wait("Найти")
                 shot("wishlist")
                 tap("Пиво")
-                val search = compose.onNodeWithText("Поиск пива")
+                val searchField = hasText("Поиск пива") and isEnabled()
+                compose.waitUntil(60_000) { compose.onAllNodes(searchField).fetchSemanticsNodes().isNotEmpty() }
+                val search = compose.onNode(searchField)
                 search.performTextReplacement("P13.1 nonexistent search fixture")
                 tap("Найти")
+                wait("Добавить позицию")
                 compose.onAllNodes(hasScrollAction()).filter(hasAnyDescendant(hasText("Найти")))[0]
                     .performScrollToNode(hasText("Добавить позицию"))
                 tap("Добавить позицию")
