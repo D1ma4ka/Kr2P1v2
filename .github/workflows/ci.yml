@@ -67,7 +67,7 @@ jobs:
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$P132_FOCUS" == all ]] && { [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; }; then
+          if [[ "$P132_FOCUS" != regression ]] && { [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; }; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish && "$P132_FOCUS" == all ]]; then
@@ -548,7 +548,7 @@ jobs:
           fi
           adb exec-out screencap -p > work/p131-release-welcome.png
       - name: Verify the P13.2 APK splits and build the AAB separately
-        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' }}
+        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' && (inputs.p132_focus || 'all') == 'all' }}
         env:
           KRAPIVA_PROD_API_BASE_URL: https://example.invalid
         run: |

@@ -1,0 +1,139 @@
+{
+  "sourceCommit": "39a86a9b6ac054ed5d9871acd081d3c5a93c10bb",
+  "run": 47676343527,
+  "job": 146168475049,
+  "originalPngs": {
+    "home": [
+      {
+        "path": "KraPivaP3/p61-home-dark.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "581df6065ca51527850bb791fa94013efbc760888c4db6235aaccadfab365cec"
+      },
+      {
+        "path": "KraPivaP3/p61-home-light.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "5b7fe068df1b73462b1b86368ec57e37083601de14abdee7bf90c783f7863e4c"
+      },
+      {
+        "path": "KraPivaP3/p132-home-320-1.0-dark.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "581df6065ca51527850bb791fa94013efbc760888c4db6235aaccadfab365cec"
+      },
+      {
+        "path": "KraPivaP3/p132-home-320-1.0-light.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "5b7fe068df1b73462b1b86368ec57e37083601de14abdee7bf90c783f7863e4c"
+      },
+      {
+        "path": "KraPivaP3/p132-home-320-1.3-light.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "ea9f84c01a459dc58c13354be63923011449dcdc14187a33cfcde016fc11358b"
+      },
+      {
+        "path": "KraPivaP3/p132-home-360-1.0-light.png",
+        "dimensions": [
+          720,
+          1280
+        ],
+        "sha256": "58d76b7617b4e84362f7e6da5239458870955f1a4057a4f01f3bc9b35937ea0d"
+      },
+      {
+        "path": "KraPivaP3/p132-home-360-1.3-dark.png",
+        "dimensions": [
+          720,
+          1280
+        ],
+        "sha256": "50a31d8f69ce8ac816406fc6bb501b5614e6e16fe63156c00092d3d2349f322b"
+      },
+      {
+        "path": "KraPivaP3/p132-home-360-1.3-light.png",
+        "dimensions": [
+          720,
+          1280
+        ],
+        "sha256": "6745b9c104088b54bfe90ffae0f839566150d11dc7b61e663b92887cea30a9d6"
+      },
+      {
+        "path": "KraPivaP3/p132-home-393-1.3-dark.png",
+        "dimensions": [
+          786,
+          1280
+        ],
+        "sha256": "c23652ff0ce718226e5c21c3f4e32c497e9b865bf470e4d43d098a07729b8913"
+      },
+      {
+        "path": "KraPivaP3/p132-home-393-1.3-light.png",
+        "dimensions": [
+          786,
+          1280
+        ],
+        "sha256": "aa149bd3dec00ea85b6850f4e107b94d4973705f890f4444202624c9355378ee"
+      },
+      {
+        "path": "KraPivaP3/p132-home-412-1.0-dark.png",
+        "dimensions": [
+          824,
+          1280
+        ],
+        "sha256": "0e500fc8056bf90270d9527a1e502b0a8f4671d4b01ec0de10aa2b78c4305c3a"
+      },
+      {
+        "path": "KraPivaP3/p132-home-412-1.0-light.png",
+        "dimensions": [
+          824,
+          1280
+        ],
+        "sha256": "9bb5e940722729512eddb94ad9200a45aa91acc9dc652ecd3478146764b7c47d"
+      },
+      {
+        "path": "KraPivaP3/p132-home-412-1.3-light.png",
+        "dimensions": [
+          824,
+          1280
+        ],
+        "sha256": "b5d8a2036b299656d27214a163b8652776bcfcb5f3791ed216bb938d029461ee"
+      },
+      {
+        "path": "KraPivaP3/p132-home-600-1.0-dark.png",
+        "dimensions": [
+          1200,
+          1280
+        ],
+        "sha256": "53c6864e1896d4f353abddf79d3169fa95ac177809048dee91b8fbbf69f53646"
+      },
+      {
+        "path": "KraPivaP3/p132-home-600-1.0-light.png",
+        "dimensions": [
+          1200,
+          1280
+        ],
+        "sha256": "dfc8c3bcea8b702829474ba02648adc9c10834b61dab5d35c6f07827a84bfc15"
+      }
+    ],
+    "device": [
+      {
+        "path": "p131-release-welcome.png",
+        "dimensions": [
+          1080,
+          1920
+        ],
+        "sha256": "9617e942fc96624f52e35a4885b4a2527f00fc7d1e1151c1fc85d9e3e418f6cb"
+      }
+    ]
+  }
+}
