@@ -386,6 +386,8 @@ class PetAcceptanceTest {
         val shirt = state().getJSONObject("equipped").getString("torso_base")
         clickText("В комнату")
         awaitPet(equipped=1,itemName="Футболка")
+        reveal(tag("kra-room")).assertIsDisplayed()
+        TestEvidence.screenshot("p106-room-equipped.png")
         compose.activityRule.scenario.recreate()
         awaitTag("nav-PETS")
         tag("nav-PETS").performClick()
@@ -418,6 +420,13 @@ class PetAcceptanceTest {
         assertTrue(state().getJSONObject("decor").has("floor_left"))
 
         clickText("В комнату")
+        awaitTag("kra-room")
+        compose.waitUntil(15_000) {
+            val room = tag("kra-room").fetchSemanticsNode()
+            room.config.getOrNull(SemanticsProperties.StateDescription)?.startsWith("Интерьер: ") == true
+        }
+        reveal(tag("kra-room")).assertIsDisplayed()
+        TestEvidence.screenshot("p106-room-decorated.png")
         enter("EVENTS")
         redeem()
         compose.waitUntil(15_000) {

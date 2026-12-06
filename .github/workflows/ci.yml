@@ -227,10 +227,10 @@ jobs:
           tail -n 80 work/android-emulator.log
           exit 1
       - name: Transfer protected synthetic catalog fixture to the isolated emulator
+        id: fixture
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
       - name: Publish and edit a check-in in the real Android diary
         if: github.ref_name == 'p13.1/ux-rework'
-        id: diary
         working-directory: android
         run: |
           set -o pipefail
@@ -241,6 +241,7 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p131-diary-result.txt
           grep -Fq 'OK (1 test)' ../work/p131-diary-result.txt
       - name: Real Android HTTP SQL SMTP catalog camera and motion UI acceptance
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         id: ui
         env:
           P12_DIAGNOSTICS_ONLY: ${{ needs.changed-components.outputs.p12_diagnostics_only }}
@@ -316,7 +317,7 @@ jobs:
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
       - name: Check out the exact P13 baseline for comparison
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' && inputs.capture_p13_baseline }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
         id: baseline
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -324,7 +325,7 @@ jobs:
           path: work/p131-baseline
           persist-credentials: false
       - name: Capture the P13 baseline on the same Android display
-        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && inputs.capture_p13_baseline }}
         run: |
           cp android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt \
             work/p131-baseline/android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt
@@ -337,6 +338,39 @@ jobs:
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true -e p131Baseline true \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-baseline-result.txt
           grep -Fq 'OK (1 test)' work/p131-baseline-result.txt
+      - name: Apply clothing and decor from the real pet store
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        id: wardrobe
+        run: |
+          set -o pipefail
+          node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
+          (umask 077; node --env-file=.env backend/dist/src/operations/pet-content.js --test-reward > work/p131-reward.txt)
+          node --env-file=.env tools/p10/device-fixture.mjs work/p131-reward.txt --shop-fixture
+          adb push work/p10-device-fixture.json /data/local/tmp/p10-fixture.json
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.pets.PetAcceptanceTest#p106ShopWardrobeAndCollectibles' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-room-result.txt
+          grep -Fq 'OK (1 test)' work/p131-room-result.txt
+      - name: Replace a P13 install and recover the same session and local draft
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && steps.wardrobe.outcome != 'skipped' }}
+        run: |
+          set -o pipefail
+          test -s work/p10-device-fixture.json
+          (cd work/p131-baseline/android && ./gradlew --no-daemon assembleDebug)
+          package=ru.krapiva.app.debug
+          runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          adb uninstall "$package"
+          adb install -t work/p131-baseline/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.ReleaseReadinessTest#seedPreviousInstall' "$runner" | tee work/p131-old-install-result.txt
+          grep -Fq 'OK (1 test)' work/p131-old-install-result.txt
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionAndDraft' "$runner" | tee work/p131-upgrade-result.txt
+          grep -Fq 'OK (1 test)' work/p131-upgrade-result.txt
       - name: Install and launch the optimized x86_64 Release on Android 35
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' && needs.changed-components.outputs.android_release == 'true' }}
         env:

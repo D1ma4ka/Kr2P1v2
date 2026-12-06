@@ -89,10 +89,14 @@ class P131EvidenceTest {
         capture("profile") {
             navigate(AccountScreen.PROFILE)
             wait("Редактировать профиль")
-            shot("profile-light", dark = false)
-            compose.runOnIdle { theme.value = ThemeMode.DARK }
-            shot("profile-dark", dark = true)
-            compose.runOnIdle { theme.value = walkthroughTheme }
+            if (darkWalkthrough) {
+                shot("profile", dark = true)
+            } else {
+                shot("profile-light", dark = false)
+                compose.runOnIdle { theme.value = ThemeMode.DARK }
+                shot("profile-dark", dark = true)
+                compose.runOnIdle { theme.value = walkthroughTheme }
+            }
             if (!before) {
                 val hasDetails = hasText("Подробная статистика")
                 compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasDetails)

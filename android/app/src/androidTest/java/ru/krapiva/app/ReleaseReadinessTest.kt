@@ -78,9 +78,7 @@ class ReleaseReadinessTest {
         }
     }
 
-    @Test fun upgradedSessionDraftAndScreenTour() {
-        val account = root
-        val data = fixture
+    private fun assertRestoredUpdateData(account: AccountViewModel, data: JSONObject) {
         compose.waitUntil(30_000) { account.state.value.profile != null && !account.state.value.busy }
         runBlocking {
             val draft = account.api.drafts().objects().single { it.getString("draftId") == "upgrade-probe" }
@@ -95,6 +93,22 @@ class ReleaseReadinessTest {
             assertEquals(1, members.length())
             assertEquals(data.getString("position"), members.getJSONObject(0).getString("positionId"))
         }
+    }
+
+    @Test fun upgradedSessionAndDraft() {
+        val account = root
+        assertRestoredUpdateData(account, fixture)
+        compose.runOnIdle { account.navigate(AccountScreen.PROFILE) }
+        compose.waitUntil(20_000) {
+            compose.onAllNodes(hasText("Редактировать профиль") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        TestEvidence.screenshot("p131-upgraded-profile.png")
+    }
+
+    @Test fun upgradedSessionDraftAndScreenTour() {
+        val account = root
+        val data = fixture
+        assertRestoredUpdateData(account, data)
         fun capture(name: String, matcher: SemanticsMatcher, open: () -> Unit) {
             compose.runOnIdle(open)
             compose.waitUntil(20_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }

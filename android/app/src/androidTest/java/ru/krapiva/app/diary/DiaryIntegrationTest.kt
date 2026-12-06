@@ -5,6 +5,12 @@ import android.graphics.Bitmap
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,41 +48,61 @@ class DiaryIntegrationTest {
         val ownerId = store.session()!!.getString("userId")
         val model = DiaryViewModel(api,{ uri -> runBlocking { val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }; api.jsonBytesForTest(bytes) } },{ error("Session expired") })
         try {
-            var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
-            compose.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; KraPivaTheme { DiaryApp(api,store.session()!!.getString("userId"),1,"HOME",null,{ error("Supplied model") },{},{},{},{},model) } }
+            var keyboard: SoftwareKeyboardController? = null
+            lateinit var focus: FocusManager
+            compose.setContent {
+                keyboard = LocalSoftwareKeyboardController.current
+                focus = LocalFocusManager.current
+                KraPivaTheme { DiaryApp(api,store.session()!!.getString("userId"),1,"HOME",null,{ error("Supplied model") },{},{},{},{},model) }
+            }
+            fun closeKeyboard() = compose.runOnIdle {
+                focus.clearFocus()
+                keyboard?.hide()
+            }
             ready(model);waitForText("Попробованное");compose.onNodeWithText("Всего чекинов: 0").assertExists();shot("p5-home-empty.png")
             // Open the actual editor through the home CTA and actual catalog selection.
             compose.onNodeWithText("Чекин").performClick();ready(model)
             compose.onNode(hasScrollAction()).performScrollToNode(hasText("Synthetic Android Тёмный Ёж"))
             compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick();ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
-            compose.runOnIdle { keyboard?.hide() }
+            closeKeyboard()
             val servingChip = hasText("Бутылка") and
-                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
             val bottle = compose.onNode(servingChip).performScrollTo().assertIsDisplayed()
             if (compose.onAllNodes(servingChip and isSelected()).fetchSemanticsNodes().isEmpty()) {
-                bottle.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
+                bottle.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
             }
             bottle.assertIsSelected()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
-            compose.runOnIdle { keyboard?.hide() }
+            closeKeyboard()
             // Real native photo picker: cancel and select a generated own image.
             val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,"p5-synthetic.png");put(MediaStore.Images.Media.MIME_TYPE,"image/png");put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/KraPivaP5");put(MediaStore.Images.Media.IS_PENDING,1) }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!
             context.contentResolver.openOutputStream(uri)!!.use { out -> Bitmap.createBitmap(32,24,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(245,166,35));compress(Bitmap.CompressFormat.PNG,100,out);recycle() } }
             context.contentResolver.update(uri,ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING,0) },null,null)
-            compose.onNodeWithText("Добавить фото").performScrollTo().performClick();compose.mainClock.advanceTimeByFrame();compose.waitForIdle()
+            fun openPhotoPicker() {
+                // The photo button is inside a horizontal strip. Move the
+                // outer editor before interacting with the strip.
+                compose.onNodeWithText("Фото").performScrollTo()
+                compose.onNodeWithText("Добавить фото").performScrollTo().assertIsDisplayed().performClick()
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            openPhotoPicker()
             val device = UiDevice.getInstance(instrumentation)
-            assertTrue(device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/icon_thumbnail"))),15_000));device.pressBack()
+            val thumbnail = By.res(Pattern.compile(".*:id/icon_thumbnail"))
+            assertTrue("The system photo picker did not display the test image", device.wait(Until.hasObject(thumbnail),15_000))
+            device.pressBack()
             assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
-            compose.onNodeWithText("Добавить фото").performScrollTo().performClick();compose.mainClock.advanceTimeByFrame();compose.waitForIdle()
-            assertTrue(device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/icon_thumbnail"))),15_000));device.findObject(By.res(Pattern.compile(".*:id/icon_thumbnail")))!!.click()
+            openPhotoPicker()
+            checkNotNull(device.wait(Until.findObject(thumbnail),15_000)) { "The system photo picker did not reopen" }.click()
             val add = device.wait(Until.findObject(By.text(Pattern.compile("(?i).*(add|добавить).*"))),3000)
             add?.click()
             assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
             compose.onNodeWithText("1 из 4").assertExists()
             bottle.assertIsSelected()
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick();ready(model)
+            assertEquals("Бутылка", model.state.value.publishData?.getString("servingFormat"))
             compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку")).performClick()
             compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
             compose.onNodeWithTag("checkin-success").assertExists()
@@ -100,7 +126,7 @@ class DiaryIntegrationTest {
             compose.waitUntil(20_000) { compose.onAllNodes(hasText("Редактировать чекин") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Редактировать чекин").performScrollTo().performClick();compose.waitUntil(20_000) { model.state.value.page == DiaryPage.EDITOR && !model.state.value.busy };ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextReplacement("5")
-            compose.runOnIdle { keyboard?.hide() }
+            closeKeyboard()
             UiDevice.getInstance(instrumentation).waitForIdle()
             // Scroll the vertical editor first. The remove button's nearest scroll parent
             // is the horizontal photo strip, which cannot move it into the viewport.
