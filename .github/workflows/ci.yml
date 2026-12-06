@@ -35,6 +35,7 @@ jobs:
     outputs:
       android: ${{ steps.changes.outputs.android }}
       android_release: ${{ steps.changes.outputs.android_release }}
+      p131_visual: ${{ steps.changes.outputs.p131_visual }}
       p131_upgrade: ${{ steps.changes.outputs.p131_upgrade }}
       p12_diagnostics_only: ${{ steps.changes.outputs.p12_diagnostics_only }}
     steps:
@@ -62,6 +63,11 @@ jobs:
           fi
           if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
+             { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
+               ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts assets/ android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt android/app/src/androidTest/java/ru/krapiva/app/pets/PetAcceptanceTest.kt; }; then
+            echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
              { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
@@ -303,7 +309,7 @@ jobs:
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
       - name: P13.1 visual acceptance on the real test API
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && needs.changed-components.outputs.p131_visual == 'true' }}
         run: |
           node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           (cd backend && node --env-file=../.env dist/src/operations/p13-venue-seed.js && node --env-file=../.env dist/src/operations/p13-zagovor-seed.js)
@@ -346,7 +352,7 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-baseline-result.txt
           grep -Fq 'OK (1 test)' work/p131-baseline-result.txt
       - name: Apply clothing and decor from the real pet store
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && (needs.changed-components.outputs.p131_visual == 'true' || needs.changed-components.outputs.p131_upgrade == 'true') }}
         id: wardrobe
         run: |
           set -o pipefail

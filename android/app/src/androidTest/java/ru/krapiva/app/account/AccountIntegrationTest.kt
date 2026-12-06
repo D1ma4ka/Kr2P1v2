@@ -314,7 +314,7 @@ class AccountIntegrationTest {
         compose.onNodeWithTag("nav-PROFILE").performClick()
         compose.onNodeWithText("@$handle").assertExists()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
-        compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Moscow", substring = true).performScrollTo().assertIsDisplayed()
         screenshot("p3-reset-login.png")
     }
 }
