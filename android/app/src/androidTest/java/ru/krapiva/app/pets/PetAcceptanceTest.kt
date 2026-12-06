@@ -979,6 +979,7 @@ class PetAcceptanceTest {
     @SdkSuppress(minSdkVersion = 35)
     @Test fun systemStatusBarMatchesRoomThemeAcrossRecreation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val navigation = InstrumentationRegistry.getArguments().getString("p132SystemNav")
         val fixture = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p10-fixture.json")
         ).use { JSONObject(String(it.readBytes())) }
@@ -1009,7 +1010,8 @@ class PetAcceptanceTest {
             if (lightAppearance == dark || (if (dark) luminance > 0.12 else luminance < 0.65)) {
                 mismatches += "$stage, lightAppearance=$lightAppearance, luminance=$luminance"
             }
-            TestEvidence.screenshot("p10-status-$stage.png")
+            val name = if (navigation == null) "p10-status-$stage" else "p132-system-$navigation-$stage"
+            TestEvidence.screenshot("$name.png")
         }
 
         fun openRoom() {

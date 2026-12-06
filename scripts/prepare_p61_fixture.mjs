@@ -16,8 +16,10 @@ const request=async(path,token,method='GET',body)=>{
 try {
  const password='P61-'+randomUUID()+'!';
  async function user(name){
-  const email='p61-'+randomUUID()+'@example.invalid';
-  const id=(await db.query('INSERT INTO users(email,display_name,password_hash,adult_confirmed_at,email_verified_at) VALUES($1,$2,$3,now(),now()) RETURNING id',[email,name,await hashPassword(password)])).rows[0].id;
+  const suffix=randomUUID().replaceAll('-','').slice(0,16);
+  const email=`p61-${suffix}@example.invalid`;
+  const handle=`p61_${suffix}`;
+  const id=(await db.query('INSERT INTO users(email,display_name,password_hash,handle,adult_confirmed_at,email_verified_at) VALUES($1,$2,$3,$4,now(),now()) RETURNING id',[email,name,await hashPassword(password),handle])).rows[0].id;
   await db.query('INSERT INTO user_profiles(user_id) VALUES($1)',[id]);
   const session=await request('v1/auth/login',null,'POST',{email,password});
   const p=await request('v1/me',session.accessToken);

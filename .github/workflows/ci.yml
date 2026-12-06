@@ -449,7 +449,9 @@ jobs:
           set -o pipefail
           node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           (umask 077; node --env-file=.env backend/dist/src/operations/pet-content.js --test-reward > work/p131-reward.txt)
-          node --env-file=.env tools/p10/device-fixture.mjs work/p131-reward.txt --shop-fixture
+          options=(--shop-fixture)
+          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then options+=(--all-starters); fi
+          node --env-file=.env tools/p10/device-fixture.mjs work/p131-reward.txt "${options[@]}"
           adb push work/p10-device-fixture.json /data/local/tmp/p10-fixture.json
           adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -475,6 +477,41 @@ jobs:
           adb shell am instrument --user 0 -w -r \
             -e class 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionAndDraft' "$runner" | tee work/p131-upgrade-result.txt
           grep -Fq 'OK (1 test)' work/p131-upgrade-result.txt
+      - name: Review all five pet rooms and both Android navigation modes
+        if: ${{ !cancelled() && steps.wardrobe.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          package=ru.krapiva.app.debug
+          runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          suite=ru.krapiva.app.pets.PetAcceptanceTest
+          overlay_prefix=com.android.internal.systemui.navbar
+          previous_overlay=$(adb shell cmd overlay list --user 0 android | tr -d '\r' | awk -v prefix="$overlay_prefix." '$1 == "[x]" && index($2, prefix) == 1 {print $2}')
+          test -n "$previous_overlay"
+          restore_display() {
+            adb shell wm size reset
+            adb shell wm density reset
+            adb shell cmd overlay enable-exclusive --category --user 0 "$previous_overlay"
+          }
+          trap restore_display EXIT
+          adb shell wm density 320
+          adb shell wm size 824x1760
+          adb shell pm clear "$package"
+          result=0
+          adb shell am instrument --user 0 -w -r -e class "$suite#redesignedRoomsShowAllFivePetsInBothThemes" \
+            "$runner" | tee work/p132-pet-rooms-result.txt || result=1
+          grep -Fq 'OK (1 test)' work/p132-pet-rooms-result.txt || result=1
+          for mode in threebutton gestural; do
+            overlay="$overlay_prefix.$mode"
+            adb shell cmd overlay enable-exclusive --category --user 0 "$overlay"
+            adb shell cmd overlay list --user 0 android | tr -d '\r' | grep -Fx "[x] $overlay"
+            adb shell pm clear "$package"
+            log="work/p132-system-$mode.txt"
+            adb shell am instrument --user 0 -w -r -e class "$suite#systemStatusBarMatchesRoomThemeAcrossRecreation" \
+              -e p132SystemNav "$mode" "$runner" | tee "$log" || result=1
+            grep -Fq 'OK (1 test)' "$log" || result=1
+          done
+          adb logcat -d -s KraPetPerf:I '*:S' | tee work/p132-pet-frames.txt
+          exit "$result"
       - name: Install and launch the optimized x86_64 Release on Android 35
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && needs.changed-components.outputs.android_release == 'true' }}
         env:
@@ -551,6 +588,7 @@ jobs:
             python scripts/preview_android_evidence.py --p132-theme light
             python scripts/preview_android_evidence.py --p132-theme dark
             python scripts/preview_android_evidence.py --p132-home-layout
+            python scripts/preview_android_evidence.py --p132-device
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -567,6 +605,9 @@ jobs:
             work/p132-home-requests.json
             work/p132-home-populated.txt
             work/p132-home-layout-*.txt
+            work/p132-pet-rooms-result.txt
+            work/p132-pet-frames.txt
+            work/p132-system-*.txt
             work/p132-update-notice-result.txt
             work/p132-experience-result.txt
             work/p132-release-sizes.txt

@@ -17,6 +17,7 @@ series = parser.add_mutually_exclusive_group()
 series.add_argument("--p107-theme", choices=["light", "dark"])
 series.add_argument("--p132-theme", choices=["light", "dark"])
 series.add_argument("--p132-home-layout", action="store_true")
+series.add_argument("--p132-device", action="store_true")
 args = parser.parse_args()
 theme = args.p107_theme
 walkthrough_theme = args.p132_theme
@@ -29,6 +30,8 @@ elif walkthrough_theme:
     stem, prefix = f"p132-{walkthrough_theme}", f"P132_{walkthrough_theme.upper()}"
 elif home_layout:
     stem, prefix = "p132-home", "P132_HOME"
+elif args.p132_device:
+    stem, prefix = "p132-device", "P132_DEVICE"
 else:
     stem, prefix = "p3", "P3"
 for report in (project / "android/app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
@@ -46,6 +49,8 @@ if walkthrough_theme:
                    if path.name.startswith("p131-after-dark-") == (walkthrough_theme == "dark"))
 elif home_layout:
     paths = sorted(root.rglob("p61-home-*.png")) + sorted(root.rglob("p132-home-*.png"))
+elif args.p132_device:
+    paths = sorted(root.rglob("p105-starter-*.png")) + sorted(root.rglob("p132-system-*.png"))
 else:
     paths = sorted(root.rglob(f"p107-{theme}-*.png" if theme else "p[3456]-*.png"))
     if not theme:
@@ -54,7 +59,7 @@ if not paths:
     print("No emulator screenshots available; visual acceptance is not claimed.")
     raise SystemExit(1 if theme else 0)
 
-cell_width, cell_height, columns = (242, 478, 4) if walkthrough_theme or home_layout else (360, 680, 3)
+cell_width, cell_height, columns = (242, 478, 4) if walkthrough_theme or home_layout or args.p132_device else (360, 680, 3)
 sheet = Image.new("RGB", (cell_width * columns, cell_height * ((len(paths) + columns - 1) // columns)), "#171A1D")
 draw = ImageDraw.Draw(sheet)
 try:
