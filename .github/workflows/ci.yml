@@ -73,7 +73,7 @@ jobs:
     needs: changed-components
     if: needs.changed-components.outputs.android == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ github.ref_name == 'p13.1/ux-rework' && 35 || 20 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -270,7 +270,10 @@ jobs:
           node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           (cd backend && node --env-file=../.env dist/src/operations/p13-venue-seed.js && node --env-file=../.env dist/src/operations/p13-zagovor-seed.js)
           adb push work/p4-android.json /data/local/tmp/p131-evidence.json
-          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
+          adb shell wm size 640x1280
+          adb shell wm density 320
+          trap 'adb shell wm size reset; adb shell wm density reset' EXIT
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-visual-result.txt
           grep -Fq 'OK (1 test)' work/p131-visual-result.txt
       - name: Cold process restores real authenticated profile
@@ -284,6 +287,44 @@ jobs:
           adb shell pm clear ru.krapiva.app.debug
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
+      - name: Check out the exact P13 baseline for comparison
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        id: baseline
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 0032cda86701e158652c3cc9d7545b3c036c62bd
+          path: work/p131-baseline
+          persist-credentials: false
+      - name: Capture the P13 baseline on the same Android display
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        run: |
+          cp android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt \
+            work/p131-baseline/android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt
+          (cd work/p131-baseline/android && ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest)
+          adb install -r -t work/p131-baseline/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t work/p131-baseline/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell wm size 640x1280
+          adb shell wm density 320
+          trap 'adb shell wm size reset; adb shell wm density reset' EXIT
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true -e p131Baseline true \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-baseline-result.txt
+          grep -Fq 'OK (1 test)' work/p131-baseline-result.txt
+      - name: Install and launch the optimized x86_64 Release on Android 35
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        env:
+          KRAPIVA_PROD_API_BASE_URL: https://example.invalid
+        run: |
+          (cd android && ./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease)
+          apk=android/app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+            --out work/p131-release-test-signed.apk "$apk"
+          "$apksigner" verify --verbose work/p131-release-test-signed.apk | tee work/p131-release-install.txt
+          adb install --no-streaming -r work/p131-release-test-signed.apk | tee -a work/p131-release-install.txt
+          adb shell am start -W -n ru.krapiva.app/ru.krapiva.app.MainActivity | tee -a work/p131-release-install.txt
+          grep -Fq 'Status: ok' work/p131-release-install.txt
+          adb shell 'path=$(pm path ru.krapiva.app | cut -d: -f2); ls -l "$path"; du -sk "$(dirname "$path")"; dumpsys package ru.krapiva.app | grep -m1 versionCode' | tee -a work/p131-release-install.txt
+          adb exec-out screencap -p > work/p131-release-welcome.png
       - name: Retain synthetic UI evidence (no APK or credentials)
         if: always()
         run: |
@@ -300,6 +341,9 @@ jobs:
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
             work/screenshots/
+            work/p131-*-result.txt
+            work/p131-release-install.txt
+            work/p131-release-welcome.png
             work/p12-7-*.txt
           retention-days: 7
       - name: Stop isolated test services

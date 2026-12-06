@@ -1,6 +1,7 @@
 package ru.krapiva.app
 
 import android.app.Application
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
@@ -9,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,10 +27,12 @@ class P131EvidenceTest {
 
     @Test fun profileSearchProposalMapAndPetWithRealAccount() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("p131Visual") == "true")
         val credentials = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p131-evidence.json"),
         ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
-        val before = InstrumentationRegistry.getArguments().getString("p131Baseline") == "true"
+        val before = arguments.getString("p131Baseline") == "true"
         val series = if (before) "before" else "after"
         val context = instrumentation.targetContext
         AccountStore(context).use { it.clear() }
@@ -51,7 +55,12 @@ class P131EvidenceTest {
             wait(label)
             compose.onAllNodesWithText(label)[0].performClick()
         }
-        fun shot(screen: String) = TestEvidence.screenshot("p131-$series-$screen.png")
+        fun shot(screen: String, dark: Boolean? = null) {
+            compose.waitForIdle()
+            TestEvidence.screenshot("p131-$series-$screen.png") { frame ->
+                dark == null || (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == dark
+            }
+        }
         val failures = mutableListOf<String>()
         fun capture(screen: String, execute: () -> Unit) {
             try { execute() } catch (e: Exception) { failures += "$screen: ${e.javaClass.simpleName}" }
@@ -61,15 +70,19 @@ class P131EvidenceTest {
         capture("profile") {
             navigate(AccountScreen.PROFILE)
             wait("Редактировать профиль")
-            shot("profile-light")
+            shot("profile-light", dark = false)
             compose.runOnIdle { theme.value = ThemeMode.DARK }
-            shot("profile-dark")
+            shot("profile-dark", dark = true)
             compose.runOnIdle { theme.value = ThemeMode.LIGHT }
             if (!before) {
                 val hasDetails = hasText("Подробная статистика")
                 compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasDetails)
                 tap("Подробная статистика")
                 wait("Всё время")
+                shot("statistics")
+            } else {
+                compose.runOnIdle { model.openDiary("STATISTICS") }
+                wait("Стили · уникальные позиции")
                 shot("statistics")
             }
         }
@@ -93,12 +106,30 @@ class P131EvidenceTest {
                 tap("Добавить позицию")
                 wait("Формат подачи")
                 shot("proposal")
+            } else {
+                val list = compose.onNode(hasScrollToIndexAction())
+                compose.onNodeWithText("Поиск пива").performTextReplacement("P13.1 nonexistent search fixture")
+                tap("Найти")
+                list.performScrollToNode(hasText("Ничего не найдено"))
+                list.performScrollToNode(hasText("Предложить позицию"))
+                tap("Предложить позицию")
+                wait("Упаковка")
+                shot("proposal")
+                compose.runOnIdle { model.openDiary("WISHLIST") }
+                wait("Хочу попробовать")
+                shot("wishlist")
             }
         }
         capture("map") {
             navigate(AccountScreen.VENUES)
             wait("Места и карта")
-            if (!before) { wait("Места рядом"); shot("map-welcome"); tap("Выбрать город вручную"); wait("Город"); shot("map-city") }
+            if (!before) {
+                wait("Места рядом")
+                shot("map-welcome")
+                tap("Выбрать город вручную")
+                wait("Город")
+                shot("map-city")
+            }
             else shot("map")
         }
         capture("pet") {
