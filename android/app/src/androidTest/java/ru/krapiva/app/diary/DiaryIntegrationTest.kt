@@ -51,8 +51,10 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Synthetic Android Тёмный Ёж").performClick();ready(model)
             compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки").performTextInput("4,25")
             compose.runOnIdle { keyboard?.hide() }
-            val bottle = compose.onNodeWithText("Бутылка").performScrollTo().assertIsDisplayed()
-            if (compose.onAllNodes(hasText("Бутылка") and isSelected()).fetchSemanticsNodes().isEmpty()) {
+            val servingChip = hasText("Бутылка") and
+                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+            val bottle = compose.onNode(servingChip).performScrollTo().assertIsDisplayed()
+            if (compose.onAllNodes(servingChip and isSelected()).fetchSemanticsNodes().isEmpty()) {
                 bottle.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
             }
             bottle.assertIsSelected()
