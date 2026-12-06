@@ -228,6 +228,18 @@ jobs:
           exit 1
       - name: Transfer protected synthetic catalog fixture to the isolated emulator
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
+      - name: Publish and edit a check-in in the real Android diary
+        if: github.ref_name == 'p13.1/ux-rework'
+        id: diary
+        working-directory: android
+        run: |
+          set -o pipefail
+          adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.diary.DiaryIntegrationTest#realDiaryEditingChartsWishlistPhotosDraftsAndOfflineCache' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p131-diary-result.txt
+          grep -Fq 'OK (1 test)' ../work/p131-diary-result.txt
       - name: Real Android HTTP SQL SMTP catalog camera and motion UI acceptance
         id: ui
         env:
@@ -247,9 +259,8 @@ jobs:
               "$runner" | tee ../work/p12-7-android-result.txt
             grep -Fq 'OK (1 test)' ../work/p12-7-android-result.txt
           elif [ "$GITHUB_REF_NAME" = p13.1/ux-rework ]; then
-            adb install -r -t app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P3AcceptanceSuite \
+              -e notClass ru.krapiva.app.diary.DiaryIntegrationTest \
               ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p131-regression-result.txt
             grep -Eq '^OK \([0-9]+ tests?\)' ../work/p131-regression-result.txt
           else
@@ -293,6 +304,7 @@ jobs:
           adb shell wm density 320
           trap 'adb shell wm size reset; adb shell wm density reset' EXIT
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true \
+            -e p131Dark true \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-visual-result.txt
           grep -Fq 'OK (1 test)' work/p131-visual-result.txt
       - name: Real emulator tilt changes the rendered liquid surface

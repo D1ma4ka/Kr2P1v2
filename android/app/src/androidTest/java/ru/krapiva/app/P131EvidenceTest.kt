@@ -37,12 +37,18 @@ class P131EvidenceTest {
             instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p131-evidence.json"),
         ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
         val before = arguments.getString("p131Baseline") == "true"
-        val series = if (before) "before" else "after"
+        val darkWalkthrough = arguments.getString("p131Dark") == "true"
+        val series = when {
+            before -> "before"
+            darkWalkthrough -> "after-dark"
+            else -> "after"
+        }
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
         AccountStore(context).use { it.clear() }
         val model = AccountViewModel(context.applicationContext as Application)
-        val theme = mutableStateOf(ThemeMode.LIGHT)
+        val walkthroughTheme = if (darkWalkthrough) ThemeMode.DARK else ThemeMode.LIGHT
+        val theme = mutableStateOf(walkthroughTheme)
         compose.setContent { KraPivaTheme(mode = theme.value) { AccountApp(model) } }
         compose.waitUntil(60_000) { !model.state.value.busy && model.state.value.screen != AccountScreen.RESTORING }
         compose.runOnIdle { model.login(credentials.getString("email"), credentials.getString("password")) }
@@ -86,7 +92,7 @@ class P131EvidenceTest {
             shot("profile-light", dark = false)
             compose.runOnIdle { theme.value = ThemeMode.DARK }
             shot("profile-dark", dark = true)
-            compose.runOnIdle { theme.value = ThemeMode.LIGHT }
+            compose.runOnIdle { theme.value = walkthroughTheme }
             if (!before) {
                 val hasDetails = hasText("Подробная статистика")
                 compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasDetails)
