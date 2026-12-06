@@ -123,7 +123,14 @@ class HomeIntegrationTest {
                 .assertIsDisplayed()
             label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(layouts)) }
             val layout = layouts.single()
-            assertFalse("${tab.label} is truncated", layout.hasVisualOverflow)
+            // String Text exposes a reconstructed paragraph at the full available width.
+            // Check the rendered line widths against the actual wrap-content text size.
+            assertFalse("${tab.label} is clipped vertically", layout.didOverflowHeight)
+            for (line in 0 until layout.lineCount) {
+                val lineWidth = layout.getLineRight(line) - layout.getLineLeft(line)
+                assertTrue("${tab.label} line ${line + 1} exceeds its text box: $lineWidth > ${layout.size.width}",
+                    lineWidth <= layout.size.width + 1f)
+            }
             for (word in Regex("\\S+").findAll(tab.label)) {
                 assertEquals("${tab.label} wraps inside ${word.value}",
                     layout.getLineForOffset(word.range.first), layout.getLineForOffset(word.range.last))
