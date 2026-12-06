@@ -357,12 +357,17 @@ jobs:
           walkthrough_flags=()
           result=0
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            # The walkthrough reuses one synthetic account across themes.
+            # Let the normal per-account minute window renew before each tour.
+            wait_for_next_request_window() { sleep "$((60 - $(date -u +%s) % 60))"; }
             walkthrough_flags=(-e p132Home true)
             adb shell pm clear "$package"
+            wait_for_next_request_window
             adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
               -e p131Visual true "${walkthrough_flags[@]}" "$runner" | tee work/p131-visual-light-result.txt || result=1
             grep -Fq 'OK (1 test)' work/p131-visual-light-result.txt || result=1
             adb shell pm clear "$package"
+            wait_for_next_request_window
           fi
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
             -e p131Visual true -e p131Dark true "${walkthrough_flags[@]}" "$runner" | tee work/p131-visual-result.txt || result=1
