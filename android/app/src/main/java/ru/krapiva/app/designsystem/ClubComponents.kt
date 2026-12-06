@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 
 enum class ClubDestination(val label: String, val icon: ClubIcon) {
     HOME("Главная", ClubIcon.HOME), CATALOG("Поиск", ClubIcon.SEARCH),
-    COLLECTION("Мои записи", ClubIcon.BOTTLE), FEED("Лента", ClubIcon.FEED), PETS("Питомец", ClubIcon.PET), PROFILE("Профиль", ClubIcon.PERSON)
+    COLLECTION("Моё пиво", ClubIcon.BOTTLE), FEED("Лента", ClubIcon.FEED), PETS("Питомец", ClubIcon.PET), PROFILE("Профиль", ClubIcon.PERSON)
 }
 enum class ClubIcon { HOME, CATALOG, BOTTLE, FEED, PERSON, PEOPLE, GLASS, LEAF, PET, PLUS, HEART, COMMENT, REFRESH, CHEVRON, SETTINGS, SEARCH, SCAN, QR, BOOKMARK, CHECK, MORE, BELL }
 

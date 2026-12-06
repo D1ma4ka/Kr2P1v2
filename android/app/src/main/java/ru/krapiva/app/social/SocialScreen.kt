@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -36,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontStyle
 import ru.krapiva.app.diary.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null) {
     val model = providedModel ?: viewModel<SocialViewModel>(key = "social-$userId",factory = object: ViewModelProvider.Factory {
@@ -43,19 +46,28 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     })
     val state by model.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(request) { model.entry(request,initialTarget,initialPage);model.refresh() }
+    val savedLists = rememberSaveableStateHolder()
+    LaunchedEffect(model, request) { model.entry(request, initialTarget, initialPage) }
     DisposableEffect(owner,model) {
-        val observer = LifecycleEventObserver { _,event -> if(event == Lifecycle.Event.ON_STOP) model.hide() else if(event == Lifecycle.Event.ON_START) model.refresh() }
+        var catchUp = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) model.hide()
+            if (event == Lifecycle.Event.ON_START) {
+                if (!catchUp) model.refresh()
+                catchUp = false
+            }
+        }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
-    BackHandler {
-        when (state.page) {
+    val back = {
+        if (!model.back()) when (state.page) {
             SocialPage.FEED -> onHome()
             SocialPage.TASTE -> model.leaveTaste()
             else -> model.open(SocialPage.FEED)
         }
     }
+    BackHandler(onBack = back)
     var remove by remember { mutableStateOf<Pair<String,Boolean>?>(null) }
     var blockTarget by remember(userId) { mutableStateOf<String?>(null) }
     KraPivaBackdrop {
@@ -67,8 +79,12 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             if (state.page == SocialPage.FEED && onNotifications != null) {
                 TextButton(onNotifications, Modifier.padding(horizontal = 12.dp)) { Text("Уведомления") }
             }
-            if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            LazyColumn(Modifier.weight(1f).testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state.page in setOf(SocialPage.DETAIL, SocialPage.PROFILE)) TextButton(back) { Text("Назад") }
+            if (state.busy && state.page != SocialPage.FEED) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val list: @Composable () -> Unit = {
+                if (!state.busy || state.data != null || state.items.isNotEmpty()) {
+                    savedLists.SaveableStateProvider("${state.page.name}:${state.target.orEmpty()}:${state.feedScope.name}") {
+            LazyColumn(Modifier.fillMaxSize().testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина";SocialPage.TASTE -> "Наши вкусы" }) }
                 item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
                 state.error?.let { error -> item {
@@ -177,6 +193,14 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     }
                 }
                 if(state.next != null) item { DiaryButton("Следующая страница",!state.busy) { model.refresh(true) } }
+            }
+                    }
+                }
+            }
+            if (state.page == SocialPage.FEED) {
+                PullToRefreshBox(state.busy, { model.refresh() }, Modifier.weight(1f).fillMaxWidth()) { list() }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth()) { list() }
             }
             bottomBar()
         }

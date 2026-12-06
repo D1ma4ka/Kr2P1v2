@@ -250,8 +250,8 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 ClubDestination.HOME -> model.openHome()
                 ClubDestination.PETS -> model.navigate(AccountScreen.PETS)
                 ClubDestination.CATALOG -> model.navigate(AccountScreen.CATALOG)
-                ClubDestination.COLLECTION -> model.openDiary("DIARY")
-                ClubDestination.FEED -> model.openSocial()
+                ClubDestination.COLLECTION -> model.openDiaryTab()
+                ClubDestination.FEED -> model.openFeedTab()
                 ClubDestination.PROFILE -> model.navigate(AccountScreen.PROFILE)
             }
         } }
@@ -339,34 +339,43 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
         return
     }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
-        ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
+        savedScreens.SaveableStateProvider("profile-$owner") {
+            ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
+        }
         return
     }
     if (state.screen == AccountScreen.CATALOG && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
             val menuVenue = model.menuPositionVenue
+            val shortcut = model.catalogReturn != null || menuVenue != null
+            savedScreens.SaveableStateProvider("catalog-$owner-$shortcut") {
             ru.krapiva.app.catalog.CatalogApp(model.api, state.profile!!.getString("userId"), model::upload,
-                { if (menuVenue != null) model.returnToMenu() else model.navigate(AccountScreen.PROFILE) }, model::sessionExpired,
+                model::returnFromCatalog, model::sessionExpired,
                 onHome = model::openHome, onCheckin = { if (menuVenue != null) model.checkinFromMenu(it, menuVenue) else model.openDiary("new", it) }, requestedPosition = model.catalogPosition,
                 consumePosition = model::consumeCatalogPosition,onOwnCheckin = model::openOwnCheckin, bottomBar = { navigation { it() } },
-                onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = menuVenue != null,
+                onSettings = {model.navigate(AccountScreen.SETTINGS)}, standalonePosition = shortcut,
                 requestedBrewery = model.catalogBrewery, consumeBrewery = model::consumeCatalogBrewery,
                 requestedScanner = model.catalogScannerRequested, consumeScanner = model::consumeScanner,
                 onVenue = { model.openVenues(it) }, onPeople = model::openFriendSearch)
+            }
         }
         return
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
+            savedScreens.SaveableStateProvider("social-$owner") {
             ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")}, onInviteFriends = { invitationOpen = true }, onBrewery = model::openBrewery)
+            }
         }
         return
     }
     if (state.screen == AccountScreen.DIARY && authenticated) {
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
+            savedScreens.SaveableStateProvider("diary-$owner") {
             ru.krapiva.app.diary.DiaryApp(model.api,state.profile!!.getString("userId"),model.diaryRequest,model.diaryEntry,model.diaryPosition,model::upload,
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu }, onSocialProfile = model::openSocialProfile,
-                initialFilters = model.diaryFilters, returnToProfile = model.diaryReturnToProfile)
+                initialFilters = model.diaryFilters, returnToProfile = model.diaryReturnToProfile, onExitEntry = model::returnFromDiary)
+            }
         }
         return
     }

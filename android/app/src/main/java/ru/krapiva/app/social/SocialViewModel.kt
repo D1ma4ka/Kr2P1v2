@@ -33,15 +33,19 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
     private var job: Job? = null
     private var generation = 0
     private var lastRequest: Int? = null
+    // Keep route context only. Each return revalidates the visible content with the API.
+    private val history = ArrayDeque<SocialState>()
     fun entry(request: Int, target: String?, initialPage: SocialPage = SocialPage.FEED) {
         if(lastRequest == request) { refresh();return }
         lastRequest = request
-        hide() // An explicit navigation supersedes a lifecycle refresh.
-        open(if (target == null || initialPage == SocialPage.PROFILE) initialPage else SocialPage.DETAIL, target)
+        history.clear()
+        show(if (target == null || initialPage == SocialPage.PROFILE) initialPage else SocialPage.DETAIL, target)
     }
     private var commentId = UUID.randomUUID().toString()
     private var invitation: Pair<String,String>? = null
-    private fun clearContent() { mutable.value = mutable.value.copy(items = emptyList(),next = null,data = null,statistics = null,relationship = null,taste = null,tasteError = false,revision = mutable.value.revision + 1) }
+    private fun SocialState.withoutContent() = copy(items = emptyList(), next = null, data = null,
+        statistics = null, relationship = null, taste = null, tasteError = false, revision = revision + 1)
+    private fun clearContent() { mutable.value = mutable.value.withoutContent() }
     fun hide() { generation++;job?.cancel();clearContent();mutable.value = mutable.value.copy(busy = false) }
     private fun task(block: suspend () -> Unit) {
         if(mutable.value.busy) return
@@ -66,15 +70,35 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         }
     }
     fun open(page: SocialPage,target: String? = null) {
-        if(mutable.value.busy) return
+        val current = mutable.value
+        if (current.busy || current.page == page && current.target == target) return
+        if (page in setOf(SocialPage.DETAIL, SocialPage.PROFILE, SocialPage.TASTE)) {
+            if (history.size >= 16) history.removeFirst()
+            history.addLast(current.withoutContent().copy(comment = "", pendingComment = false, error = null))
+        } else history.clear()
+        show(page, target)
+    }
+
+    private fun show(page: SocialPage, target: String?) {
         hide();commentId = UUID.randomUUID().toString();invitation = null
-        mutable.value = SocialState(page = page,target = target,revision = mutable.value.revision)
+        mutable.value = SocialState(page = page, target = target, revision = mutable.value.revision, feedScope = mutable.value.feedScope)
         refresh()
     }
-    fun leaveTaste() {
-        val friend = mutable.value.target
+
+    fun back(): Boolean {
+        val source = history.removeLastOrNull() ?: return false
         hide()
-        open(SocialPage.PROFILE, friend)
+        commentId = UUID.randomUUID().toString()
+        invitation = null
+        mutable.value = source.copy(revision = mutable.value.revision)
+        refresh()
+        return true
+    }
+
+    fun leaveTaste() {
+        if (back()) return
+        val friend = mutable.value.target
+        show(SocialPage.PROFILE, friend)
     }
 
     fun selectFeed(scope: FeedScope) {
@@ -124,7 +148,8 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             }
         }
         mutable.value = mutable.value.copy(data = data, statistics = stats, relationship = relationship,
-            items = items, next = result?.text("nextCursor"), taste = taste, tasteError = tasteError)
+            items = if (cursor == null) items else (old.items + items).distinctBy { it.optString("id") },
+            next = result?.text("nextCursor"), taste = taste, tasteError = tasteError)
     }
     fun invite() = task {
         val target = mutable.value.target ?: return@task

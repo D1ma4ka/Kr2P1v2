@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -40,11 +41,12 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.*
 
 @Composable
-fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}, initialFilters: DiaryFilters = DiaryFilters(), returnToProfile: Boolean = false) {
+fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}, initialFilters: DiaryFilters = DiaryFilters(), returnToProfile: Boolean = false, onExitEntry: (() -> Unit)? = null) {
     val model = providedModel ?: viewModel<DiaryViewModel>(key = "diary-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = DiaryViewModel(api,upload,expired) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
+    val savedLists = rememberSaveableStateHolder()
     LaunchedEffect(request) { model.entry(request,entry,position,venue,initialFilters) }
     if(state.success && state.data != null) {
         BackHandler { model.dismissSuccess(); returnFromMenu?.invoke() }
@@ -79,10 +81,13 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     var pendingNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
     val back = {
         if (state.page == DiaryPage.EDITOR) {
-            pendingNavigation = returnFromMenu
+            pendingNavigation = returnFromMenu ?: onExitEntry?.takeIf { entry == "new" }
             leave = true
         } else if (returnFromMenu != null) returnFromMenu()
+        else if (state.page == DiaryPage.DETAIL && model.backFromDetail()) Unit
         else if (returnToProfile && state.page.name == entry) onProfile()
+        else if (onExitEntry != null && (state.page == DiaryPage.DETAIL && entry.startsWith("detail:") ||
+                state.page == DiaryPage.PICK && entry == "new" || state.page == DiaryPage.NOTIFICATIONS && entry == "NOTIFICATIONS")) onExitEntry()
         else if (state.page == DiaryPage.HOME) onHome()
         else model.open(DiaryPage.HOME)
     }
@@ -90,7 +95,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
             if(state.page != DiaryPage.EDITOR) {
-                ClubHeader("Мои записи", onCheckin = { model.new() })
+                ClubHeader("Моё пиво", onCheckin = { model.new() })
                 if(state.page==DiaryPage.HOME)Row {TextButton(onBadges){Text("Достижения")};TextButton(onPlaces){Text("Места и карта")}}
                 if(state.page != DiaryPage.HOME) TextButton(back,enabled = !state.busy) {Text("Назад")}
             }
@@ -108,7 +113,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
                     DiaryPage.EDITOR -> DiaryEditor(state,model,back,{ pendingNavigation = { model.new() };leave = true })
                     DiaryPage.DETAIL -> CheckinDetail(state,model,onPosition,onSocial,onVenue,onSocialProfile)
                     DiaryPage.STATISTICS -> StatisticsScreen(state,model)
-                    else -> DiaryList(state,model,onPosition,onSocial)
+                    else -> savedLists.SaveableStateProvider(state.page.name) { DiaryList(state,model,onPosition,onSocial) }
                 }
             }
             bottomBar { action ->

@@ -76,6 +76,8 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                             Text(profile.getString("displayName"), style = MaterialTheme.typography.headlineSmall)
                             profile.text("handle")?.let { Text("@$it", color = KraPivaColors.Amber) }
                             profile.text("bio")?.let { Text(it, color = KraPivaColors.Muted) }
+                            val location = listOfNotNull(profile.text("city"), profile.text("country")).joinToString(", ")
+                            if (location.isNotEmpty()) Text(location, color = KraPivaColors.Muted)
                         }
                     }
                 }
@@ -150,8 +152,6 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                 item {
                     ru.krapiva.app.experience.TrainingHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.")
                     if (profile.isNull("handle")) HandleEntry(state, model)
-                    val location = listOfNotNull(profile.text("city"), profile.text("country")).joinToString(", ")
-                    if (location.isNotEmpty()) Text(location, color = KraPivaColors.Muted)
                     ProfileLinks(profile)
                     if (state.cover != null) TextButton({ model.viewPhoto("coverAssetId") }) { Text("Обложка профиля") }
                     TextButton({ model.navigate(AccountScreen.PROFILE_QR) }, enabled = !state.busy) { Text("Мой QR-код") }

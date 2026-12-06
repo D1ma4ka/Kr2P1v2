@@ -39,9 +39,21 @@ class CatalogRetentionTest {
         lateinit var catalog: CatalogViewModel
         compose.runOnIdle { catalog = ViewModelProvider(root.catalogOwner).get("catalog-$user-false",CatalogViewModel::class.java) }
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.items.isNotEmpty() }
-        compose.runOnIdle { catalog.filters(CatalogFilters(q="темный",sort="name")); catalog.refresh() }
-        compose.waitUntil(15_000) { !catalog.state.value.busy }
-        compose.runOnIdle { catalog.detail(fixture.getString("positionId")) }
+        val search = compose.onNodeWithText("Поиск пива")
+        val name = "Synthetic Android Тёмный Ёж"
+        compose.runOnIdle {
+            catalog.searchQuery("first-draft-query")
+            catalog.searchQuery("темный")
+        }
+        search.assertIsEnabled()
+        compose.waitUntil(15_000) {
+            catalog.state.value.let { !it.busy && it.appliedFilters.q == "темный" && it.items.any { row -> row.optString("name") == name } }
+        }
+        assertFalse(catalog.state.value.queries.contains("first-draft-query"))
+        search.performImeAction()
+        val results = compose.onNodeWithTag("catalog-results")
+        results.performScrollToNode(hasText(name))
+        compose.onNodeWithText(name).assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { catalog.state.value.page == CatalogPage.POSITION && !catalog.state.value.busy }
         val scopeJob = catalog.viewModelScope.coroutineContext[Job]!!
         val oldActivity = compose.activity
@@ -59,6 +71,13 @@ class CatalogRetentionTest {
         }
         compose.waitForIdle()
         TestEvidence.screenshot("p4-recreated-position.png")
+        compose.onNodeWithText("Назад").performClick()
+        compose.waitUntil(15_000) { catalog.state.value.page == CatalogPage.POSITIONS }
+        compose.onNodeWithText(name).assertIsDisplayed()
+        assertEquals("темный", catalog.state.value.filters.q)
+        compose.onNodeWithTag("nav-HOME").performClick()
+        compose.onNodeWithTag("nav-CATALOG").performClick()
+        compose.onNodeWithText(name).assertIsDisplayed()
         val store = AccountStore(instrumentation.targetContext)
         try {
             assertNotNull(store.cachedCatalog(user,"v1/positions/${fixture.getString("positionId")}"))

@@ -99,12 +99,14 @@ class P131EvidenceTest {
                 shot("home", dark = darkWalkthrough)
                 compose.onNodeWithTag("home-notifications").performClick()
                 wait("Уведомления")
-                navigate(AccountScreen.HOME)
+                device.pressBack()
+                compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.HOME }
 
                 instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
                 compose.onNodeWithTag("home-scanner").performClick()
                 wait("Сканер штрихкода")
-                navigate(AccountScreen.HOME)
+                tap("Назад")
+                compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.HOME }
             }
         }
 

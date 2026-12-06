@@ -63,6 +63,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     private var requestGeneration = 0
     private var requestJob: Job? = null
     private var lastRequest = -1
+    private var beforeDetail: Pair<DiaryState, Long>? = null
     var editorSnapshot: JSONObject? = null
     private val draftLogin = api.sessionIdentity()
     private val draftMutex = Mutex()
@@ -86,7 +87,8 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     fun entry(token: Int,page: String,position: JSONObject?,venue: JSONObject?=null,filters: DiaryFilters = DiaryFilters()) {
         if(token == lastRequest) return
         lastRequest = token
-        if(page.startsWith("detail:")) detail(page.removePrefix("detail:")) else if(page == "new") new(position,venue) else open(runCatching { DiaryPage.valueOf(page) }.getOrDefault(DiaryPage.HOME), filters)
+        beforeDetail = null
+        if(page.startsWith("detail:")) detail(page.removePrefix("detail:"), retainList = false) else if(page == "new") new(position,venue) else open(runCatching { DiaryPage.valueOf(page) }.getOrDefault(DiaryPage.HOME), filters)
     }
     fun filters(value: DiaryFilters) { if(!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
     fun pickerQuery(value: String) { mutable.value = mutable.value.copy(pickerQuery = value.take(120)) }
@@ -95,6 +97,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         if(mutable.value.busy) {
             if(local && mutable.value.page == DiaryPage.HOME) {requestGeneration++;requestJob?.cancel()} else return
         }
+        beforeDetail = null
         mutable.value = DiaryState(page = page,filters = filters)
         if(!local || page==DiaryPage.DRAFTS)refresh()
     }
@@ -131,9 +134,21 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             else -> mutable.value = mutable.value.copy(items = ((if(more)old.items else emptyList()) + data.getJSONArray("items").objects()).distinctBy { it.optString("id") },next = data.text("nextCursor"),offline = offline,appliedFilters = old.filters)
         }
     }
-    fun detail(id: String) = task {
+    fun detail(id: String) = detail(id, retainList = true)
+
+    private fun detail(id: String, retainList: Boolean) = task {
+        val source = mutable.value
         val (data,offline) = api.catalogGet("v1/checkins/$id")
+        if (retainList) beforeDetail = source.copy(busy = false) to api.diaryRevision
         mutable.value = DiaryState(page = DiaryPage.DETAIL,data = data,offline = offline)
+    }
+    fun backFromDetail(): Boolean {
+        val (source, revision) = beforeDetail ?: return false
+        if (mutable.value.busy) return true
+        beforeDetail = null
+        mutable.value = source
+        if (revision != api.diaryRevision) refresh()
+        return true
     }
     private fun blank(position: JSONObject? = null, visibility: String = CheckinVisibility.PRIVATE.value) = JSONObject().put("draftId",UUID.randomUUID().toString()).put("requestId",UUID.randomUUID().toString()).put("status","saved_offline").put("positionId",position?.optString("canonicalId",position.optString("id"))).put("positionName",position?.optString("name")).put("positionStatus",position?.text("status")).put("servingFormat",position?.text("servingFormat")).put("breweryName",position?.optString("breweryName")).put("styleName",position?.text("styleName")).put("imageAssetId",position?.text("imageAssetId")).put("body","").put("ratingQuarters",JSONObject.NULL).put("occurredAt",Instant.now().toString()).put("visibility",visibility).put("tagIds",JSONArray()).put("mediaIds",JSONArray()).put("localPhotos",JSONArray())
     fun new(position: JSONObject? = null,venue: JSONObject?=null) = task {

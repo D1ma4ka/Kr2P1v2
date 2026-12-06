@@ -50,6 +50,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     fun openHome() = navigate(AccountScreen.HOME)
     fun openOwnCheckin(id: String) = openDiary("detail:$id")
     fun openSocial(id: String? = null) { if (!mutable.value.busy) { socialRequest++; socialTargetId = id; socialPage = ru.krapiva.app.social.SocialPage.FEED; navigate(AccountScreen.SOCIAL) } }
+    fun openFeedTab() = navigate(AccountScreen.SOCIAL)
     fun openSocialProfile(id: String) {
         if (mutable.value.busy) return
         if (id == api.ownerId()) {
@@ -91,13 +92,21 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     var diaryPosition: JSONObject? = null; private set
     var diaryFilters = ru.krapiva.app.diary.DiaryFilters(); private set
     var diaryReturnToProfile = false; private set
+    private var diaryReturn = AccountScreen.HOME
+    fun returnFromDiary() = navigate(diaryReturn)
     val catalogPosition: String? get() = mutable.value.catalogPosition
     fun openDiary(entry: String = "HOME",position: JSONObject? = null,venue: JSONObject? = null,
         filters: ru.krapiva.app.diary.DiaryFilters = ru.krapiva.app.diary.DiaryFilters()) {
         if (mutable.value.busy) return
         diaryFilters = filters
         diaryReturnToProfile = mutable.value.screen == AccountScreen.PROFILE
+        if (mutable.value.screen != AccountScreen.DIARY) diaryReturn = mutable.value.screen
         diaryRequest++; diaryEntry = entry; diaryPosition = position; diaryVenue=venue; navigate(AccountScreen.DIARY)
+    }
+    fun openDiaryTab() {
+        if (mutable.value.busy || mutable.value.screen == AccountScreen.DIARY) return
+        if (diaryRequest == 0) openDiary("DIARY")
+        else navigate(AccountScreen.DIARY)
     }
     var menuPositionVenue by mutableStateOf<JSONObject?>(null)
         private set
@@ -107,12 +116,24 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         menuPositionVenue = venue
     }
     fun returnToMenu() = navigate(AccountScreen.VENUES)
-    fun openPosition(id: String) { if (!mutable.value.busy) { menuPositionVenue = null; mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG,catalogPosition = id,error = null,notice = null) } }
+    var catalogReturn by mutableStateOf<AccountScreen?>(null)
+        private set
+    fun returnFromCatalog() = navigate(catalogReturn ?: AccountScreen.HOME)
+    fun openPosition(id: String) {
+        if (mutable.value.busy) return
+        if (mutable.value.screen != AccountScreen.CATALOG) catalogReturn = mutable.value.screen
+        menuPositionVenue = null
+        consumeCatalogBrewery()
+        consumeScanner()
+        mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG, catalogPosition = id, error = null, notice = null)
+    }
     var catalogBrewery by mutableStateOf<String?>(null)
         private set
     fun openBrewery(id: String) {
         if (mutable.value.busy) return
+        if (mutable.value.screen != AccountScreen.CATALOG) catalogReturn = mutable.value.screen
         menuPositionVenue = null
+        consumeScanner()
         catalogBrewery = id
         mutable.value = mutable.value.copy(screen = AccountScreen.CATALOG, catalogPosition = null, error = null, notice = null)
     }
@@ -120,9 +141,11 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         private set
     fun openScanner() {
         if (mutable.value.busy) return
+        val source = mutable.value.screen
         consumeCatalogPosition()
         consumeCatalogBrewery()
         navigate(AccountScreen.CATALOG)
+        if (source != AccountScreen.CATALOG) catalogReturn = source
         catalogScannerRequested = true
     }
     fun consumeScanner() { catalogScannerRequested = false }
@@ -139,6 +162,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         if (mutable.value.busy) return
         if (screen != AccountScreen.VERIFY || !authEmail.equals(mutable.value.authEmail, ignoreCase = true)) registrationCredentials = null
         menuPositionVenue = null
+        catalogReturn = null
         diaryReturnsToMenu = false
         val deadline = mutable.value.resendAvailableAt.takeIf { authEmail.equals(mutable.value.authEmail, ignoreCase = true) } ?: 0L
         mutable.value = mutable.value.copy(screen = screen, authEmail = authEmail, resendAvailableAt = deadline, error = null, notice = null)

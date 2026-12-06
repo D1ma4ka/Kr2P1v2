@@ -400,7 +400,7 @@ jobs:
             -e class 'ru.krapiva.app.ReleaseReadinessTest#upgradedSessionAndDraft' "$runner" | tee work/p131-upgrade-result.txt
           grep -Fq 'OK (1 test)' work/p131-upgrade-result.txt
       - name: Install and launch the optimized x86_64 Release on Android 35
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' && needs.changed-components.outputs.android_release == 'true' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && needs.changed-components.outputs.android_release == 'true' }}
         env:
           KRAPIVA_PROD_API_BASE_URL: https://example.invalid
         run: |
