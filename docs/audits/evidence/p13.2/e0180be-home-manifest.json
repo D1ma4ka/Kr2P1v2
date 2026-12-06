@@ -1,0 +1,18 @@
+[
+  {
+    "path": "KraPivaP3/p61-home-dark.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "0e1d7c4527def84b5ece4566c6be7ebb8b18bcbb4abcf675558ef6f29ed7a53f"
+  },
+  {
+    "path": "KraPivaP3/p61-home-light.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "1d511cb7042dbb6bf1c374bc17748140d4b24804a61f448288645f5f6b6ddff6"
+  }
+]
