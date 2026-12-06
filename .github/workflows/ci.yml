@@ -1,7 +1,7 @@
 name: Foundation checks
 on:
   push:
-    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade, p13.1/ux-rework]
+    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade, p13.1/ux-rework, p13.2/final-polish]
     paths: ['android/**', 'backend/**', 'tools/p12/**', '.github/workflows/ci.yml']
   pull_request:
     paths:
@@ -64,7 +64,9 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
+          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
              { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts assets/ android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt android/app/src/androidTest/java/ru/krapiva/app/pets/PetAcceptanceTest.kt; }; then
             echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
@@ -94,7 +96,7 @@ jobs:
     needs: changed-components
     if: needs.changed-components.outputs.android == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.ref_name == 'p13.1/ux-rework' && 35 || 20 }}
+    timeout-minutes: ${{ (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && 35 || 20 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -242,7 +244,7 @@ jobs:
         id: fixture
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
       - name: Publish and edit a check-in in the real Android diary
-        if: github.ref_name == 'p13.1/ux-rework'
+        if: github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish'
         working-directory: android
         run: |
           set -o pipefail
@@ -271,7 +273,7 @@ jobs:
               -e class 'ru.krapiva.app.social.SocialIntegrationTest#contextualHintsSupportBothThemesDismissalAndReplay' \
               "$runner" | tee ../work/p12-7-android-result.txt
             grep -Fq 'OK (1 test)' ../work/p12-7-android-result.txt
-          elif [ "$GITHUB_REF_NAME" = p13.1/ux-rework ]; then
+          elif [[ "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
             adb shell pm clear ru.krapiva.app.debug
             adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P3AcceptanceSuite \
               -e notClass 'ru.krapiva.app.diary.DiaryIntegrationTest#publishesBottleCheckinAndRefreshesTheEditedRatingChart' \
@@ -308,18 +310,28 @@ jobs:
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
-      - name: P13.1 visual acceptance on the real test API
+      - name: Capture the Android visual walkthrough on the isolated API
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && needs.changed-components.outputs.p131_visual == 'true' }}
         run: |
+          set -o pipefail
           node --env-file=.env backend/dist/src/operations/pet-content.js assets/pets/items/catalog.json
           (cd backend && node --env-file=../.env dist/src/operations/p13-venue-seed.js && node --env-file=../.env dist/src/operations/p13-zagovor-seed.js)
           adb push work/p4-android.json /data/local/tmp/p131-evidence.json
           adb shell wm size 640x1280
           adb shell wm density 320
           trap 'adb shell wm size reset; adb shell wm density reset' EXIT
-          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true \
-            -e p131Dark true \
-            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-visual-result.txt
+          package=ru.krapiva.app.debug
+          runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
+              -e p131Visual true "$runner" | tee work/p131-visual-light-result.txt
+            grep -Fq 'OK (1 test)' work/p131-visual-light-result.txt
+            for location in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
+              adb shell pm clear-permission-flags "$package" "android.permission.$location" user-set user-fixed
+            done
+          fi
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
+            -e p131Visual true -e p131Dark true "$runner" | tee work/p131-visual-result.txt
           grep -Fq 'OK (1 test)' work/p131-visual-result.txt
       - name: Real emulator tilt changes the rendered liquid surface
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
