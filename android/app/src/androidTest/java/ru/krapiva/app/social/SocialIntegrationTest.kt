@@ -479,7 +479,9 @@ class SocialIntegrationTest {
             discussion.performClick()
             ready(model)
             assertEquals(oldest, model.state.value.data?.getString("id"))
-            assertTrue(androidx.test.uiautomator.UiDevice.getInstance(instrumentation).pressBack())
+            // UiAutomator's return value depends on a window accessibility event. The
+            // destination and restored scroll position verify the in-app Back action.
+            androidx.test.uiautomator.UiDevice.getInstance(instrumentation).pressBack()
             compose.waitUntil(20_000) { model.state.value.page == SocialPage.FEED && !model.state.value.busy }
             ready(model)
             assertEquals(22, model.state.value.items.size)
