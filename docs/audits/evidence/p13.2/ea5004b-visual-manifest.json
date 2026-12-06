@@ -1,0 +1,341 @@
+{
+  "sourceCommit": "ea5004b6d3e91396840e10799c167e05e681791e",
+  "run": 47671928931,
+  "job": 146160764617,
+  "originalPngs": {
+    "light": [
+      {
+        "path": "KraPivaP3/p131-after-breweries.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "eedf81f04fc471353662a9bdd70181aeefb7268facb32cbe6a4efb2e9ef3a0a8"
+      },
+      {
+        "path": "KraPivaP3/p131-after-catalog.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "70444fb10a3f8b9bb6dba8decaf7f59921e17627f603a6ca59f981371ebec834"
+      },
+      {
+        "path": "KraPivaP3/p131-after-friends.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "39ddc6fc5df7a8ede28b0f056b57bcc9dbfad0de6d28f26c54fcf6f720af2cd2"
+      },
+      {
+        "path": "KraPivaP3/p131-after-home.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "93684d5885d547f521944f0ae313226d8eafb1d1e02ef05cd3e876d5c3c9658f"
+      },
+      {
+        "path": "KraPivaP3/p131-after-map-city.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "53b04c01841e5f57f2bd36943ef72035b9e306887cdef13ac1579d019a591341"
+      },
+      {
+        "path": "KraPivaP3/p131-after-map-list.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "65bbe7c152d1a9aed8d65d8ca7d577147f1fe917b901ed46f6817a08aa684fd8"
+      },
+      {
+        "path": "KraPivaP3/p131-after-map-welcome.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "478528d3ab8436b8e436eafd9c9a9386258ab68e7f2697ad67c47d49ab9d40b3"
+      },
+      {
+        "path": "KraPivaP3/p131-after-pet-rewards.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "053c0953e25bd29f2da33c354f4abef4b3f08d6c2e74ae2b5417b1d05a966453"
+      },
+      {
+        "path": "KraPivaP3/p131-after-pet-room.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "55f34e1b4506708d7f30ef72dfaca99137c7042efb48c048486dc30d4b8a2164"
+      },
+      {
+        "path": "KraPivaP3/p131-after-pet-share.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "cecfd5d15150daa185681c549f18ba8fbd74af55640d73d66bbb457f3e57d17d"
+      },
+      {
+        "path": "KraPivaP3/p131-after-pet-shop.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "159b2a7d2cb13f05093d11c7b9ee62250ebcffb04386e64c77f6d3e27c232e5b"
+      },
+      {
+        "path": "KraPivaP3/p131-after-pet-wardrobe.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "9d8ed124a4b200c27b04bea27fef1426b48bb8cc56c198a7ba1ab7bac869946f"
+      },
+      {
+        "path": "KraPivaP3/p131-after-position.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "097cd8c223661b1d05cf5256ec4a38738928ac089e45b137e4a363e9a760daa1"
+      },
+      {
+        "path": "KraPivaP3/p131-after-profile-dark.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "2bbcf566a9794e773af01a5f441bf921fc9737e03d4a4cd9bfe4a34c08c5281d"
+      },
+      {
+        "path": "KraPivaP3/p131-after-profile-light.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "ccf63861a5b4d3f13c74e58b5ff47b696ed890b76b21d69e13ce955d2a545d9b"
+      },
+      {
+        "path": "KraPivaP3/p131-after-proposal.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "bb3b117a0246dc2a9c32564a8d12138c46176f3513bd83dc239a6ae0df42e48c"
+      },
+      {
+        "path": "KraPivaP3/p131-after-statistics.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "fa247973cece4abecdc2b6175e38092fa16baec43af20fd02b8f4f550981cf56"
+      },
+      {
+        "path": "KraPivaP3/p131-after-subscriptions.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "4c37eddc783de19fd9876629f8282efc2c9fce7bd306ff914f282d0fc86955c4"
+      },
+      {
+        "path": "KraPivaP3/p131-after-venue.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "9a8242e5ca0e686445bd84cc6bb68d0211f98a0e2cee496ac571c69bb1ca295d"
+      },
+      {
+        "path": "KraPivaP3/p131-after-wishlist.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "fc6b2d704993fad5bed730aad5cdf6164d836a2736c6e0fd3a117e65e2411022"
+      }
+    ],
+    "dark": [
+      {
+        "path": "KraPivaP3/p131-after-dark-breweries.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "461099ba178123ddfbbec9008ee58f6b65c1008a92ca671f41d5f3bc5a8cdb2f"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-catalog.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "7aee4847e675d9b21ff2a70311373245f6e1bb94ddce0e032cb38729548eca2c"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-friends.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "e40fe83ac6543a03a6cf028dbbf466777ac446b481d4d85827a6b0fa60567a16"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-home.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "25547a8dbb4963aeda2a9b62614a6cd1e429ddc73548b332a299c6a05547d23e"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-map-city.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "3e31f3aae9a0ec185af0cb947666a6a2290fddc48a644e1402a5a2dbb74c9c4e"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-map-list.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "402dd46bd5e53b1bd510c31de73ce808d5812a72b771314de0868abd624d2eab"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-map-welcome.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "c029932821ba2fd45dcb70b64ed61c5eb6b60fc3d650052a01e4ccc4648efaa5"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-pet-rewards.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "91b493053da12be65a1771eae76ef5626d222005de65ef8aa98353e67b241229"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-pet-room.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "5a94db02d33533931e834a12a48b66becf993143c42db751ee0f57bca00bccad"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-pet-share.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "97f200e5424a3a08113bcfae8d2071ef9dbb79e6e3f010e524f5bf8f380e4c70"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-pet-shop.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "7b72eb09aef0d3374a584ba52711c508c5471a51c543425651382f4b671268d7"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-pet-wardrobe.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "2c28387c2be330c92d830ac4cd0bdf1d003651c7cba0612a348efb7f376234eb"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-position.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "f0e2dcc48133061821ff515055ea42c1ecf800f79766c9643ce07fdfb47f36c7"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-profile.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "2353ed6bf9e5afb49df191219481c17fad89f0b99429226320f24c6e6f0515d5"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-proposal.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "91cf7bbf12031f37165db2a974698eb288249e25680798d3e1d72d490ad0cbef"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-statistics.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "4f00fbe63ac1fafb576d1f67c4ea8f650ea573a73221c6779d259c3cf4024f2f"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-subscriptions.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "9285900de30174f7941fce1479f71cb7f3170a6cb65162080b17397521f0ebb8"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-venue.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "37605a0b8a035ef4a87c7dde5a9d78d4138f3b1a7e5e3053710f529a88ba743e"
+      },
+      {
+        "path": "KraPivaP3/p131-after-dark-wishlist.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "c49f1606215aa1cf6b2c27358b4d436390460c5650bd980d8758060d06f07e31"
+      }
+    ],
+    "home": [
+      {
+        "path": "KraPivaP3/p61-home-dark.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "fc463e2ac8951f89404b56b1a94b8b49c561d1de3aab4592c693bfea36febf27"
+      },
+      {
+        "path": "KraPivaP3/p61-home-light.png",
+        "dimensions": [
+          640,
+          1280
+        ],
+        "sha256": "ffb4263d50a50990a7f52cdc6a93f178e74e32330d5c744b5d7502ea825fcca1"
+      }
+    ]
+  }
+}
