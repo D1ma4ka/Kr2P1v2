@@ -72,6 +72,8 @@ class HomeIntegrationTest {
             compose.waitUntil(15_000) { !home.state.value.loading }
             assertNull(home.state.value.error)
             assertNull(home.state.value.socialError)
+            assertEquals(fixture.getString("ownCheckinId"), home.state.value.latest?.getString("id"))
+            assertEquals(fixture.getString("friendCheckinId"), home.state.value.feed?.getString("id"))
             TestEvidence.screenshot("p132-home-$width-$fontScale-$theme.png") { frame ->
                 (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == (theme == "dark")
             }

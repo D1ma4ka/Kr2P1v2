@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -79,6 +80,18 @@ class CatalogRetentionTest {
         compose.onNodeWithTag("nav-HOME").performClick()
         compose.onNodeWithTag("nav-CATALOG").performClick()
         compose.onNodeWithText(name).assertIsDisplayed()
+        val history = "История и недавние"
+        results.performScrollToNode(hasText(history))
+        compose.onNodeWithText(history).performScrollTo().performClick()
+        compose.onNodeWithText("Очистить историю поиска и просмотров").performScrollTo().performClick()
+        compose.waitUntil(15_000) {
+            catalog.state.value.let { !it.busy && it.queries.isEmpty() && it.recent.isEmpty() && it.appliedFilters.q.isEmpty() }
+        }
+        assertNull(catalog.state.value.error)
+        val savedHistory = runBlocking { catalog.repository.history.read() }
+        assertEquals(0, savedHistory.getJSONArray("queries").length())
+        assertEquals(0, savedHistory.getJSONArray("recent").length())
+        assertEquals("", savedHistory.getJSONObject("filters").getString("q"))
         val store = AccountStore(instrumentation.targetContext)
         try {
             assertNotNull(store.cachedCatalog(user,"v1/positions/${fixture.getString("positionId")}"))
