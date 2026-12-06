@@ -21,6 +21,8 @@
 
 Каждый APK проверен `zipalign -c -P 16 4`, `aapt dump badging`, `apksigner verify` и `unzip -tq`. Bundletool 1.18.3 проверил AAB. В его архиве подтверждены четыре ABI, библиотеки MapKit и ресурсы пяти питомцев. `sha256sum -c SHA256SUMS.txt` прошёл для пяти пакетов и двух файлов метаданных. Адрес сборок `https://example.invalid`, пакет `ru.krapiva.app`, `versionCode=6`, `versionName=0.1.0-p13.2`. SHA-256 QA-сертификата `2451be858a05337559b75ece343ab8d641f9efff409c98110e995061440a1736`.
 
+Конфигурация AAB задаёт `PAGE_ALIGNMENT_16K`. Во всех ELF-библиотеках `arm64-v8a` и `x86_64` сегменты загрузки выровнены на 16 КиБ. В 32-разрядных `armeabi-v7a` и `x86` библиотека MapKit использует выравнивание на 4 КиБ. Это статическая проверка файлов.
+
 Независимая сборка CI на том же `6c29f5e` дала те же SHA-256 для всех четырёх APK до подписания. SHA-256 неподписанного x86_64 APK — `ffed796db6a9301e268052b66e6afa6e0ad9b9ce7d7c4a786d7586b75e551baa`. Размеры AAB совпадают. SHA-256 CI и локального AAB различаются. Встроенное поле AGP `version-control-info.textproto` содержит `NO_SUPPORTED_VCS_FOUND`. Происхождение фиксируют Git checkout, дерево исходников, журнал сборки и `SOURCE_COMMIT.txt`. [Сборка и контрольные суммы CI](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47699191671/job/146241767564)
 
 На программном эмуляторе Cloud подтверждён установленный файл с SHA-256 локального подписанного x86_64 APK. `am start -W` вернул `Status: ok` для MainActivity. Диалог ANR системного интерфейса перекрыл контрольный кадр. Визуальный запуск и время оцениваются по Android 35 в GitHub Actions.
