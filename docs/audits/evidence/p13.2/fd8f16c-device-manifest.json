@@ -1,0 +1,170 @@
+[
+  {
+    "path": "KraPivaP3/p105-starter_bottle-dark.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "d1e887dcd7a23ea5f2144fa90f890487b0d2c0f778df629e1484dcf41d4ae1da"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_bottle-light.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "1502cf970e6df49e1401ff80bf2da09066849b452d02d8eca64f53be854f47e6"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_cap-dark.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "5c9438c6dce4fd3db3f3e8827e8f76226a0cd66246b53e1a272bb9d0445c79ec"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_cap-light.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "459abd90909d8e2132cbe2f9f14d8e7b43066a50e2d6dd52b3fa0bc661c157f0"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_hop-dark.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "f173d198c960ea596ad4f3615e692d80479d712e0d0a3b165b5d18ee2868f0ed"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_hop-light.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "4615803dfdc704ac0889dab11f1f0d77b957d78891776e361fc85f1c5bb6576a"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_nettle-dark.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "904912ef3178d74de811146fac54469f291e1e7a3cae7a51fea8aca1eecee052"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_nettle-light.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "dd83dbcab46c0143d37bc4df1d456fbffe5bf5f7f0455cf4008f9d50d32b0443"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_tap-dark.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "92369c72f70b3ccc12852e88633cba51f1a4833204874810ec870db39b928dd6"
+  },
+  {
+    "path": "KraPivaP3/p105-starter_tap-light.png",
+    "dimensions": [
+      824,
+      1760
+    ],
+    "sha256": "ce4c20f67b04f18c2a12a93ff58e45e15ac6c27baac54705401e8ca1be50c15f"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-dark-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "35942abcaed8e4064a2171c9a59dffd8c7ad5bcbc6c975f706cd6b15a14ce892"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-dark-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "a7e56f617230b0159aa1b1840c95f99502ac9d58e34a778c94a9cd35e52ef396"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-launch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "903dea43a23aed0ef9e1f0fc5c0df56f12e71d6ff94dc690cbd28852b4f36a21"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-light-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "09ab8c390b66fa884976c4d3ccb07d4a0d08deebf34c6aef491640d6454607a3"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-light-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "4eca49272828d152bdfe795e59aafbbe4516bede616289137761c59ea3fc5b83"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-dark-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "e7499163b5e69134962e038fa00771016af25486a2b5ea2cb8dc18a2b1b53bc2"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-dark-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "5b380c59aeb803dbd6260bc8c926b38a27cddd6103737fe150887645538b9fe8"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-launch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "d9c546b3f1c495b3b2838e6c22152dcef194838fcea4ef8b5527da0fa507716e"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-light-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "8c8a6be6157fc8d6c4d9a896a51840f78fdc94365f0563a418fa56e3219c10d2"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-light-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "d9c546b3f1c495b3b2838e6c22152dcef194838fcea4ef8b5527da0fa507716e"
+  },
+  {
+    "path": "p131-release-welcome.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "53300d8caafb20f78c89a716c6878d0a471f65321298c5dd6635ac0163418211"
+  }
+]
