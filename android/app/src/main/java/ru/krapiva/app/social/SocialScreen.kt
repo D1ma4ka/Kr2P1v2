@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,6 +59,23 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         FeedScope.FRIENDS -> friendsFeedScroll
         FeedScope.SUBSCRIPTIONS -> subscriptionsFeedScroll
     }
+    var returnIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var returnOffset by rememberSaveable { mutableIntStateOf(0) }
+    var returningToFeed by rememberSaveable { mutableStateOf(false) }
+    fun openSocialDetail(page: SocialPage, target: String) {
+        if (state.page == SocialPage.FEED) {
+            returnIndex = feedScroll.firstVisibleItemIndex
+            returnOffset = feedScroll.firstVisibleItemScrollOffset
+        }
+        model.open(page, target)
+    }
+    LaunchedEffect(state.page, state.busy, returningToFeed) {
+        if (returningToFeed && state.page == SocialPage.FEED && !state.busy) {
+            if (state.items.isNotEmpty()) feedScroll.scrollToItem(returnIndex, returnOffset)
+            returnIndex = -1
+            returningToFeed = false
+        }
+    }
     LaunchedEffect(model, request) { model.entry(request, initialTarget, initialPage) }
     DisposableEffect(owner,model) {
         var catchUp = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -72,7 +90,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
     val back = {
-        if (!model.back()) when {
+        if (model.back()) {
+            returningToFeed = returnIndex >= 0 && model.state.value.page == SocialPage.FEED
+        } else when {
             onExitEntry != null -> onExitEntry()
             state.page == SocialPage.FEED -> onHome()
             state.page == SocialPage.TASTE -> model.leaveTaste()
@@ -178,7 +198,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> if (item.has("organizationId")) {
                             ru.krapiva.app.organizations.OrganizationPublication(api, item, onVenue, onPosition, expired, onBrewery)
-                        } else SocialCheckin(item,api,state.revision,!state.busy,{ model.open(SocialPage.PROFILE,item.getString("userId")) },{ model.open(SocialPage.DETAIL,item.getString("id")) },{ model.react(item.getString("id"), it) }, { model.open(SocialPage.PROFILE, it) })
+                        } else SocialCheckin(item,api,state.revision,!state.busy,{ openSocialDetail(SocialPage.PROFILE,item.getString("userId")) },{ openSocialDetail(SocialPage.DETAIL,item.getString("id")) },{ model.react(item.getString("id"), it) }, { openSocialDetail(SocialPage.PROFILE, it) })
                         SocialPage.DETAIL -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let {" · @$it"} ?: ""),style = MaterialTheme.typography.titleMedium)
                             if(state.data?.text("visibility")=="public")ru.krapiva.app.moderation.ReportAction(api,"comment",item.getString("id"),expired)

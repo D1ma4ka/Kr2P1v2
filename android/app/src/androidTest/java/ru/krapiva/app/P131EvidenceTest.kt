@@ -55,10 +55,11 @@ class P131EvidenceTest {
         compose.runOnIdle { model.login(credentials.getString("email"), credentials.getString("password")) }
         compose.waitUntil(90_000) { !model.state.value.busy && model.state.value.profile != null }
 
-        runBlocking {
-            if (model.api.json("v1/pets/state").optJSONObject("pet") == null) {
-                model.api.json("v1/pets/adopt", "POST", JSONObject().put("definitionId", "starter_nettle").put("name", "Крапивка"))
-            }
+        val petName = runBlocking {
+            val existing = model.api.json("v1/pets/state").optJSONObject("pet")
+            val pet = existing ?: model.api.json("v1/pets/adopt", "POST",
+                JSONObject().put("definitionId", "starter_nettle").put("name", "Крапивка")).getJSONObject("pet")
+            pet.getString("name")
         }
         context.getSharedPreferences("places_intro", 0).edit().remove("seen").apply()
         fun navigate(screen: AccountScreen) = compose.runOnIdle { model.navigate(screen) }
@@ -235,7 +236,7 @@ class P131EvidenceTest {
         }
         capture("pet") {
             navigate(AccountScreen.PETS)
-            wait("Крапивка")
+            wait(petName)
             shot("pet-room")
             compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Магазин"))
             tap("Магазин")
