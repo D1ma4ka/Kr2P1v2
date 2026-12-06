@@ -99,6 +99,7 @@ jobs:
       - name: Whitespace in authored files (original handoffs verified by SHA above)
         run: git diff --check ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD -- . ':!docs/TECHNICAL_SPECIFICATION.md' ':!docs/handoff/v1.0/**' ':!docs/handoff/v1.3/**' ':!docs/handoff/CODEX_MASTER_PROMPT.md' ':!docs/handoff/README_START_HERE.md'
   android:
+    name: ${{ github.ref_name == 'p13.2/final-polish' && format('android ({0})', matrix.focus) || 'android' }}
     needs: changed-components
     if: needs.changed-components.outputs.android == 'true'
     strategy:
