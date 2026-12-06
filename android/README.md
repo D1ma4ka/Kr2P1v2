@@ -30,10 +30,11 @@ Package `ru.krapiva.app.debug`, version `0.1.0-p5`. APK и debug signing keys
 Сборка использует SDK 36. Параметр `KRAPIVA_PROD_API_BASE_URL` должен указывать на HTTPS API. Для отображения тайлов нужен ключ `MAPKIT_API_KEY` для пакета приложения.
 
 ```sh
-./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease bundleRelease
+./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease
+./gradlew --no-daemon bundleRelease
 ```
 
-APK создаются отдельно для `arm64-v8a`, `armeabi-v7a`, `x86_64` и `x86` в `app/build/outputs/apk/release/`. AAB содержит все поддерживаемые ABI. R8 и Resource Shrinking включены в Release. Сборка выпускает APK и AAB без подписи. Используйте действующий ключ выпуска для обновления установленной версии.
+APK создаются отдельно для `arm64-v8a`, `armeabi-v7a`, `x86_64` и `x86` в `app/build/outputs/apk/release/`. AAB собирается отдельной командой без `krapivaSplitApks` и содержит все поддерживаемые ABI. R8 и Resource Shrinking включены в Release. Сборка выпускает APK и AAB без подписи. Используйте действующий ключ выпуска для обновления установленной версии.
 
 ## Настоящий локальный API
 

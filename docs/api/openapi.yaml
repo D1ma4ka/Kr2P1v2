@@ -9924,7 +9924,6 @@ paths:
                                 - rating
                                 - popular
                                 - relevance
-                          required: []
                         version:
                           type: integer
                           minimum: 1
@@ -10244,7 +10243,6 @@ paths:
                         - rating
                         - popular
                         - relevance
-                  required: []
                 version:
                   type: integer
                   minimum: 1
@@ -10339,7 +10337,6 @@ paths:
                           - rating
                           - popular
                           - relevance
-                    required: []
                   version:
                     type: integer
                     minimum: 1
@@ -10910,7 +10907,6 @@ paths:
                                 - rating
                                 - popular
                                 - relevance
-                          required: []
                       required:
                         - title
                         - reason

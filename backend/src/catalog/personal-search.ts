@@ -11,7 +11,7 @@ import {catalogFilters} from './schemas.js';
 
 type Filters=Omit<CatalogQuery,'limit'|'cursor'>;
 interface SaveFilter {name:string;filters:Filters;version?:number;}
-const filterSchema=s.object(catalogFilters,[]);
+const filterSchema={type:'object',additionalProperties:false,properties:catalogFilters};
 const name={type:'string',minLength:1,maxLength:80,pattern:'\\S'};
 const saved=s.object({id:s.uuid,name,filters:filterSchema,version:s.version});
 const columns='id,name,filters,version';
