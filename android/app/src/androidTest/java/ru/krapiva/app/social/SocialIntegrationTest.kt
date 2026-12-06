@@ -297,6 +297,7 @@ class SocialIntegrationTest {
             checkHint("catalog", "Ищи по названию или открой фильтры по стилю и пивоварне.", "Фильтры") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG)
             }
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.CAMERA)
             checkHint("scanner", "Без камеры введи цифры штрихкода в поле ниже.", "Сканер штрихкода", model::openScanner)
             val editorPosition = runBlocking { model.api.json("v1/positions/${fixture.getString("positionId")}") }
             checkHint("editor", "Оценка необязательна. Для незаконченной записи доступна кнопка «Сохранить черновик на устройстве».",

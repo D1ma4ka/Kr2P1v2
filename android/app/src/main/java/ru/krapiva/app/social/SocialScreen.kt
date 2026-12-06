@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.platform.testTag
@@ -25,6 +26,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.ProfileLinks
@@ -47,6 +50,14 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     val state by model.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val savedLists = rememberSaveableStateHolder()
+    val allFeedScroll = rememberLazyListState()
+    val friendsFeedScroll = rememberLazyListState()
+    val subscriptionsFeedScroll = rememberLazyListState()
+    val feedScroll = when (state.feedScope) {
+        FeedScope.ALL -> allFeedScroll
+        FeedScope.FRIENDS -> friendsFeedScroll
+        FeedScope.SUBSCRIPTIONS -> subscriptionsFeedScroll
+    }
     LaunchedEffect(model, request) { model.entry(request, initialTarget, initialPage) }
     DisposableEffect(owner,model) {
         var catchUp = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -85,7 +96,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             val list: @Composable () -> Unit = {
                 if (!state.busy || state.data != null || state.items.isNotEmpty()) {
                     savedLists.SaveableStateProvider("${state.page.name}:${state.target.orEmpty()}:${state.feedScope.name}") {
-            LazyColumn(Modifier.fillMaxSize().testTag("social-content"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val scroll = if (state.page == SocialPage.FEED) feedScroll else rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize().testTag("social-content"), state = scroll,
+                contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина";SocialPage.TASTE -> "Наши вкусы" }) }
                 item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
                 state.error?.let { error -> item {
@@ -264,15 +277,32 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
 }
 @Composable private fun SocialPhoto(api: AccountApi,id: String,label: String,cover: Boolean = false) {
     var full by remember(id) { mutableStateOf(false) }
-    var loading by remember(id) { mutableStateOf(true) }
-    val result by produceState<ByteArray?>(null,id,full) {
-        value = null;loading = true
-        try { value = api.bytes("v1/media/$id" + if(full)"" else "?size=thumbnail") }
-        catch(e: Exception) { if(e is CancellationException) throw e }
-        finally { loading = false }
+    ClubPhoto(api, id, label, Modifier.fillMaxWidth().height(if (cover) 160.dp else 220.dp)
+        .clickable(onClickLabel = "Открыть фото") { full = true })
+    if (!full) return
+
+    var failed by remember(id) { mutableStateOf(false) }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, api, id) {
+        try {
+            val bytes = api.bytes("v1/media/$id")
+            value = withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            failed = value == null
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            failed = true
+        }
     }
-    val bitmap = remember(result) { result?.let { BitmapFactory.decodeByteArray(it,0,it.size) } }
-    if(bitmap == null) Text(if(loading)"Загрузка фото…" else "Фото недоступно. Обновите страницу.",color = KraPivaColors.Muted)
-    else Image(bitmap.asImageBitmap(),label,Modifier.fillMaxWidth().height(if(cover)160.dp else 220.dp).clip(ClubTokens.ControlShape).clickable { full = true },contentScale = ContentScale.Crop)
-    if(full) AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { full = false },text = { bitmap?.let { Image(it.asImageBitmap(),"Просмотр фото",Modifier.fillMaxWidth().heightIn(max = 420.dp),contentScale = ContentScale.Fit) } },confirmButton = { TextButton({ full = false }) { Text("Закрыть") } })
+    AlertDialog(
+        containerColor = KraPivaColors.Surface,
+        onDismissRequest = { full = false },
+        text = {
+            val photo = bitmap
+            if (photo != null) {
+                Image(photo.asImageBitmap(), "Просмотр фото", Modifier.fillMaxWidth().heightIn(max = 420.dp), contentScale = ContentScale.Fit)
+            } else {
+                Text(if (failed) "Фото недоступно. Обновите страницу." else "Загрузка фото…")
+            }
+        },
+        confirmButton = { TextButton({ full = false }) { Text("Закрыть") } },
+    )
 }

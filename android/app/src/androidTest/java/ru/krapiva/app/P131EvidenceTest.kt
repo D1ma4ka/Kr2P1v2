@@ -173,6 +173,9 @@ class P131EvidenceTest {
             shot("catalog")
             if (!before) {
                 tap("Пивоварни")
+                wait("Поиск по названию")
+                compose.onNodeWithText("Поиск по названию").performTextReplacement("ZAGOVOR")
+                tap("Найти")
                 wait("ZAGOVOR Brewery")
                 shot("breweries")
                 tap("Список желаний")
