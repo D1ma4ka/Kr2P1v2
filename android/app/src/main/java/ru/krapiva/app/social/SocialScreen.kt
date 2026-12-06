@@ -40,8 +40,8 @@ import ru.krapiva.app.diary.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null) {
-    val model = providedModel ?: viewModel<SocialViewModel>(key = "social-$userId",factory = object: ViewModelProvider.Factory {
+fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null, feedTab: Boolean = false, onExitEntry: (() -> Unit)? = null) {
+    val model = providedModel ?: viewModel<SocialViewModel>(key = if (feedTab) "feed-$userId" else "social-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = SocialViewModel(api,expired) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
@@ -61,9 +61,10 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
     val back = {
-        if (!model.back()) when (state.page) {
-            SocialPage.FEED -> onHome()
-            SocialPage.TASTE -> model.leaveTaste()
+        if (!model.back()) when {
+            onExitEntry != null -> onExitEntry()
+            state.page == SocialPage.FEED -> onHome()
+            state.page == SocialPage.TASTE -> model.leaveTaste()
             else -> model.open(SocialPage.FEED)
         }
     }

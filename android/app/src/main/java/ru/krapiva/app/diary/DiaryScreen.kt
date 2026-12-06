@@ -41,8 +41,8 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.*
 
 @Composable
-fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}, initialFilters: DiaryFilters = DiaryFilters(), returnToProfile: Boolean = false, onExitEntry: (() -> Unit)? = null) {
-    val model = providedModel ?: viewModel<DiaryViewModel>(key = "diary-$userId",factory = object: ViewModelProvider.Factory {
+fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position: JSONObject?,upload: suspend (Uri) -> String,onProfile: () -> Unit,onCatalog: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,providedModel: DiaryViewModel? = null,onSocial: (String?) -> Unit = {}, onHome: () -> Unit = onProfile, bottomBar: @Composable ((() -> Unit) -> Unit) -> Unit = {},venue: JSONObject?=null,onVenue: (String)->Unit={},onBadges: ()->Unit={},onPlaces: ()->Unit={}, returnFromMenu: (() -> Unit)? = null, onSocialProfile: (String) -> Unit = {}, initialFilters: DiaryFilters = DiaryFilters(), returnToProfile: Boolean = false, onExitEntry: (() -> Unit)? = null, diaryTab: Boolean = false) {
+    val model = providedModel ?: viewModel<DiaryViewModel>(key = if (diaryTab) "diary-tab-$userId" else "diary-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = DiaryViewModel(api,upload,expired) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
@@ -86,8 +86,8 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
         } else if (returnFromMenu != null) returnFromMenu()
         else if (state.page == DiaryPage.DETAIL && model.backFromDetail()) Unit
         else if (returnToProfile && state.page.name == entry) onProfile()
-        else if (onExitEntry != null && (state.page == DiaryPage.DETAIL && entry.startsWith("detail:") ||
-                state.page == DiaryPage.PICK && entry == "new" || state.page == DiaryPage.NOTIFICATIONS && entry == "NOTIFICATIONS")) onExitEntry()
+        else if (onExitEntry != null && (state.page.name == entry ||
+                state.page == DiaryPage.DETAIL && entry.startsWith("detail:") || state.page == DiaryPage.PICK && entry == "new")) onExitEntry()
         else if (state.page == DiaryPage.HOME) onHome()
         else model.open(DiaryPage.HOME)
     }

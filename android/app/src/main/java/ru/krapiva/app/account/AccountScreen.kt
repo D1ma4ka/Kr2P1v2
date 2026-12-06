@@ -362,19 +362,39 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
         return
     }
     if (state.screen == AccountScreen.SOCIAL && authenticated) {
+        val shortcut = model.socialReturn != null
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            savedScreens.SaveableStateProvider("social-$owner") {
-            ru.krapiva.app.social.SocialApp(model.api,state.profile!!.getString("userId"),model::openHome,{ model.navigate(AccountScreen.PROFILE) },model::openPosition,model::sessionExpired,model.socialTargetId,model.socialRequest,initialPage = model.socialPage,bottomBar = { navigation { it() } },onCheckin = {model.openDiary("new")},onSettings = {model.navigate(AccountScreen.SETTINGS)},onVenue={model.openVenues(it)},onNotifications = {model.openDiary("NOTIFICATIONS")}, onInviteFriends = { invitationOpen = true }, onBrewery = model::openBrewery)
+            savedScreens.SaveableStateProvider("social-$owner-$shortcut") {
+                ru.krapiva.app.social.SocialApp(model.api, state.profile!!.getString("userId"), model::openHome,
+                    { model.navigate(AccountScreen.PROFILE) }, model::openPosition, model::sessionExpired,
+                    initialTarget = model.socialTargetId.takeIf { shortcut },
+                    request = if (shortcut) model.socialRequest else 0,
+                    initialPage = if (shortcut) model.socialPage else ru.krapiva.app.social.SocialPage.FEED,
+                    bottomBar = { navigation { it() } }, onCheckin = { model.openDiary("new") },
+                    onSettings = { model.navigate(AccountScreen.SETTINGS) }, onVenue = { model.openVenues(it) },
+                    onNotifications = { model.openDiary("NOTIFICATIONS") }, onInviteFriends = { invitationOpen = true },
+                    onBrewery = model::openBrewery, feedTab = !shortcut,
+                    onExitEntry = (model::returnFromSocial).takeIf { shortcut })
             }
         }
         return
     }
     if (state.screen == AccountScreen.DIARY && authenticated) {
+        val shortcut = model.diaryShortcut
         CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides model.catalogOwner) {
-            savedScreens.SaveableStateProvider("diary-$owner") {
-            ru.krapiva.app.diary.DiaryApp(model.api,state.profile!!.getString("userId"),model.diaryRequest,model.diaryEntry,model.diaryPosition,model::upload,
-                { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.CATALOG) },model::openPosition,model::sessionExpired,onSocial = model::openSocial,onHome = model::openHome,bottomBar = navigation,venue=model.diaryVenue,onVenue={model.openVenues(it)},onBadges={model.navigate(AccountScreen.BADGES)},onPlaces={model.openVenues()}, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu }, onSocialProfile = model::openSocialProfile,
-                initialFilters = model.diaryFilters, returnToProfile = model.diaryReturnToProfile, onExitEntry = model::returnFromDiary)
+            savedScreens.SaveableStateProvider("diary-$owner-$shortcut") {
+                ru.krapiva.app.diary.DiaryApp(model.api, state.profile!!.getString("userId"),
+                    if (shortcut) model.diaryRequest else 0, if (shortcut) model.diaryEntry else "DIARY",
+                    model.diaryPosition.takeIf { shortcut }, model::upload,
+                    { model.navigate(AccountScreen.PROFILE) }, { model.navigate(AccountScreen.CATALOG) },
+                    model::openPosition, model::sessionExpired, onSocial = model::openSocial,
+                    onHome = model::openHome, bottomBar = navigation, venue = model.diaryVenue.takeIf { shortcut },
+                    onVenue = { model.openVenues(it) }, onBadges = { model.navigate(AccountScreen.BADGES) },
+                    onPlaces = { model.openVenues() }, returnFromMenu = (model::returnToMenu).takeIf { model.diaryReturnsToMenu },
+                    onSocialProfile = model::openSocialProfile,
+                    initialFilters = if (shortcut) model.diaryFilters else ru.krapiva.app.diary.DiaryFilters(),
+                    returnToProfile = shortcut && model.diaryReturnToProfile,
+                    onExitEntry = (model::returnFromDiary).takeIf { shortcut }, diaryTab = !shortcut)
             }
         }
         return

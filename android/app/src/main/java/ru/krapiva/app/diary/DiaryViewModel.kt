@@ -63,6 +63,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
     private var requestGeneration = 0
     private var requestJob: Job? = null
     private var lastRequest = -1
+    private var loadedDiaryRevision = -1L
     private var beforeDetail: Pair<DiaryState, Long>? = null
     var editorSnapshot: JSONObject? = null
     private val draftLogin = api.sessionIdentity()
@@ -85,7 +86,11 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         } finally { if(generation==requestGeneration)mutable.value = mutable.value.copy(busy = false) } }
     }
     fun entry(token: Int,page: String,position: JSONObject?,venue: JSONObject?=null,filters: DiaryFilters = DiaryFilters()) {
-        if(token == lastRequest) return
+        if (token == lastRequest) {
+            if (loadedDiaryRevision != api.diaryRevision &&
+                mutable.value.page in setOf(DiaryPage.HOME, DiaryPage.DIARY, DiaryPage.UNIQUE, DiaryPage.STATISTICS)) refresh()
+            return
+        }
         lastRequest = token
         beforeDetail = null
         if(page.startsWith("detail:")) detail(page.removePrefix("detail:"), retainList = false) else if(page == "new") new(position,venue) else open(runCatching { DiaryPage.valueOf(page) }.getOrDefault(DiaryPage.HOME), filters)
@@ -122,7 +127,9 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
             DiaryPage.PICK -> "v1/positions?q=${Uri.encode(old.pickerQuery)}&limit=20" + (if(more)old.next?.let { "&cursor=${Uri.encode(it)}" } ?: "" else "")
             DiaryPage.EDITOR, DiaryPage.DRAFTS, DiaryPage.COLLECTIONS, DiaryPage.TASTE, DiaryPage.DISCOVERY, DiaryPage.YEAR, DiaryPage.NOTIFICATIONS -> return
         }
+        val revision = api.diaryRevision
         val (data,offline) = api.catalogGet(path)
+        if (!more && !offline) loadedDiaryRevision = revision
         when(old.page) {
             DiaryPage.HOME -> {
                 val draftCount = runCatching { api.drafts(draftLogin).length() }.getOrDefault(0)

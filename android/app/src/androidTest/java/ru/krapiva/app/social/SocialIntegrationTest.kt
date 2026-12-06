@@ -489,6 +489,11 @@ class SocialIntegrationTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото в ленте").fetchSemanticsNodes().isNotEmpty() }
             TestEvidence.screenshot("p6-feed-photo.png")
             click("Обсуждение · 0");ready(model)
+            compose.onNodeWithText("Назад").performClick()
+            ready(model)
+            assertEquals(SocialPage.FEED, model.state.value.page)
+            compose.onNodeWithText("Обсуждение · 0").assertIsDisplayed().performClick()
+            ready(model)
             click("🍻 Тост");ready(model)
             click("Выбрать реакцию")
             TestEvidence.screenshot("p109-reaction-picker.png")
