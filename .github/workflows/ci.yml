@@ -308,8 +308,26 @@ jobs:
           node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
           exit "$result"
       - name: Cold process restores real authenticated profile
-        if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
+        if: ${{ !cancelled() && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
         run: python scripts/check_android_cold_start.py
+      - name: Exercise taste and training with their isolated server flags enabled
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          set_experience() {
+            docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v enabled="$1" <<'SQL'
+          UPDATE platform_settings SET taste_compatibility=:'enabled', experience_training=:'enabled' WHERE version=1;
+          SQL
+          }
+          trap 'set_experience false' EXIT
+          set_experience true
+          adb shell pm clear ru.krapiva.app.debug
+          suite=ru.krapiva.app.social.SocialIntegrationTest
+          scenarios="$suite#tasteComparisonRespectsSharingAndOpensDetails,$suite#trainingOffersPreferencesAfterConfirmationAndRemembersCompletion,$suite#contextualHintsSupportBothThemesDismissalAndReplay"
+          adb shell am instrument --user 0 -w -r -e class "$scenarios" -e tasteAcceptance true \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-experience-result.txt
+          grep -Fq 'OK (3 tests)' work/p132-experience-result.txt
+          if grep -Eq '^INSTRUMENTATION_STATUS_CODE: -[34]' work/p132-experience-result.txt; then exit 1; fi
       - name: Verify the Home request budget on Android
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
         run: |
@@ -478,6 +496,7 @@ jobs:
             work/p131-release-welcome.png
             work/p132-home-result.txt
             work/p132-home-requests.json
+            work/p132-experience-result.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
             work/p12-7-*.txt

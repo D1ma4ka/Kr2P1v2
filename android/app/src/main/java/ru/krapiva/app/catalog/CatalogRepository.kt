@@ -5,7 +5,7 @@ import ru.krapiva.app.account.AccountApi
 
 class CatalogRepository(private val api: AccountApi) {
     val history = CatalogHistory(api)
-    suspend fun read(path: String) = api.catalogGet(path)
+    suspend fun read(path: String, cancellableRead: Boolean = false) = api.catalogGet(path, cancellableRead)
     suspend fun lookup(code: String, kind: String, camera: Boolean = false) =
         api.json("v1/barcodes/lookup?code=${Uri.encode(code)}&kind=$kind" + if (camera) "&source=camera" else "")
     suspend fun propose(data: JSONObject) = api.json("v1/position-proposals", "POST", data)

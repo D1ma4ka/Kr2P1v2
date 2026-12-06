@@ -9,6 +9,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -21,12 +22,13 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
-private val readClient = OkHttpClient.Builder()
+private val searchClient = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(15, TimeUnit.SECONDS)
     .followRedirects(false)
     .followSslRedirects(false)
     .retryOnConnectionFailure(false)
+    .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
     .build()
 
 class ApiFailure(val status: Int, override val message: String, val code: String? = null) : Exception(message)
@@ -111,7 +113,7 @@ class AccountApi(private val store: AccountStore) {
                     if (requestId != null) header("Idempotency-Key", requestId)
                 }
                 .build()
-            val call = readClient.newCall(request)
+            val call = searchClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -128,11 +130,11 @@ class AccountApi(private val store: AccountStore) {
         }
 
     /** Retry only idempotent reads; writes remain single-shot to avoid duplicates. */
-    private suspend fun rawWithRetry(path: String, method: String, body: ByteArray?, contentType: String, token: String?, requestId: String? = null): ByteArray {
+    private suspend fun rawWithRetry(path: String, method: String, body: ByteArray?, contentType: String, token: String?, requestId: String? = null, cancellableRead: Boolean = false): ByteArray {
         var attempt = 0
         while (true) {
             try {
-                return if (body == null && method in setOf("GET", "HEAD")) read(path, method, token, requestId)
+                return if (cancellableRead && body == null && method == "GET") read(path, method, token, requestId)
                 else raw(path, method, body, contentType, token, requestId)
             } catch (error: java.io.IOException) {
                 if (method !in setOf("GET", "HEAD") || attempt >= 2) {
@@ -154,11 +156,11 @@ class AccountApi(private val store: AccountStore) {
             }
         }
     }
-    suspend fun bytes(path: String, method: String = "GET", body: ByteArray? = null, contentType: String = "application/json", secure: Boolean = true, requestId: String? = null): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun bytes(path: String, method: String = "GET", body: ByteArray? = null, contentType: String = "application/json", secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
         val initial = if (!secure) null else login ?: throw ApiFailure(401, "Требуется вход")
         val access = initial?.data?.getString("accessToken")
         val response = try {
-            rawWithRetry(path, method, body, contentType, access, requestId)
+            rawWithRetry(path, method, body, contentType, access, requestId, cancellableRead)
         } catch (error: ApiFailure) {
             if (error.status != 401 || initial == null) throw error
             val token = refreshMutex.withLock {
@@ -175,13 +177,13 @@ class AccountApi(private val store: AccountStore) {
                 }
             }
             requireSameLogin(initial.identity)
-            rawWithRetry(path, method, body, contentType, token, requestId)
+            rawWithRetry(path, method, body, contentType, token, requestId, cancellableRead)
         }
         if (initial != null) requireSameLogin(initial.identity)
         response
     }
-    suspend fun json(path: String, method: String = "GET", body: JSONObject? = null, secure: Boolean = true, requestId: String? = null): JSONObject {
-        val data = bytes(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), secure = secure, requestId = requestId)
+    suspend fun json(path: String, method: String = "GET", body: JSONObject? = null, secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): JSONObject {
+        val data = bytes(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), secure = secure, requestId = requestId, cancellableRead = cancellableRead)
         return if (data.isEmpty()) JSONObject() else JSONObject(String(data, Charsets.UTF_8))
     }
     suspend fun cachedCatalog(path: String, expectedOwner: String): JSONObject? = withContext(Dispatchers.IO) {
@@ -194,11 +196,11 @@ class AccountApi(private val store: AccountStore) {
             if (ownerId() == owner) store.cacheCatalog(owner, "v1/pets/state", data)
         }
     }
-    suspend fun catalogGet(path: String): Pair<JSONObject, Boolean> = withContext(Dispatchers.IO) {
+    suspend fun catalogGet(path: String, cancellableRead: Boolean = false): Pair<JSONObject, Boolean> = withContext(Dispatchers.IO) {
         val initial = login ?: throw ApiFailure(401, "Требуется вход")
         val user = initial.data.getString("userId")
         try {
-            val data = json(path)
+            val data = json(path, cancellableRead = cancellableRead)
             synchronized(sessionLock) {
                 requireSameLogin(initial.identity)
                 store.cacheCatalog(user, path, data)

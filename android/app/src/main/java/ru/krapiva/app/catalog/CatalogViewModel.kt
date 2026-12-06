@@ -220,7 +220,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             CatalogPage.BREWERY -> "v1/breweries/${old.detail!!.getString("id")}"
             else -> return
         }
-        val (data, offline) = repository.read(path)
+        val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages)
         currentCoroutineContext().ensureActive()
         if (old.page == CatalogPage.POSITIONS && !more && recordQuery) {
             repository.history.search(old.filters)
