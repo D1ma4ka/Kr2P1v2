@@ -1,0 +1,90 @@
+[
+  {
+    "path": "KraPivaP3/p132-system-gestural-dark-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "3249a773384a838a6736b0e90397c866ecc07a73c6cba878440af6a00b08fd6e"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-dark-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "cc4640e502d5835d8cc430a53ae072a4ee1439f13d1a64cef3057315d2648395"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-launch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "33ef86c498436809021344a6db793df309fedc6743068b861e648cf7890f2e3d"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-light-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "e8a202c9469512d70ad9b0341004920986bdabf55ff8dabdac0fc72da6c85792"
+  },
+  {
+    "path": "KraPivaP3/p132-system-gestural-light-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "33ef86c498436809021344a6db793df309fedc6743068b861e648cf7890f2e3d"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-dark-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "3288d964e5691d748b93c2dba5d1b521f9c6712de9afba29eea3065996de05b9"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-dark-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "3288d964e5691d748b93c2dba5d1b521f9c6712de9afba29eea3065996de05b9"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-launch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "715d12cdf6ac7478df08910c5663aca52f9d8a5cf6fae608ca92768193c43479"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-light-recreated.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "c8f557970e352d8ac19f39c664fb386db1f4aa23ec08d35b63f7b7dab380774c"
+  },
+  {
+    "path": "KraPivaP3/p132-system-threebutton-light-switch.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "715d12cdf6ac7478df08910c5663aca52f9d8a5cf6fae608ca92768193c43479"
+  },
+  {
+    "path": "p131-release-welcome.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "267ed5dfb53558d09e8f8b0a171ffeabecc71a71f04599febc88ffaa886c6386"
+  }
+]
