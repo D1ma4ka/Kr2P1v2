@@ -188,15 +188,22 @@ class P131EvidenceTest {
             shot("pet-shop")
             if (!before) {
                 tap("В комнату")
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Гардероб"))
                 tap("Гардероб")
                 wait("Гардероб")
                 shot("pet-wardrobe")
                 tap("В комнату")
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Партнёрские награды"))
                 tap("Партнёрские награды")
                 wait("Код события")
                 shot("pet-rewards")
+                tap("В комнату")
+                tap("Поделиться комнатой")
+                wait("Предпросмотр карточки")
+                compose.waitUntil(30_000) { compose.onAllNodes(hasText("Поделиться") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                shot("pet-share")
+                tap("Поделиться")
+                val chooser = By.res(Pattern.compile(".*:id/chooser_.*"))
+                check(device.wait(Until.hasObject(chooser), 15_000)) { "Android share sheet did not open" }
+                device.pressBack()
             }
         }
         check(failures.isEmpty()) { failures.joinToString("\n") }

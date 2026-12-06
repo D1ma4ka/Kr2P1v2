@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       android: ${{ steps.changes.outputs.android }}
+      android_release: ${{ steps.changes.outputs.android_release }}
       p12_diagnostics_only: ${{ steps.changes.outputs.p12_diagnostics_only }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -57,6 +58,9 @@ jobs:
             echo 'android=false' >> "$GITHUB_OUTPUT"
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
+            echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
   source-and-assets:
     runs-on: ubuntu-24.04
@@ -276,6 +280,9 @@ jobs:
           python tools/p12/acceptance-diagnostics.py || result=1
           node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
           exit "$result"
+      - name: Cold process restores real authenticated profile
+        if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
+        run: python scripts/check_android_cold_start.py
       - name: P13.1 visual acceptance on the real test API
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
         run: |
@@ -288,9 +295,6 @@ jobs:
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest -e p131Visual true \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-visual-result.txt
           grep -Fq 'OK (1 test)' work/p131-visual-result.txt
-      - name: Cold process restores real authenticated profile
-        if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
-        run: python scripts/check_android_cold_start.py
       - name: Real emulator tilt changes the rendered liquid surface
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: |
@@ -322,7 +326,7 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-baseline-result.txt
           grep -Fq 'OK (1 test)' work/p131-baseline-result.txt
       - name: Install and launch the optimized x86_64 Release on Android 35
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' && needs.changed-components.outputs.android_release == 'true' }}
         env:
           KRAPIVA_PROD_API_BASE_URL: https://example.invalid
         run: |

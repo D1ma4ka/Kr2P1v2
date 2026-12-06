@@ -39,7 +39,8 @@ while time.monotonic() < deadline:
     # Offline cached profiles disable editing. An enabled action after startup
     # proves the fresh ViewModel restored the session and loaded the real API.
     editable = any(node.get("text") == "Редактировать профиль" and node.get("enabled") == "true" for node in nodes)
-    if any(text and text.startswith("Moscow") for text in texts) and editable:
+    has_account_handle = any(text and re.fullmatch(r"@android_[0-9a-f]{12}", text) for text in texts)
+    if has_account_handle and editable:
         accepted = True
         break
     time.sleep(1)

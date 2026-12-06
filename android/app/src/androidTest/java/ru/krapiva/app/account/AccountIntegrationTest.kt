@@ -165,13 +165,16 @@ class AccountIntegrationTest {
             screenshot("p102-social-${mode.name.lowercase()}.png")
         }
         activate("Сохранить", keyboard)
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("Профиль сохранён").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Moscow", substring = true).assertExists()
+        waitForScreen(model, AccountScreen.PROFILE, 20_000)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
+        compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         screenshot("p3-profile.png")
-        compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithText("Редактировать профиль").performClick()
         choosePlace("city", "Поиск города", "Санкт", "498817", keyboard)
         compose.onNodeWithText("Отменить изменения").performScrollTo().performClick()
-        compose.onNodeWithText("Moscow", substring = true).assertExists()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
+        compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         // Reconstruct the actual Android repository/store, then fetch persistent server data.
         lateinit var userId: String
         lateinit var coverId: String
@@ -200,7 +203,8 @@ class AccountIntegrationTest {
             return
         }
         insertSyntheticPhoto()
-        compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithText("Редактировать профиль").performClick()
         compose.onNodeWithText("Выбрать аватар").performScrollTo().performClick()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue("Wait for the native picker before cancelling it", device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 15_000))
@@ -213,6 +217,7 @@ class AccountIntegrationTest {
         compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Аватар профиля").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обложка профиля"))
         compose.onNodeWithText("Обложка профиля").performClick()
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Просмотр фото").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Просмотр фото").assertIsDisplayed()
         compose.onNodeWithText("Закрыть").performClick()
         runBlocking {
@@ -283,7 +288,8 @@ class AccountIntegrationTest {
         keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
         afterLogout: () -> Unit = {},
     ) {
-        compose.onNodeWithContentDescription("Настройки аккаунта").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("nav-HOME").performClick()
+        compose.onNodeWithTag("home-settings").assertIsDisplayed().performClick()
         activate("Выйти из аккаунта", keyboard)
         waitForScreen(model, AccountScreen.LOGIN, 30_000)
         afterLogout()
@@ -307,7 +313,8 @@ class AccountIntegrationTest {
         waitForScreen(model, AccountScreen.HOME, 35_000)
         compose.onNodeWithTag("nav-PROFILE").performClick()
         compose.onNodeWithText("@$handle").assertExists()
-        compose.onNodeWithText("Moscow", substring = true).assertExists()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
+        compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         screenshot("p3-reset-login.png")
     }
 }

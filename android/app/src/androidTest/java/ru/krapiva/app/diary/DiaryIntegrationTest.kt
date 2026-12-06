@@ -100,6 +100,12 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Убрать фото из чекина").performScrollTo().assertIsDisplayed().performClick()
             waitForText("0 из 4")
             compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick();ready(model);assertEquals(first.getString("positionId"),model.state.value.data!!.getString("positionId"));assertEquals(20,model.state.value.data!!.getInt("ratingQuarters"));assertEquals(0,model.state.value.data!!.getJSONArray("mediaIds").length())
+            compose.runOnIdle { model.open(DiaryPage.STATISTICS) };ready(model)
+            assertEquals("56", model.state.value.statistics!!.getString("ratingSumQuarters"))
+            compose.onNodeWithText("Записи по оценке").performScrollTo().performClick()
+            compose.onNodeWithText("5 · 1").assertIsDisplayed()
+            shot("p131-edited-rating.png")
+            compose.onNodeWithText("Закрыть").performClick()
             // Wishlist across two API instances and removal.
             runBlocking { api.json("v1/me/wishlist/${fixture.getString("secondPositionId")}","PUT");api.invalidateDiary() }
             compose.runOnIdle { model.open(DiaryPage.WISHLIST) };ready(model);assertEquals(1,model.state.value.items.size);shot("p5-wishlist.png")
