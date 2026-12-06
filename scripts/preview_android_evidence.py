@@ -51,7 +51,7 @@ elif home_layout:
     paths = sorted(root.rglob("p61-home-*.png")) + sorted(root.rglob("p132-home-*.png"))
 elif args.p132_device:
     paths = (
-        sorted(root.rglob("p105-starter-*.png"))
+        sorted(root.rglob("p105-starter_*.png"))
         + sorted(root.rglob("p132-system-*.png"))
         + sorted(root.rglob("p132-feed-second-page-return.png"))
         + sorted(root.rglob("p131-release-welcome.png"))

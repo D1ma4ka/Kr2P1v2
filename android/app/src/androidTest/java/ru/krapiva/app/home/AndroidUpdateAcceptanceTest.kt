@@ -30,7 +30,8 @@ class AndroidUpdateAcceptanceTest {
         compose.runOnIdle { model = ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
         compose.waitUntil(20_000) { !model.state.value.busy }
         compose.runOnIdle { model.login(fixture.getString("email"), fixture.getString("password")) }
-        compose.waitUntil(20_000) { model.state.value.profile != null && !model.state.value.busy }
+        compose.waitUntil(20_000) { !model.state.value.busy }
+        checkNotNull(model.state.value.profile) { "Update fixture did not sign in: ${model.state.value.error}" }
         val notice = "Рекомендуем обновить KraPiva"
         compose.waitUntil(20_000) { compose.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Обновить").assertExists()

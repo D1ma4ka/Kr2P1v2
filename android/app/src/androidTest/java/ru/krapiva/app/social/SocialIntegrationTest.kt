@@ -267,6 +267,7 @@ class SocialIntegrationTest {
             compose.runOnIdle { theme.value = ru.krapiva.app.designsystem.ThemeMode.DARK }
             card.assertIsDisplayed()
             screenshotHint(id, dark = true)
+            if (id == "profile") compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Понятно"))
             tap("Понятно")
             compose.waitUntil(10_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isEmpty() }
             if (id == "profile") compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(control))
