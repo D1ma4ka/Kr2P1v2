@@ -94,7 +94,7 @@ internal fun DiscoveryContent(
             else -> {
                 val places = data.getJSONArray("places").objects()
                 if (places.isEmpty()) Text("В этом радиусе пока нет подтверждённых мест.", color = KraPivaColors.Muted)
-                for (place in places) {
+                for (place in places.take(2)) {
                     ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { onVenue(place.getString("id")) }) {
                         Text(place.getString("name"), style = MaterialTheme.typography.titleMedium)
                         Text("${venueTypeLabel(place.getString("type"))} · ${DiaryNumbers.average(place.text("distanceKm"))} км")
@@ -106,31 +106,29 @@ internal fun DiscoveryContent(
         }
         Button(onMap, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть карту") }
         if (data != null) {
-            Text("События рядом", style = MaterialTheme.typography.titleLarge)
             val events = data.getJSONArray("events").objects()
-            if (events.isEmpty()) Text("В этом радиусе пока нет опубликованных событий.", color = KraPivaColors.Muted)
-            for (event in events.take(3)) {
+            if (events.isNotEmpty()) Text("События рядом", style = MaterialTheme.typography.titleLarge)
+            for (event in events.take(1)) {
                 ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { details = event }) {
                     Text(event.getString("title"), style = MaterialTheme.typography.titleMedium)
                     Text(event.getString("venueName"), color = KraPivaColors.Muted)
                     Text(DiaryDates.display(event.getString("startsAt")))
                 }
             }
-            if (events.size > 3) {
+            if (events.size > 1) {
                 OutlinedButton({ showList = "events" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Все события рядом")
                 }
             }
-            Text("Локальные значки", style = MaterialTheme.typography.titleLarge)
             val badges = data.getJSONArray("badges").objects()
-            if (badges.isEmpty()) Text("В этом радиусе пока нет локальных значков.", color = KraPivaColors.Muted)
-            for (badge in badges.take(3)) {
+            if (badges.isNotEmpty()) Text("Локальные значки", style = MaterialTheme.typography.titleLarge)
+            for (badge in badges.take(1)) {
                 ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { details = badge }) {
                     Text(badge.getString("title"), style = MaterialTheme.typography.titleMedium)
                     Text(badge.text("eventTitle") ?: badge.getString("venueName"), color = KraPivaColors.Muted)
                 }
             }
-            if (badges.size > 3) {
+            if (badges.size > 1) {
                 OutlinedButton({ showList = "badges" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Все локальные значки")
                 }

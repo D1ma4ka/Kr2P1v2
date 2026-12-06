@@ -36,8 +36,8 @@ class HomeIntegrationTest {
         compose.runOnIdle { home = ViewModelProvider(root.catalogOwner).get("home-${root.state.value.profile!!.getString("userId")}",HomeViewModel::class.java) }
         compose.waitUntil(60_000) { !home.state.value.loading }
         assertNull(home.state.value.error);assertNull(home.state.value.socialError)
-        assertEquals(1,home.state.value.summary!!.getInt("totalCheckins"))
-        assertEquals("1",home.state.value.friends)
+        assertEquals(fixture.getString("ownCheckinId"), home.state.value.latest?.getString("id"))
+        assertEquals(fixture.getString("friendCheckinId"), home.state.value.feed?.getString("id"))
         compose.onNodeWithText("Привет, Саша!").assertExists()
         // Select via the actual settings UI; screenshot both themes at identical scroll position.
         compose.onNodeWithTag("home-settings").performClick()

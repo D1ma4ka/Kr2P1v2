@@ -1,5 +1,6 @@
 package ru.krapiva.app
 
+import android.Manifest
 import android.app.Application
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
@@ -83,6 +84,27 @@ class P131EvidenceTest {
                 failures += "$screen: ${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()}"
             } catch (e: AssertionError) {
                 failures += "$screen: ${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()}"
+            }
+        }
+
+        if (arguments.getString("p132Home") == "true") {
+            capture("home") {
+                navigate(AccountScreen.HOME)
+                compose.waitUntil(60_000) {
+                    compose.onAllNodesWithTag("home-new-checkin").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("home-new-checkin").assertIsDisplayed()
+                compose.onNodeWithTag("home-scanner").assertIsDisplayed()
+                compose.onNodeWithTag("home-notifications").assertIsDisplayed()
+                shot("home", dark = darkWalkthrough)
+                compose.onNodeWithTag("home-notifications").performClick()
+                wait("Уведомления")
+                navigate(AccountScreen.HOME)
+
+                instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+                compose.onNodeWithTag("home-scanner").performClick()
+                wait("Сканер штрихкода")
+                navigate(AccountScreen.HOME)
             }
         }
 

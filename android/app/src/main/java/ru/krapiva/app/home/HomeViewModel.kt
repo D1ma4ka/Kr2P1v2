@@ -1,5 +1,6 @@
 package ru.krapiva.app.home
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
@@ -8,13 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.ApiFailure
-import ru.krapiva.app.catalog.text
+
+private const val latestCheckinRefreshMillis = 30_000L
 
 // All content comes from existing P5/P6 endpoints. Social state is memory-only.
 data class HomeState(
-    val loading: Boolean = true, val summary: JSONObject? = null, val latest: JSONObject? = null,
-    val feed: JSONObject? = null, val author: JSONObject? = null, val friends: String? = null,
-    val offline: Boolean = false, val error: String? = null, val socialError: String? = null, val friendsError: Boolean = false,
+    val loading: Boolean = true, val latestLoading: Boolean = true, val latest: JSONObject? = null,
+    val feed: JSONObject? = null,
+    val offline: Boolean = false, val error: String? = null, val socialError: String? = null,
     val likeBusy: Boolean = false, val revision: Int = 0,
 )
 class HomeViewModel(private val api: AccountApi, private val expired: () -> Unit) : ViewModel() {
@@ -23,40 +25,40 @@ class HomeViewModel(private val api: AccountApi, private val expired: () -> Unit
     private var refreshJob: Job? = null
     private var likeJob: Job? = null
     private var generation = 0
+    private var latestFetchedAt: Long? = null
+    private var latestDiaryRevision = -1L
     fun hide() {
         generation++;refreshJob?.cancel();likeJob?.cancel()
-        mutable.value = mutable.value.copy(feed = null,author = null,friends = null,likeBusy = false,revision = mutable.value.revision + 1)
+        mutable.value = mutable.value.copy(feed = null, likeBusy = false, revision = mutable.value.revision + 1)
     }
-    fun refresh() {
+    fun refresh(forceLatest: Boolean = true) {
         hide()
         val epoch = generation
-        mutable.value = mutable.value.copy(loading = true,error = null,socialError = null,friendsError = false)
+        val diaryRevision = api.diaryRevision
+        val fresh = latestFetchedAt?.let { SystemClock.elapsedRealtime() - it < latestCheckinRefreshMillis } == true
+        val loadLatest = forceLatest || !fresh || latestDiaryRevision != diaryRevision
+        mutable.value = mutable.value.copy(loading = true, latestLoading = loadLatest, error = null, socialError = null)
         refreshJob = viewModelScope.launch {
             supervisorScope {
-                val personal = async { runCatching {
-                    val (home,offline) = api.catalogGet("v1/me/home")
-                    if(epoch == generation) mutable.value = mutable.value.copy(summary = home.getJSONObject("statistics"),
-                        latest = home.getJSONObject("recent").getJSONArray("items").optJSONObject(0),offline = offline)
+                val personal = if (loadLatest) async { runCatching {
+                    val (home, offline) = api.catalogGet("v1/me/home")
+                    if (epoch == generation) {
+                        latestFetchedAt = SystemClock.elapsedRealtime().takeUnless { offline }
+                        latestDiaryRevision = diaryRevision
+                        mutable.value = mutable.value.copy(
+                            latest = home.getJSONObject("recent").getJSONArray("items").optJSONObject(0),
+                            latestLoading = false,
+                            offline = offline,
+                        )
+                    }
                 }.onFailure { fail(it,false,epoch) } }
+                else null
                 val social = async { runCatching {
                     val feed = api.json("v1/feed?limit=1").getJSONArray("items").optJSONObject(0)
                     if(epoch == generation) mutable.value = mutable.value.copy(feed = feed)
-                    if(feed != null) {
-                        val author = api.json("v1/users/${feed.getString("userId")}")
-                        if(epoch == generation) mutable.value = mutable.value.copy(author = author)
-                    }
                 }.onFailure { fail(it,true,epoch) } }
-                val friends = async { runCatching {
-                    val result = api.json("v1/friends?limit=50")
-                    // API has no total: explicitly show a lower bound when another page exists.
-                    val count = result.getJSONArray("items").length().toString() + if(result.text("nextCursor") != null) "+" else ""
-                    if(epoch == generation) mutable.value = mutable.value.copy(friends = count)
-                }.onFailure {
-                    if(it is CancellationException) throw it
-                    if(it is ApiFailure && it.status == 401) fail(it,true,epoch)
-                    else if(epoch == generation) mutable.value = mutable.value.copy(friends = null,friendsError = true)
-                } }
-                awaitAll(personal,social,friends)
+                personal?.await()
+                social.await()
             }
             if(epoch == generation) mutable.value = mutable.value.copy(loading = false)
         }
@@ -65,8 +67,16 @@ class HomeViewModel(private val api: AccountApi, private val expired: () -> Unit
         if(error is CancellationException) throw error
         if(epoch != generation) return
         if(error is ApiFailure && error.status == 401) { hide();expired();return }
-        if(social) mutable.value = mutable.value.copy(feed = null,author = null,socialError = "Не удалось загрузить активность друзей. Повторите запрос.")
-        else mutable.value = mutable.value.copy(summary = null,latest = null,offline = false,error = "Не удалось загрузить ваши записи. Проверьте соединение.")
+        if(social) mutable.value = mutable.value.copy(feed = null,socialError = "Не удалось загрузить активность друзей. Повторите запрос.")
+        else {
+            latestFetchedAt = null
+            mutable.value = mutable.value.copy(
+                latest = null,
+                latestLoading = false,
+                offline = false,
+                error = "Не удалось загрузить ваши записи. Проверьте соединение.",
+            )
+        }
     }
     fun like() {
         val post = mutable.value.feed ?: return

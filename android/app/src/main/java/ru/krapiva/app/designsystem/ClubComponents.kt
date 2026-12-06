@@ -30,7 +30,7 @@ enum class ClubDestination(val label: String, val icon: ClubIcon) {
     HOME("Главная", ClubIcon.HOME), CATALOG("Поиск", ClubIcon.SEARCH),
     COLLECTION("Мои записи", ClubIcon.BOTTLE), FEED("Лента", ClubIcon.FEED), PETS("Питомец", ClubIcon.PET), PROFILE("Профиль", ClubIcon.PERSON)
 }
-enum class ClubIcon { HOME, CATALOG, BOTTLE, FEED, PERSON, PEOPLE, GLASS, LEAF, PET, PLUS, HEART, COMMENT, REFRESH, CHEVRON, SETTINGS, SEARCH, SCAN, QR, BOOKMARK, CHECK, MORE }
+enum class ClubIcon { HOME, CATALOG, BOTTLE, FEED, PERSON, PEOPLE, GLASS, LEAF, PET, PLUS, HEART, COMMENT, REFRESH, CHEVRON, SETTINGS, SEARCH, SCAN, QR, BOOKMARK, CHECK, MORE, BELL }
 
 private val settingsIcon = PathParser().parsePathString(
     "M19.43,12.98c.04,-.32 .07,-.64 .07,-.98s-.03,-.66 -.08,-.98l2.11,-1.65c.19,-.15 .24,-.42 .12,-.64l-2,-3.46c-.12,-.22 -.39,-.31 -.61,-.22l-2.49,1c-.52,-.4 -1.07,-.73 -1.68,-.98l-.38,-2.65C14.46,2.18 14.25,2 14,2h-4c-.25,0 -.45,.18 -.49,.42l-.38,2.65c-.61,.25 -1.17,.59 -1.68,.98l-2.49,-1c-.23,-.09 -.49,0 -.61,.22l-2,3.46c-.13,.22 -.07,.49 .12,.64l2.11,1.65c-.05,.32 -.09,.65 -.09,.98s.04,.66 .09,.98l-2.11,1.65c-.19,.15 -.24,.42 -.12,.64l2,3.46c.12,.22 .39,.31 .61,.22l2.49,-1c.52,.4 1.07,.73 1.68,.98l.38,2.65c.04,.24 .24,.42 .49,.42h4c.25,0 .46,-.18 .49,-.42l.38,-2.65c.61,-.25 1.17,-.58 1.68,-.98l2.49,1c.23,.09 .49,0 .61,-.22l2,-3.46c.12,-.22 .07,-.49 -.12,-.64zM12,15.5a3.5,3.5 0,1 1,0 -7,3.5 3.5,0 0,1 0,7z"
@@ -80,6 +80,16 @@ fun ClubGlyph(icon: ClubIcon, modifier: Modifier = Modifier.size(24.dp), color: 
                 ClubIcon.REFRESH -> {drawArc(color,40f,285f,false,Offset(4f,4f),Size(16f,16f),style=stroke);path(15f,2f,21f,5f,17f,9f)}
                 ClubIcon.CHEVRON -> path(9f,5f,16f,12f,9f,19f)
                 ClubIcon.SETTINGS -> drawPath(settingsIcon, color)
+                ClubIcon.BELL -> {
+                    drawPath(Path().apply {
+                        moveTo(4f, 18f)
+                        quadraticTo(7f, 15f, 7f, 9f)
+                        cubicTo(7f, 2f, 17f, 2f, 17f, 9f)
+                        quadraticTo(17f, 15f, 20f, 18f)
+                        close()
+                    }, color, style = stroke)
+                    drawArc(color, 0f, 180f, false, Offset(10f, 19f), Size(4f, 4f), style = stroke)
+                }
             }
         }
     }

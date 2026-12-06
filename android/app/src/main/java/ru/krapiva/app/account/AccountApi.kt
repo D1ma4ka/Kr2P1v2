@@ -19,6 +19,8 @@ class AccountApi(private val store: AccountStore) {
     private val refreshMutex = Mutex()
     private val localMutex = Mutex()
     @Volatile private var login: Login? = null
+    @Volatile internal var diaryRevision: Long = 0
+        private set
     private val session get() = login?.data
     fun ownerId(): String? = session?.optString("userId")
     internal fun sessionIdentity(): Any? = login?.identity
@@ -186,7 +188,13 @@ class AccountApi(private val store: AccountStore) {
         if(owner != null && ownerId() == owner)store.cacheCatalog(owner,"v1/me/badges",data)
         Unit
     }
-    suspend fun invalidateDiary() = withContext(Dispatchers.IO) { session?.getString("userId")?.let(store::invalidateDiary); Unit }
+    suspend fun invalidateDiary() = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) {
+            val user = session?.getString("userId") ?: return@synchronized
+            store.invalidateDiary(user)
+            diaryRevision++
+        }
+    }
     suspend fun drafts(expectedLogin: Any? = sessionIdentity()): org.json.JSONArray = withContext(Dispatchers.IO) {
         synchronized(sessionLock) { store.drafts(requireSameLogin(expectedLogin).data.getString("userId")) }
     }

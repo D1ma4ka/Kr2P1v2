@@ -317,6 +317,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             ru.krapiva.app.home.HomeApp(model.api,state.profile!!,state.avatar,
                 { model.openDiary("new") },{ model.openDiary() },model::openOwnCheckin,model::openSocial,model::openFriends,
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.SETTINGS) },model::sessionExpired,
+                onScanner = model::openScanner, onNotifications = { model.openDiary("NOTIFICATIONS") },
                 bottomBar = { navigation { it() } }, onPlaces = { model.openVenues() },
                 onBadges = { model.navigate(AccountScreen.BADGES) }, discoveryCity = model.discoveryCity,
                 onVenue = { model.openVenues(it) }, onSubscriptions = { model.navigate(AccountScreen.SUBSCRIPTIONS) })

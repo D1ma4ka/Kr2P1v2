@@ -48,6 +48,7 @@ import ru.krapiva.app.places.NearbyPreference
 fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: () -> Unit,
     onCollection: () -> Unit, onOwnCheckin: (String) -> Unit, onSocial: (String?) -> Unit,
     onFriends: () -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, expired: () -> Unit,
+    onScanner: () -> Unit, onNotifications: () -> Unit,
     bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onBadges: ()->Unit={},
     discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}, onSubscriptions: () -> Unit = {}) {
     val model = providedModel ?: viewModel<HomeViewModel>(key = "home-${profile.getString("userId")}",factory = object: ViewModelProvider.Factory {
@@ -57,11 +58,10 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner,model) {
         val observer = LifecycleEventObserver { _,event ->
-            if(event == Lifecycle.Event.ON_START) model.refresh()
+            if (event == Lifecycle.Event.ON_START) model.refresh(forceLatest = false)
             if(event == Lifecycle.Event.ON_STOP) model.hide()
         }
         owner.lifecycle.addObserver(observer)
-        if(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) model.refresh()
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
     val context = LocalContext.current
@@ -77,7 +77,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
-            HomeContent(state,profile,avatar,api,onCheckin,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
+            HomeContent(state,profile,avatar,api,onCheckin,onScanner,onNotifications,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
                 Modifier.weight(1f),onPlaces,onBadges,discovery,discoveryCity,radius,onVenue,
                 update, onSubscriptions)
             bottomBar()
@@ -87,96 +87,119 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
 
 @Composable
 private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, api: AccountApi,
-    onCheckin: () -> Unit,onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
+    onCheckin: () -> Unit,onScanner: () -> Unit,onNotifications: () -> Unit,
+    onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
     onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,onPlaces: ()->Unit,onBadges: ()->Unit,
     discovery: HomeDiscovery, discoveryCity: DiscoveryCity?, radius: Int, onVenue: (String) -> Unit,
     update: UpdateNotice?, onSubscriptions: () -> Unit) {
     val scroll = rememberLazyListState()
-    LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = 16.dp,vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
+    LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = KraPivaSpacing.Medium,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "header") {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
                 ClubBrand()
                 Row {
+                    IconButton(onNotifications, Modifier.testTag("home-notifications")) {
+                        ClubGlyph(ClubIcon.BELL, description = "Уведомления")
+                    }
+                    IconButton(onSettings, Modifier.testTag("home-settings")) {
+                        ClubGlyph(ClubIcon.SETTINGS, description = "Настройки")
+                    }
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { ClubGlyph(ClubIcon.MORE, description = "Главное меню") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("Мои подписки") }, onClick = { menu = false; onSubscriptions() })
-                            DropdownMenuItem(text = { Text("Карта") }, onClick = { menu = false; onPlaces() })
+                            DropdownMenuItem(text = { Text("Обновить") }, enabled = !state.loading,
+                                onClick = { menu = false; onRefresh() })
                         }
                     }
-                    IconButton(onRefresh, enabled = !state.loading) { ClubGlyph(ClubIcon.REFRESH, description = "Обновить") }
-                    IconButton(onSettings,Modifier.testTag("home-settings")) { ClubGlyph(ClubIcon.SETTINGS,description = "Настройки") }
                 }
             }
         }
         if (update != null) item { RecommendedUpdateNotice(update) }
-        item {
-            BoxWithConstraints {
-                val inline = maxWidth >= 360.dp && LocalDensity.current.fontScale <= 1.15f
-                Column {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Avatar(profile.getString("displayName"),avatar,Modifier.size(48.dp).clickable(onClick = onProfile))
-                        Column(Modifier.weight(1f)) {
-                            val name = profile.text("firstName") ?: profile.getString("displayName")
-                            Text("Привет, $name!",style = MaterialTheme.typography.titleLarge,maxLines = 2,overflow = TextOverflow.Ellipsis)
-                            Text("Твоя пивная история",style = MaterialTheme.typography.bodySmall,color = KraPivaColors.Muted)
-                        }
-                        if(inline) AmberAction("Чекин",onCheckin,Modifier.testTag("home-new-checkin"))
-                    }
-                    if(!inline) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) { AmberAction("Чекин",onCheckin,Modifier.testTag("home-new-checkin")) }
-                }
+        item(key = "welcome") {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Avatar(profile.getString("displayName"), avatar, Modifier.size(48.dp).clickable(
+                    onClickLabel = "Открыть профиль", onClick = onProfile,
+                ))
+                val name = profile.text("firstName") ?: profile.getString("displayName")
+                Text(
+                    "Привет, $name!", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        item {
-            ClubCard {
-                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                    Metric(state.summary?.optInt("totalCheckins")?.toString() ?: "—","чекинов",ClubIcon.GLASS,Modifier.weight(1f),onCollection)
-                    VerticalDivider(Modifier.height(36.dp),color = KraPivaColors.Border)
-                    Metric(state.summary?.optInt("uniquePositions")?.toString() ?: "—","позиций",ClubIcon.BOTTLE,Modifier.weight(1f),onCollection)
-                    VerticalDivider(Modifier.height(36.dp),color = KraPivaColors.Border)
-                    Metric(state.friends ?: "—","друзей",ClubIcon.PEOPLE,Modifier.weight(1f),onFriends)
+        item(key = "quick-actions") {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val sideBySide = maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.25f
+                val scanner: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedButton(
+                        onScanner, modifier.heightIn(min = 48.dp).testTag("home-scanner"),
+                        shape = ClubTokens.ControlShape,
+                    ) {
+                        ClubGlyph(ClubIcon.SCAN, Modifier.size(18.dp), KraPivaColors.Amber)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Сканер")
+                    }
+                }
+                if (sideBySide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small)) {
+                        AmberAction("Чекин", onCheckin, Modifier.weight(1f).testTag("home-new-checkin"))
+                        scanner(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small)) {
+                        AmberAction("Чекин", onCheckin, Modifier.fillMaxWidth().testTag("home-new-checkin"))
+                        scanner(Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
         if(state.offline) item { Text("Нет связи · сохранённая копия ваших записей",color = KraPivaColors.Muted,style = MaterialTheme.typography.bodyMedium) }
         state.error?.let { message -> item { StatusCard("Записи недоступны",message,"Повторить",onRefresh) } }
-        item { SectionHeading("Последняя запись") }
-        item {
+        item(key = "latest") {
             val latest = state.latest
             when {
-                state.loading && latest == null -> LoadingCard()
-                latest != null -> LatestCard(latest,api,state.offline) { onOwnCheckin(latest.getString("id")) }
-                state.error == null -> StatusCard("Первый чекин","Сохрани первое впечатление о пиве, чтобы увидеть здесь свою запись.","Создать чекин",onCheckin)
+                state.latestLoading && latest == null -> LoadingCard()
+                latest != null -> Column(verticalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionHeading("Последняя запись", Modifier.weight(1f))
+                        TextButton(onCollection) { Text("Дневник") }
+                    }
+                    LatestCard(latest, api, state.offline) { onOwnCheckin(latest.getString("id")) }
+                }
+                state.error == null -> Text(
+                    "Здесь появится твоя последняя запись.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = KraPivaColors.Muted,
+                )
             }
         }
-        item {
+        item(key = "friends-title") {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
                 SectionHeading("Друзья в ленте",Modifier.weight(1f))
-                TextButton({ onSocial(null) }) { Text("Все →") }
+                TextButton({ onSocial(null) }) { Text("Открыть ленту") }
             }
         }
-        item {
+        item(key = "friends") {
             when {
                 state.loading && state.feed == null -> LoadingCard()
                 state.socialError != null -> StatusCard("Лента недоступна",state.socialError,"Повторить",onRefresh)
                 state.feed != null -> key(state.revision) { FriendCard(state,api,onLike) { onSocial(state.feed.getString("id")) } }
-                else -> StatusCard("Здесь будут ваши друзья","Найди друзей, чтобы видеть их новые записи и обсуждать впечатления.","Найти друзей",onFriends)
+                else -> TextButton(onFriends) { Text("Найти друзей") }
             }
         }
-        item { DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, onBadges) }
+        item(key = "nearby") { DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, onBadges) }
     }
 }
 @Composable private fun SectionHeading(text: String,modifier: Modifier = Modifier) {
     Text(text,modifier.semantics { heading() },style = MaterialTheme.typography.headlineSmall)
-}
-@Composable private fun RowScope.Metric(value: String,label: String,icon: ClubIcon,modifier: Modifier,onClick: () -> Unit) {
-    Column(modifier.heightIn(min = 64.dp).clickable(onClick = onClick).padding(horizontal = 4.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ClubGlyph(icon,Modifier.size(24.dp));Text(value,style = MaterialTheme.typography.headlineMedium)
-        }
-        Text(label,style = MaterialTheme.typography.bodyMedium,color = KraPivaColors.Muted)
-    }
 }
 @Composable private fun LatestCard(row: JSONObject,api: AccountApi,offline: Boolean,onClick: () -> Unit) {
     ClubCard(Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("home-latest")) {
@@ -197,7 +220,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
     val row = state.feed ?: return
     ClubCard(Modifier.fillMaxWidth().testTag("home-friend-post")) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val avatarId = state.author?.text("avatarAssetId")
+            val avatarId = row.text("avatarAssetId")
             if(avatarId != null) ClubPhoto(api,avatarId,"Фото автора",Modifier.size(36.dp).clip(CircleShape))
             else Avatar(row.getString("displayName"),null,Modifier.size(36.dp))
             Column(Modifier.weight(1f)) {
