@@ -1,15 +1,15 @@
 # KraPiva P13.2 — готовность к выпуску
 
-**Статус этапа — IN PROGRESS.** Тестовые пакеты P13.2 собраны. Открытые проверки указаны в [матрице требований](P13_2_REQUIREMENTS_MATRIX.md).
+**Публичный выпуск — BLOCKED.** QA-пакеты P13.2 собраны. Для решения о выпуске остаются рабочая подпись и проверка обновления, полноценный Release на изолированном HTTPS API, карта и аппаратные сценарии Android. Открытые проверки указаны в [матрице требований](P13_2_REQUIREMENTS_MATRIX.md).
 
 | Условие | Статус |
 | --- | --- |
 | Backend, миграции и OpenAPI | PASS, 100/100, миграции и OpenAPI в итоговом прогоне. [Backend CI](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47675363858) |
-| Android JVM, lint и сборка | PASS локально на `ac06185`. JVM 56/56 с изолированным PostgreSQL-стендом Smart Bar. Расширенный тест и lint собраны на `8934505` |
-| Android instrumentation и сквозные сценарии | Основной набор, дневник, восстановление сессии, флаги и счётчик запросов главной прошли на `ac06185`. Проверка итогового кандидата в GitHub Actions |
+| Android JVM, lint и сборка | PASS. JVM 56/56 на `ac06185` с изолированным PostgreSQL-стендом Smart Bar. GitHub Actions повторил сборку, обычный JVM-набор и lint на `e0180be`. [GitHub Actions](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47698732256/job/146237669356) |
+| Android instrumentation и сквозные сценарии | Android 35 повторно подтвердил CameraX, дневник, потерю сети, холодную сессию и бюджет главной. Проверки второй страницы ленты, сети после переподключения и полной сетки навигации повторяются с уточнёнными утверждениями. [Регрессия](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47699796994) · [Устройства](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47700207581) |
 | Admin и Business в Chromium | PASS, включая desktop, 390 px и две темы и проверку переключения окружений по HTTPS. [Браузерные проверки](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47675363858/job/146163885819) |
-| Release по четырём ABI, AAB, подпись, установка, контрольные суммы | Пакеты `839fdb3` проверены локально. Android 35 запустил x86_64 Release `ea5004b` с `versionCode=6` за 1 536 мс. [Журнал Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47671928931/job/146160764617) |
-| Полный Release на изолированном API и обновление тестового APK | Обновление тестового Debug с P13.1 на `9096c28` сохранило сессию, черновик и подборку. Функциональный прогон оптимизированного Release открыт |
+| Release по четырём ABI, AAB, подпись, установка, контрольные суммы | Четыре локальных QA APK и AAB проверены. Отдельная CI-сборка из тех же исходников установилась на Android 35 x86_64 и запустила MainActivity за 1 793 мс. [Журнал Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47698732495/job/146237685238) |
+| Полный Release на изолированном API и обновление тестового APK | Обновление тестового Debug с P13.1 до `e0180be` сохранило сессию, черновик и подборку. Отдельный тест подтвердил рекомендацию обновления, примечания и действие «Позже». Функциональный прогон оптимизированного Release требует отдельного HTTPS API. [Журнал Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47698732495/job/146237685238) |
 | Полноценная проверка MapKit | BLOCKED, требуется ключ для тестового пакета |
 | Обновление установленного рабочего Android | BLOCKED, требуется ключ выпуска |
 | Итоговые снимки, BEFORE/AFTER и замеры | IN PROGRESS. Android 35 и локальный HTTP описаны в отдельных отчётах |
@@ -17,17 +17,17 @@
 
 ## Пакеты QA
 
-Четыре APK с тестовой подписью v2/v3, AAB без подписи и контрольные суммы находятся в `/workspace/shared/downloads/KraPiva-P13.2-QA/`. Исходная ревизия приложения `839fdb3b14ced06496ac33e38b979c5f61317bf7`. Проверен нулевой diff исходников и Gradle-конфигурации приложения и ресурсов до ревизии Android CI `39a86a9b6ac054ed5d9871acd081d3c5a93c10bb`. Метаданные Gradle не определили Git из отдельного worktree. Происхождение записано в `SOURCE_COMMIT.txt` и подтверждено проверкой git diff и журналами сборки. [Прогон Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47676343527)
+Четыре APK с тестовой подписью v2/v3, AAB без подписи и контрольные суммы находятся в `/workspace/shared/downloads/KraPiva-P13.2-QA-6c29f5e/`. Сборка выполнена из рабочего дерева `6c29f5e724184cea4301dd55916662d4edf75332`. Исходники приложения, конфигурация Gradle и ресурсы совпадают с `5f26f8b3b9f86560e178de901bd850fdac7a7ba4` и соответствуют CI на `e0180be`. `SOURCE_COMMIT.txt` фиксирует Git tree приложения, версии инструментов, настройки и команды сборки. [Прогон Android](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47698732495)
 
-Каждый APK проверен `zipalign -c -P 16 4`, `aapt dump badging` и `apksigner verify`. Bundletool 1.18.3 проверил AAB с четырьмя ABI, библиотеками MapKit и ресурсами пяти питомцев. `sha256sum -c SHA256SUMS.txt` прошёл для пяти пакетов и четырёх файлов метаданных. Адрес сборок `https://example.invalid`, пакет `ru.krapiva.app`, `versionCode=6`, `versionName=0.1.0-p13.2`. SHA-256 QA-сертификата `fe1065bf88b2a9ed557848fd7f9e4bafc0aca52bbc94c563c6a558886f0b7626`.
+Каждый APK проверен `zipalign -c -P 16 4`, `aapt dump badging`, `apksigner verify` и `unzip -tq`. Bundletool 1.18.3 проверил AAB. В его архиве подтверждены четыре ABI, библиотеки MapKit и ресурсы пяти питомцев. `sha256sum -c SHA256SUMS.txt` прошёл для пяти пакетов и двух файлов метаданных. Адрес сборок `https://example.invalid`, пакет `ru.krapiva.app`, `versionCode=6`, `versionName=0.1.0-p13.2`. SHA-256 QA-сертификата `2451be858a05337559b75ece343ab8d641f9efff409c98110e995061440a1736`.
 
 | Файл | Байты | SHA-256 |
 | --- | ---: | --- |
-| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 571 486 | `7cf6d6b52a95b81cc0741c80ddc21b0314bcf01a8e9175f75d51cb55f715a3be` |
-| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 051 238 | `acb63dec6c65b0a14cf0c6c32502e16e486f94abd4d187577c197c3a8ab7f2c9` |
-| `KraPiva-P13.2-QA-x86_64.apk` | 39 848 850 | `5d3dd4407e65c01a8c4429c270a3b29845b9728a9c5c2e1d47380f1e2bfbd0df` |
-| `KraPiva-P13.2-QA-x86.apk` | 40 274 822 | `00ddbc2a306a5fb1f7068eaa2ea4625d8799f7b986cce5c9a2e85024e7f2cf20` |
-| `KraPiva-P13.2-QA-unsigned.aab` | 60 712 210 | `fd96a376371fdb9c1adfe1444c6881c3a6a717435b447cb5abff58b382d58f5b` |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 571 496 | `3d3d1c0eefca45630f51c916a1e92946c67eba76837909ae1d254add678109bc` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 051 248 | `09c2e6149e938f21fdf0addc00141524d7490064101292dd9f75a382d915cd53` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 848 860 | `ad35b8e07c5f652ec67541432e9b3c55f5f9731b3525c7ace47da26efd016534` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 274 832 | `7695a8ee9e431ee83ec789366f2ac983e83cf82575f210a0b0e7a0349cda82ab` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 718 697 | `8ebf3fe5c69938b0762f40bdb157912d322716ed055349003ace7d9c80f276b3` |
 
 ## Условия публичного запуска
 
