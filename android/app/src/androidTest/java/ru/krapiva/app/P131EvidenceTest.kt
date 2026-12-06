@@ -8,6 +8,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -20,6 +23,7 @@ import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.account.AccountViewModel
 import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.ThemeMode
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class P131EvidenceTest {
@@ -35,6 +39,7 @@ class P131EvidenceTest {
         val before = arguments.getString("p131Baseline") == "true"
         val series = if (before) "before" else "after"
         val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
         AccountStore(context).use { it.clear() }
         val model = AccountViewModel(context.applicationContext as Application)
         val theme = mutableStateOf(ThemeMode.LIGHT)
@@ -53,7 +58,9 @@ class P131EvidenceTest {
         fun wait(label: String) = compose.waitUntil(60_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         fun tap(label: String) {
             wait(label)
-            compose.onAllNodesWithText(label)[0].performClick()
+            val target = compose.onAllNodesWithText(label)[0]
+            if (!target.isDisplayed()) target.performScrollTo()
+            target.assertIsEnabled().performClick()
         }
         fun shot(screen: String, dark: Boolean? = null) {
             compose.waitForIdle()
@@ -63,8 +70,14 @@ class P131EvidenceTest {
         }
         val failures = mutableListOf<String>()
         fun capture(screen: String, execute: () -> Unit) {
-            try { execute() } catch (e: Exception) { failures += "$screen: ${e.javaClass.simpleName}" }
-            catch (e: AssertionError) { failures += "$screen: ${e.javaClass.simpleName}" }
+            try {
+                execute()
+                println("P131 PASS $screen")
+            } catch (e: Exception) {
+                failures += "$screen: ${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()}"
+            } catch (e: AssertionError) {
+                failures += "$screen: ${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()}"
+            }
         }
 
         capture("profile") {
@@ -79,11 +92,30 @@ class P131EvidenceTest {
                 compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasDetails)
                 tap("Подробная статистика")
                 wait("Всё время")
+                wait("Распределение оценок")
                 shot("statistics")
             } else {
                 compose.runOnIdle { model.openDiary("STATISTICS") }
                 wait("Стили · уникальные позиции")
                 shot("statistics")
+            }
+        }
+        if (!before) {
+            capture("friends") {
+                navigate(AccountScreen.PROFILE)
+                wait("Друзья")
+                tap("Друзья")
+                wait("Мои друзья")
+                shot("friends")
+            }
+            capture("subscriptions") {
+                navigate(AccountScreen.HOME)
+                compose.waitUntil(60_000) { compose.onAllNodesWithContentDescription("Главное меню").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("Главное меню").performClick()
+                tap("Мои подписки")
+                wait("Мои подписки")
+                wait("Пивоварни")
+                shot("subscriptions")
             }
         }
         capture("catalog") {
@@ -126,9 +158,23 @@ class P131EvidenceTest {
             if (!before) {
                 wait("Места рядом")
                 shot("map-welcome")
-                tap("Выбрать город вручную")
+                val denial = By.res(Pattern.compile(".*:id/permission_deny_button"))
+                check(!device.hasObject(denial)) { "Location permission appeared before a user action" }
+                tap("Показать места рядом")
+                compose.waitForIdle()
+                checkNotNull(device.wait(Until.findObject(denial), 15_000)) { "Android location permission dialog did not open" }.click()
                 wait("Город")
                 shot("map-city")
+                compose.onNodeWithText("Введите город вручную").performTextReplacement("Москва")
+                tap("Выбрать")
+                tap("Список")
+                wait("Открыть место")
+                val openVenue = hasText("Открыть место")
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(openVenue)
+                shot("map-list")
+                tap("Открыть место")
+                wait("События заведения")
+                shot("venue")
             }
             else shot("map")
         }
@@ -140,6 +186,18 @@ class P131EvidenceTest {
             tap("Магазин")
             wait("Лакомства")
             shot("pet-shop")
+            if (!before) {
+                tap("В комнату")
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Гардероб"))
+                tap("Гардероб")
+                wait("Гардероб")
+                shot("pet-wardrobe")
+                tap("В комнату")
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Партнёрские награды"))
+                tap("Партнёрские награды")
+                wait("Код события")
+                shot("pet-rewards")
+            }
         }
         check(failures.isEmpty()) { failures.joinToString("\n") }
     }

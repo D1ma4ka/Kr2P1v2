@@ -18,6 +18,11 @@ on:
       - 'docs/REQUIREMENTS_MATRIX.md'
       - 'docs/handoff/**'
   workflow_dispatch:
+    inputs:
+      capture_p13_baseline:
+        description: Recreate the P13 comparison screenshots
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -225,6 +230,7 @@ jobs:
           P12_DIAGNOSTICS_ONLY: ${{ needs.changed-components.outputs.p12_diagnostics_only }}
         working-directory: android
         run: |
+          set -o pipefail
           if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -236,6 +242,12 @@ jobs:
               -e class 'ru.krapiva.app.social.SocialIntegrationTest#contextualHintsSupportBothThemesDismissalAndReplay' \
               "$runner" | tee ../work/p12-7-android-result.txt
             grep -Fq 'OK (1 test)' ../work/p12-7-android-result.txt
+          elif [ "$GITHUB_REF_NAME" = p13.1/ux-rework ]; then
+            adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P3AcceptanceSuite \
+              ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p131-regression-result.txt
+            grep -Eq '^OK \([0-9]+ tests?\)' ../work/p131-regression-result.txt
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
@@ -288,7 +300,7 @@ jobs:
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
       - name: Check out the exact P13 baseline for comparison
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p13.1/ux-rework' && inputs.capture_p13_baseline }}
         id: baseline
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -314,10 +326,14 @@ jobs:
         env:
           KRAPIVA_PROD_API_BASE_URL: https://example.invalid
         run: |
+          set -o pipefail
           (cd android && ./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease)
           apk=android/app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
           apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+          qa_keystore="$RUNNER_TEMP/p131-qa.p12"
+          keytool -genkeypair -storetype PKCS12 -keystore "$qa_keystore" -storepass android -keypass android \
+            -alias p131-test -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=KraPiva P13.1 CI test only'
+          "$apksigner" sign --ks "$qa_keystore" --ks-pass pass:android --key-pass pass:android \
             --out work/p131-release-test-signed.apk "$apk"
           "$apksigner" verify --verbose work/p131-release-test-signed.apk | tee work/p131-release-install.txt
           adb install --no-streaming -r work/p131-release-test-signed.apk | tee -a work/p131-release-install.txt
