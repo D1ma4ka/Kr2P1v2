@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -13,6 +18,8 @@ import java.io.IOException
 
 enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, VENUES, WISHLIST, STYLES, PROPOSAL, PROPOSALS, SCANNER }
 internal val searchSections = listOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST)
+private val searchablePages = searchSections + CatalogPage.STYLES
+private const val searchDebounceMillis = 350L
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
     val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
@@ -40,17 +47,22 @@ data class CatalogState(val page: CatalogPage = CatalogPage.POSITIONS, val items
     val busy: Boolean = false, val offline: Boolean = false, val error: String? = null, val notice: String? = null,
     val queries: List<String> = emptyList(),val recent: List<String> = emptyList(),
     val code: String = "", val lookupState: String? = null, val lookupSource: String? = null,
-    val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false, val appliedFilters: CatalogFilters = filters, val appliedPickerQuery: String = pickerQuery)
+    val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false, val appliedFilters: CatalogFilters = filters, val appliedPickerQuery: String = pickerQuery,
+    val searching: Boolean = false, val resultsLoaded: Boolean = false)
 class CatalogViewModel(val repository: CatalogRepository, private val upload: suspend (Uri) -> String,
     private val expired: () -> Unit, standalone: Boolean = false, initialFilters: CatalogFilters? = null) : ViewModel() {
-    private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS))
+    private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS, busy = !standalone))
     private var standaloneId: String? = null
+    private var standaloneBrewery = false
+    private var searchJob: Job? = null
+    private var searchDelayPending = false
     val state = mutable.asStateFlow()
     private val history = ArrayDeque<CatalogState>()
     private val uploads = mutableMapOf<String, String>()
     init { if (!standalone) viewModelScope.launch {
         try { val saved = repository.history.read();mutable.value = mutable.value.copy(filters = if (saved.has("filters") || initialFilters == null) repository.history.filters(saved) else initialFilters,queries = saved.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),recent = saved.optJSONArray("recent")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()) }
         catch(e: Exception) { if(e is CancellationException)throw e;mutable.value=mutable.value.copy(error="История поиска недоступна") }
+        mutable.value = mutable.value.copy(busy = false)
         refresh()
     } }
     fun clearHistory() = task {
@@ -64,12 +76,13 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
                 queries = emptyList(),
                 recent = emptyList(),
                 refreshOnBack = previous.refreshOnBack || hadQuery,
+                appliedFilters = if (hadQuery) previous.appliedFilters else previous.appliedFilters.copy(q = ""),
             )
         }
         history.clear()
         history.addAll(cleared)
         mutable.value = mutable.value.copy(filters = mutable.value.filters.copy(q = ""), queries = emptyList(), recent = emptyList())
-        load(more = false)
+        load(more = false, recordQuery = false)
     }
     private fun task(action: suspend () -> Unit) {
         if (mutable.value.busy) return
@@ -77,40 +90,106 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         viewModelScope.launch {
             try { action() }
             catch (error: Exception) {
-                if (error is CancellationException) throw error
-                if (error is ApiFailure && error.status == 401) expired()
-                if (error is ApiFailure && error.status in setOf(403,404)) mutable.value = mutable.value.copy(detail = null)
-                mutable.value = mutable.value.copy(error = when (error) {
-                    is ApiFailure -> error.message
-                    is IOException -> "Нет связи с сервером. Повторите запрос."
-                    is SecurityException -> "Нет доступа к фотографии. Выберите её ещё раз."
-                    else -> "Не удалось выполнить действие. Повторите попытку."
-                })
+                fail(error)
             } finally { mutable.value = mutable.value.copy(busy = false) }
         }
     }
+    private fun fail(error: Exception) {
+        if (error is CancellationException) throw error
+        if (error is ApiFailure && error.status == 401) expired()
+        if (error is ApiFailure && error.status in setOf(403, 404)) mutable.value = mutable.value.copy(detail = null)
+        mutable.value = mutable.value.copy(error = when (error) {
+            is ApiFailure -> error.message
+            is IOException -> "Нет связи с сервером. Повторите запрос."
+            is SecurityException -> "Нет доступа к фотографии. Выберите её ещё раз."
+            else -> "Не удалось выполнить действие. Повторите попытку."
+        })
+    }
+
+    private fun cancelSearch() {
+        if (!mutable.value.searching) return
+        val previous = searchJob
+        searchJob = null
+        previous?.cancel()
+        mutable.value = mutable.value.copy(busy = false, searching = false)
+    }
+
+    private fun scheduleSearch(debounce: Boolean = false) {
+        cancelSearch()
+        if (mutable.value.busy) return
+        mutable.value = mutable.value.copy(busy = true, searching = true, error = null, notice = null)
+        searchDelayPending = debounce
+        searchJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (debounce) delay(searchDebounceMillis)
+                searchDelayPending = false
+                load(more = false)
+            } catch (error: Exception) {
+                fail(error)
+            } finally {
+                if (searchJob === coroutineContext[Job]) {
+                    searchJob = null
+                    mutable.value = mutable.value.copy(busy = false, searching = false)
+                }
+            }
+        }
+        searchJob?.start()
+    }
     private fun enter(next: CatalogState) { if (history.size >= 32) history.removeFirst(); history.addLast(mutable.value.copy(busy = false, error = null)); mutable.value = next }
     fun back(refreshResults: Boolean = true): Boolean {
+        cancelSearch()
         if (mutable.value.busy) return true
         val old = history.removeLastOrNull() ?: return false
         mutable.value = old.copy(queries=mutable.value.queries,recent=mutable.value.recent,refreshOnBack=false)
-        if (refreshResults && old.refreshOnBack) refresh()
+        if (refreshResults && (old.refreshOnBack ||
+            old.page in searchablePages && (!old.resultsLoaded || old.appliedFilters != old.filters || old.appliedPickerQuery != old.pickerQuery))) refresh()
         return true
     }
+
+    fun resumeSearch() {
+        val current = mutable.value
+        if (current.page in searchablePages && !current.busy && current.error == null) submitSearch()
+    }
     fun browse(page: CatalogPage) {
+        if (mutable.value.page == page) return
+        cancelSearch()
         val current = mutable.value
         if (current.busy || current.page == page) return
-        mutable.value = current.copy(page = page, pickerQuery = "", items = emptyList(), next = null, detail = null)
+        mutable.value = current.copy(page = page, pickerQuery = "", items = emptyList(), next = null, detail = null, resultsLoaded = false)
         refresh()
     }
-    fun open(page: CatalogPage) {
+    fun open(page: CatalogPage, replace: Boolean = false) {
+        if (page == CatalogPage.SCANNER) cancelSearch()
         if (mutable.value.busy) return
-        if (page == CatalogPage.SCANNER && mutable.value.page == page) mutable.value = CatalogState(page = page, filters = mutable.value.filters)
-        else enter(CatalogState(page = page, filters = mutable.value.filters,queries=mutable.value.queries,recent=mutable.value.recent))
+        val current = mutable.value
+        val next = CatalogState(page = page, filters = current.filters, queries = current.queries, recent = current.recent)
+        if (replace) history.clear()
+        if (replace || (page == CatalogPage.SCANNER && current.page == page)) mutable.value = next
+        else enter(next)
         if (page in searchSections || page in setOf(CatalogPage.STYLES, CatalogPage.PROPOSALS)) refresh()
     }
     fun filters(value: CatalogFilters) { if (!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
-    fun pickerQuery(value: String) { if (!mutable.value.busy) mutable.value = mutable.value.copy(pickerQuery = value.take(120)) }
+    fun searchQuery(value: String) {
+        val current = mutable.value
+        val query = value.take(120)
+        if ((current.busy && !current.searching) || current.filters.q == query) return
+        mutable.value = current.copy(filters = current.filters.copy(q = query))
+        scheduleSearch(debounce = true)
+    }
+    fun pickerQuery(value: String) {
+        val current = mutable.value
+        val query = value.take(120)
+        if ((current.busy && !current.searching) || current.pickerQuery == query) return
+        mutable.value = current.copy(pickerQuery = query)
+        scheduleSearch(debounce = true)
+    }
+    fun submitSearch() {
+        val current = mutable.value
+        if (current.searching && !searchDelayPending) return
+        if (!current.searching && current.resultsLoaded && current.error == null &&
+            current.appliedFilters == current.filters && current.appliedPickerQuery == current.pickerQuery) return
+        scheduleSearch()
+    }
     fun selectStyle(value: JSONObject) {
         if (mutable.value.busy) return
         val filters = mutable.value.filters.copy(styleId = value.getString("id"), styleLabel = value.getString("name"))
@@ -122,15 +201,14 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         enter(CatalogState(filters = filters)); refresh()
     }
     fun resetFilters() { filters(CatalogFilters()); refresh() }
-    fun refresh(more: Boolean = false) = task { load(more) }
-    private suspend fun load(more: Boolean) {
+    fun refresh(more: Boolean = false) {
+        if (!more && mutable.value.page in searchablePages) {
+            scheduleSearch()
+        } else task { load(more) }
+    }
+    private suspend fun load(more: Boolean, recordQuery: Boolean = true) {
         val old = mutable.value
         if (more && (old.next == null || old.appliedFilters != old.filters || old.appliedPickerQuery != old.pickerQuery)) return
-        if(!more && (old.page in searchSections || old.page in setOf(CatalogPage.STYLES,CatalogPage.PROPOSALS)))mutable.value=mutable.value.copy(items=emptyList(),next=null)
-        if(old.page == CatalogPage.POSITIONS && !more) {
-            repository.history.search(old.filters)
-            mutable.value = mutable.value.copy(queries=recentValues(old.queries,old.filters.q))
-        }
         val cursor = if (more) old.next else null
         val path = when (old.page) {
             CatalogPage.POSITIONS -> "v1/positions?${old.filters.query(cursor)}"
@@ -143,17 +221,24 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             else -> return
         }
         val (data, offline) = repository.read(path)
+        currentCoroutineContext().ensureActive()
+        if (old.page == CatalogPage.POSITIONS && !more && recordQuery) {
+            repository.history.search(old.filters)
+            currentCoroutineContext().ensureActive()
+            mutable.value = mutable.value.copy(queries = recentValues(old.queries, old.filters.q))
+        }
         if (old.page in setOf(CatalogPage.POSITION, CatalogPage.BREWERY)) mutable.value = mutable.value.copy(detail = data, offline = offline)
         else {
             val array = data.getJSONArray("items"); val items = (0 until array.length()).map { array.getJSONObject(it) }
             mutable.value = mutable.value.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
-                next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery)
+                next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery, resultsLoaded = true)
         }
     }
-    fun retryStandalone() { standaloneId?.let { detail(it, standalone = true) } }
+    fun retryStandalone() { standaloneId?.let { detail(it, brewery = standaloneBrewery, standalone = true) } }
     fun detail(id: String, brewery: Boolean = false, standalone: Boolean = false) = task {
         if (standalone) {
             standaloneId = id
+            standaloneBrewery = brewery
             history.clear()
             mutable.value = CatalogState(page = CatalogPage.POSITION, busy = true)
         }

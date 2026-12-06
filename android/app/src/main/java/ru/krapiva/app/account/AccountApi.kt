@@ -5,12 +5,29 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 import ru.krapiva.app.BuildConfig
 import ru.krapiva.app.support.Diagnostics
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
+
+private val readClient = OkHttpClient.Builder()
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(15, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .retryOnConnectionFailure(false)
+    .build()
 
 class ApiFailure(val status: Int, override val message: String, val code: String? = null) : Exception(message)
 class AccountApi(private val store: AccountStore) {
@@ -68,23 +85,55 @@ class AccountApi(private val store: AccountStore) {
             }
             val status = connection.responseCode
             val bytes = (if (status in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes() } ?: byteArrayOf()
-            if (status !in 200..299) {
-                val error = runCatching { JSONObject(String(bytes, Charsets.UTF_8)).getJSONObject("error") }.getOrNull()
-                throw ApiFailure(
-                    status,
-                    error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Сервис временно недоступен",
-                    error?.optString("code")?.takeIf { it.isNotBlank() }
-                )
-            }
-            return bytes
+            return checkedResponse(status, bytes)
         } finally { connection.disconnect() }
     }
+
+    private fun checkedResponse(status: Int, bytes: ByteArray): ByteArray {
+        if (status in 200..299) return bytes
+        val error = runCatching { JSONObject(String(bytes, Charsets.UTF_8)).getJSONObject("error") }.getOrNull()
+        throw ApiFailure(
+            status,
+            error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Сервис временно недоступен",
+            error?.optString("code")?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private suspend fun read(path: String, method: String, token: String?, requestId: String?): ByteArray =
+        suspendCancellableCoroutine { continuation ->
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + path.removePrefix("/"))
+                .method(method, null)
+                .header("Accept", "application/json, image/jpeg")
+                .header("X-KraPiva-Version-Code", BuildConfig.VERSION_CODE.toString())
+                .apply {
+                    if (token != null) header("Authorization", "Bearer $token")
+                    if (requestId != null) header("Idempotency-Key", requestId)
+                }
+                .build()
+            val call = readClient.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use { checkedResponse(it.code, it.body?.bytes() ?: byteArrayOf()) }
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
+
     /** Retry only idempotent reads; writes remain single-shot to avoid duplicates. */
     private suspend fun rawWithRetry(path: String, method: String, body: ByteArray?, contentType: String, token: String?, requestId: String? = null): ByteArray {
         var attempt = 0
         while (true) {
             try {
-                return raw(path, method, body, contentType, token, requestId)
+                return if (body == null && method in setOf("GET", "HEAD")) read(path, method, token, requestId)
+                else raw(path, method, body, contentType, token, requestId)
             } catch (error: java.io.IOException) {
                 if (method !in setOf("GET", "HEAD") || attempt >= 2) {
                     if (token != null && !path.startsWith("v1/me/diagnostics")) Diagnostics.record("network")

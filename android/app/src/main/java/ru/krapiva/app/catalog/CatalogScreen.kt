@@ -13,12 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -43,6 +45,8 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = CatalogViewModel(CatalogRepository(api), upload, expired, standalonePosition, suggestedFilters) as T
     })
     val state by model.state.collectAsStateWithLifecycle()
+    val savedLists = rememberSaveableStateHolder()
+    LaunchedEffect(model) { model.resumeSearch() }
     var firstComparisonId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     var firstComparisonName by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     var secondComparisonId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
@@ -55,10 +59,10 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
     val second = secondComparisonId
     if (first != null && second != null) PositionComparison(api, first, second) { secondComparisonId = null }
     LaunchedEffect(requestedPosition,state.busy) { if (!state.busy) requestedPosition?.let { model.detail(it, standalone = standalonePosition); consumePosition() } }
-    LaunchedEffect(requestedBrewery, state.busy) { if (!state.busy) requestedBrewery?.let { model.detail(it, true); consumeBrewery() } }
+    LaunchedEffect(requestedBrewery, state.busy) { if (!state.busy) requestedBrewery?.let { model.detail(it, brewery = true, standalone = standalonePosition); consumeBrewery() } }
     LaunchedEffect(requestedScanner, state.busy) {
         if (requestedScanner && !state.busy) {
-            model.open(CatalogPage.SCANNER)
+            model.open(CatalogPage.SCANNER, replace = standalonePosition)
             consumeScanner()
         }
     }
@@ -69,7 +73,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             if (state.page in searchSections) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Пиво", "Пивоварни", "Заведения", "Список желаний").zip(searchSections).forEach { (label, page) ->
-                        FilterChip(state.page == page, { model.browse(page) }, label = { Text(label) }, enabled = !state.busy)
+                        FilterChip(state.page == page, { model.browse(page) }, label = { Text(label) }, enabled = !state.busy || state.searching)
                     }
                 }
             }
@@ -90,7 +94,11 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             if (state.offline) Text("Нет связи с сервером · сохранённая копия, до 24 часов. Статус мог измениться.", color = KraPivaColors.Muted, modifier = Modifier.padding(horizontal = 16.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.page) {
-                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST, CatalogPage.STYLES, CatalogPage.PROPOSALS -> CatalogList(state, model, api, onCheckin, onVenue, onPeople)
+                    CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST, CatalogPage.STYLES, CatalogPage.PROPOSALS -> {
+                        savedLists.SaveableStateProvider(state.page.name) {
+                            CatalogList(state, model, api, onCheckin, onVenue, onPeople)
+                        }
+                    }
                     CatalogPage.POSITION, CatalogPage.BREWERY -> Detail(
                         state, model, api, upload, onCheckin, onOwnCheckin,
                         expired = expired,
@@ -125,9 +133,9 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
 private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?, onVenue: (String) -> Unit, onPeople: () -> Unit) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    fun search() { keyboard?.hide();focus.clearFocus();model.refresh() }
+    fun search() { keyboard?.hide();focus.clearFocus();model.submitSearch() }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("catalog-results"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(state.page !in searchSections) CatalogTitle(when (state.page) { CatalogPage.BREWERIES -> "Пивоварни"; CatalogPage.STYLES -> "Выбрать стиль"; CatalogPage.PROPOSALS -> "Мои предложения"; else -> "Каталог пива" })
@@ -147,9 +155,9 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     }
                     OutlinedTextField(
                         state.filters.q,
-                        { model.filters(state.filters.copy(q = it.take(120))) },
+                        model::searchQuery,
                         label = { Text("Поиск пива") },
-                        enabled = !state.busy,
+                        enabled = !state.busy || state.searching,
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }),
@@ -157,12 +165,12 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         shape = ClubTokens.CardShape,
                         leadingIcon = { ClubGlyph(ClubIcon.SEARCH) },
                         trailingIcon = {
-                            IconButton({ model.open(CatalogPage.SCANNER) }, enabled = !state.busy) {
+                            IconButton({ model.open(CatalogPage.SCANNER) }, enabled = !state.busy || state.searching) {
                                 ClubGlyph(ClubIcon.SCAN, description = "Сканировать штрихкод")
                             }
                         },
                     )
-                    Button({ search() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy) {
+                    Button({ search() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy || state.searching) {
                         Text("Найти")
                     }
                     CatalogFilterPanel(state, model, api)
@@ -212,8 +220,14 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         }
                     }
                 } else if (state.page != CatalogPage.PROPOSALS) {
-                    CatalogInput("Поиск по названию", state.pickerQuery, !state.busy, model::pickerQuery)
-                    CatalogAction("Найти", !state.busy) { model.refresh() }
+                    OutlinedTextField(
+                        state.pickerQuery, model::pickerQuery, label = { Text("Поиск по названию") },
+                        singleLine = true, enabled = !state.busy || state.searching,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    CatalogAction("Найти", !state.busy || state.searching) { search() }
                 }
                 if (state.page == CatalogPage.PROPOSALS) TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить") }
                 if (state.items.isEmpty() && !state.busy) {
