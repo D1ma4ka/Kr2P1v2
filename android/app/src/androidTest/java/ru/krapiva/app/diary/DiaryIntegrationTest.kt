@@ -91,7 +91,9 @@ class DiaryIntegrationTest {
                 compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
                 compose.onNodeWithText("Посмотреть чекин").assertExists()
                 val confirmed = android.os.SystemClock.elapsedRealtime()
-                println("P132_CHECKIN_NO_PHOTO selection_to_confirmation_ms=${confirmed - selectionStarted} confirmation_to_screen_ms=${confirmed - publicationStarted}")
+                instrumentation.sendStatus(2, android.os.Bundle().apply {
+                    putString("p132CheckinNoPhoto", "selection_to_confirmation_ms=${confirmed - selectionStarted} confirmation_to_screen_ms=${confirmed - publicationStarted}")
+                })
                 val id = checkNotNull(model.state.value.data).getString("id")
                 val persisted = runBlocking { api.json("v1/checkins/$id") }
                 assertEquals("Бутылка", persisted.getString("servingFormat"))

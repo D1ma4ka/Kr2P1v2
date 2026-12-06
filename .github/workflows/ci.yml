@@ -585,6 +585,7 @@ jobs:
           python -m pip install Pillow==11.3.0
           python scripts/preview_android_evidence.py
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            if [[ -f work/p131-release-welcome.png ]]; then cp work/p131-release-welcome.png work/screenshots/; fi
             python scripts/preview_android_evidence.py --p132-theme light
             python scripts/preview_android_evidence.py --p132-theme dark
             python scripts/preview_android_evidence.py --p132-home-layout
