@@ -68,6 +68,10 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
   assert.equal((await call('/v1/barcodes/lookup?kind=gtin&code=4006381333931')).position.id,id);
   assert.equal((await call('/v1/positions?q='+encodeURIComponent('темный ЕЖ stout ПИВОВАРНЯ'))).items[0].id,id);
   assert.equal((await call('/v1/positions?q=temnyy+ezh+pivovarnya')).items[0].id,id);
+  for (const q of ['ntvysq `;', 'пивоваря']) {
+   const page = await call('/v1/positions?sort=relevance&abvMin=6&q='+encodeURIComponent(q));
+   assert.deepEqual(page.items.map((row: {id:string}) => row.id),[id]);
+  }
   assert.equal((await call('/v1/positions?q=absent')).items.length,0);
   assert.equal((await call('/v1/positions?abvMin=7')).items.length,0);
   await call('/v1/positions?abvMin=10&abvMax=2','GET',undefined,a,422);
@@ -80,7 +84,7 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
   await decision(second.id,{breweryId:card.breweryId},409);
   const secondId=(await decision(second.id,{breweryId:card.breweryId,releaseId:card.releaseId,allowDuplicate:true})).positionId;
   const all=new Set([id,secondId]);
-  for(const sort of ['newest','name','abv']) {
+  for(const sort of ['newest','name','abv','relevance']) {
    const q=`/v1/positions?limit=1&sort=${sort}`,page=await call(q);assert.ok(page.nextCursor);
    const next=await call(q+'&cursor='+page.nextCursor);assert.notEqual(next.items[0].id,page.items[0].id);assert.equal(next.nextCursor,null);
    assert.deepEqual(new Set([page.items[0].id,next.items[0].id]),all);

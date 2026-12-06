@@ -10,6 +10,15 @@ export interface CatalogQuery {
  tried?:'yes'|'no';wishlist?:'yes'|'no';sort?:'newest'|'name'|'abv'|'rating'|'popular'|'relevance';
 }
 export const normalize=(s:string)=>s.normalize('NFKC').toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const latinKeys = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+const cyrillicKeys = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+const keywordLayout = new Map<string, string>();
+for (let index = 0; index < latinKeys.length; index++) {
+ const latin = latinKeys[index]!, cyrillic = cyrillicKeys[index]!;
+ keywordLayout.set(latin, cyrillic);
+ keywordLayout.set(cyrillic, latin);
+}
+const words = (value: string) => [...new Set(normalize(value).split(' ').filter(Boolean))];
 function signature(query:CatalogQuery,scope:string) {
  const {cursor:_cursor,limit:_limit,...filters}=query;
  return createHash('sha256').update(JSON.stringify([scope,Object.entries(filters).sort()])).digest('hex').slice(0,24);
@@ -40,13 +49,24 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
  if(Number(query.abvMin??0)>Number(query.abvMax??100)||Number(query.abvMax??100)>100) throw new ApiError(422,'INVALID_RANGE','Некорректный диапазон ABV');
  const values:unknown[]=[],where:string[]=[];
  const bind=(value:unknown)=>{values.push(value);return `$${values.length}`;};
- const terms=[...new Set(normalize(query.q??'').split(' ').filter(Boolean))];
+ const input = query.q ?? '';
+ const terms = words(input);
+ const alternate = words(Array.from(input.toLocaleLowerCase('ru'), character => keywordLayout.get(character) ?? character).join(''));
  const sort=query.sort??'newest';
  const personal=Boolean(query.personalRatingMin||query.tried||query.wishlist);
  const publicStats=Boolean(query.ratingMin||sort==='rating'||sort==='popular');
  const viewer=personal||publicStats?bind(user??null):null;
  if(terms.length>8) throw new ApiError(422,'QUERY_TOO_LONG','Введите не более восьми слов');
- for(const term of terms) where.push(`c.search_text LIKE ${bind('%'+term+'%')}`);
+ const exactTerms = terms.map(term => `c.search_text LIKE ${bind('%'+term+'%')}`);
+ const layoutMatch = terms.length > 0 && alternate.length > 0 && alternate.length <= 8 && alternate.join(' ') !== terms.join(' ')
+  ? `(${alternate.map(term => `c.search_text LIKE ${bind('%'+term+'%')}`).join(' AND ')})` : null;
+ const typedMatch = terms.length ? `(${terms.map((term, index) => {
+  const exact = exactTerms[index];
+  // Use the trigram index for longer words. Short fragments and numbers use literal matching.
+  return /^\p{L}{5,}$/u.test(term) ? `(${exact} OR ${bind(term)} <% c.search_text)` : exact;
+ }).join(' AND ')})` : null;
+ const searchMatches = [typedMatch, layoutMatch].filter(Boolean);
+ if (searchMatches.length) where.push(`(${searchMatches.join(' OR ')})`);
  for(const [key,column] of [['breweryId','brewery_id'],['styleId','style_id']] as const)
   if(query[key]) where.push(`c.${column}=${bind(query[key])}`);
  for(const [key,column] of [['breweryIds','brewery_id'],['styleIds','style_id']] as const) {
@@ -66,7 +86,10 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
  if(query.personalRatingMin) where.push(`(SELECT avg(x.rating_quarters)/4 FROM checkins x WHERE x.user_id=${viewer}
   AND x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL)>=${bind(Number(query.personalRatingMin))}`);
  if(query.ratingMin) where.push(`public_stats.rating>=${bind(Number(query.ratingMin))}`);
- const rank=sort==='relevance'?`similarity(c.name_key,${bind(terms.join(' '))})`:null;
+ const rank = sort === 'relevance'
+  ? `(CASE WHEN ${exactTerms.join(' AND ') || 'true'} THEN 2 WHEN ${layoutMatch ?? 'false'} THEN 1 ELSE 0 END
+      + similarity(c.name_key,${bind(terms.join(' '))}) / 2)::real`
+  : null;
  const col=sort==='name'?'c.name_key COLLATE "C"':sort==='abv'?'c.abv':sort==='rating'?'coalesce(public_stats.rating,-1)':
   sort==='popular'?'public_stats.popularity':sort==='relevance'?rank!:'c.created_at';
  const desc=!['name','abv'].includes(sort);
