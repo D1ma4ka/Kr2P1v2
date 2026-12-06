@@ -61,7 +61,7 @@ jobs:
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
+          if [[ "$EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == p13.2/final-polish ]] || ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/settings.gradle.kts assets/; then
             echo 'android_release=true' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
@@ -71,8 +71,8 @@ jobs:
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts assets/ android/app/src/androidTest/java/ru/krapiva/app/P131EvidenceTest.kt android/app/src/androidTest/java/ru/krapiva/app/pets/PetAcceptanceTest.kt; }; then
             echo 'p131_visual=true' >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework ]] &&
-             { [[ "$EVENT_NAME" == workflow_dispatch ]] ||
+          if [[ "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ]] &&
+             { [[ "$EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == p13.2/final-polish ]] ||
                ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/app/src/main/ android/app/build.gradle.kts android/app/src/androidTest/java/ru/krapiva/app/ReleaseReadinessTest.kt; }; then
             echo 'p131_upgrade=true' >> "$GITHUB_OUTPUT"
           fi
@@ -310,6 +310,20 @@ jobs:
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: python scripts/check_android_cold_start.py
+      - name: Verify the Home request budget on Android
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' }}
+        run: |
+          set -o pipefail
+          adb shell pm clear ru.krapiva.app.debug
+          start=$(wc -c < work/android-api.log)
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.home.HomeIntegrationTest#revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-home-result.txt
+          grep -Fq 'OK (1 test)' work/p132-home-result.txt
+          tail -c "+$((start + 1))" work/android-api.log | \
+            jq -s 'map(select(.method == "GET") | .route) | group_by(.) | map({key: .[0], value: length}) | from_entries' | \
+            tee work/p132-home-requests.json
+          jq -e '."/v1/me/home" == 1 and ."/v1/feed" == 3 and (."/v1/friends" // 0) == 0' work/p132-home-requests.json
       - name: Capture the Android visual walkthrough on the isolated API
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && needs.changed-components.outputs.p131_visual == 'true' }}
         run: |
@@ -344,12 +358,12 @@ jobs:
           adb shell pm clear ru.krapiva.app.debug
           python -m pip install Pillow==11.3.0
           python scripts/check_android_motion.py
-      - name: Check out the exact P13 baseline for comparison
+      - name: Check out the previous stage for upgrade testing
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && needs.changed-components.outputs.p131_upgrade == 'true' }}
         id: baseline
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 0032cda86701e158652c3cc9d7545b3c036c62bd
+          ref: ${{ github.ref_name == 'p13.2/final-polish' && '01cfbf30e0c39c7c52d7f3bcbb33cf25d02d0700' || '0032cda86701e158652c3cc9d7545b3c036c62bd' }}
           path: work/p131-baseline
           persist-credentials: false
       - name: Capture the P13 baseline on the same Android display
@@ -381,7 +395,7 @@ jobs:
             -e class 'ru.krapiva.app.pets.PetAcceptanceTest#p106ShopWardrobeAndCollectibles' \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p131-room-result.txt
           grep -Fq 'OK (1 test)' work/p131-room-result.txt
-      - name: Replace a P13 install and recover the same session and local draft
+      - name: Replace the previous test install and recover the same session and local draft
         if: ${{ !cancelled() && steps.baseline.outcome == 'success' && steps.wardrobe.outcome != 'skipped' }}
         run: |
           set -o pipefail
@@ -410,7 +424,7 @@ jobs:
           apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           qa_keystore="$RUNNER_TEMP/p131-qa.p12"
           keytool -genkeypair -storetype PKCS12 -keystore "$qa_keystore" -storepass android -keypass android \
-            -alias p131-test -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=KraPiva P13.1 CI test only'
+            -alias p131-test -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=KraPiva Android CI test only'
           "$apksigner" sign --ks "$qa_keystore" --ks-pass pass:android --key-pass pass:android \
             --out work/p131-release-test-signed.apk "$apk"
           "$apksigner" verify --verbose work/p131-release-test-signed.apk | tee work/p131-release-install.txt
@@ -419,6 +433,26 @@ jobs:
           grep -Fq 'Status: ok' work/p131-release-install.txt
           adb shell 'path=$(pm path ru.krapiva.app | cut -d: -f2); ls -l "$path"; du -sk "$(dirname "$path")"; dumpsys package ru.krapiva.app | grep -m1 versionCode' | tee -a work/p131-release-install.txt
           adb exec-out screencap -p > work/p131-release-welcome.png
+      - name: Verify the P13.2 APK splits and build the AAB separately
+        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && needs.changed-components.outputs.android_release == 'true' }}
+        env:
+          KRAPIVA_PROD_API_BASE_URL: https://example.invalid
+        run: |
+          set -o pipefail
+          release=android/app/build/outputs/apk/release
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            apk="$release/app-$abi-release-unsigned.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -E "^native-code: '$abi' *$"
+            stat -c '%s %n' "$apk" | tee -a work/p132-release-sizes.txt
+            sha256sum "$apk" | tee -a work/p132-release-sha256.txt
+          done
+          (cd android && ./gradlew --no-daemon bundleRelease)
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$aab"
+          stat -c '%s %n' "$aab" | tee -a work/p132-release-sizes.txt
+          sha256sum "$aab" | tee -a work/p132-release-sha256.txt
+          sha256sum work/p131-release-test-signed.apk | tee -a work/p132-release-sha256.txt
       - name: Retain synthetic UI evidence (no APK or credentials)
         if: always()
         run: |
@@ -438,6 +472,10 @@ jobs:
             work/p131-*-result.txt
             work/p131-release-install.txt
             work/p131-release-welcome.png
+            work/p132-home-result.txt
+            work/p132-home-requests.json
+            work/p132-release-sizes.txt
+            work/p132-release-sha256.txt
             work/p12-7-*.txt
           retention-days: 7
       - name: Stop isolated test services

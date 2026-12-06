@@ -23,6 +23,38 @@ class HomeIntegrationTest {
     private fun awaitNode(tag: String) = compose.waitUntil(60_000) {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     }
+
+    @Test fun revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"),
+        ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
+        lateinit var root: AccountViewModel
+        compose.runOnIdle { root = ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) { !root.state.value.busy }
+        compose.runOnIdle { root.login(fixture.getString("email"), fixture.getString("password")) }
+        awaitNode("home-new-checkin")
+        lateinit var home: HomeViewModel
+        compose.runOnIdle {
+            val owner = root.state.value.profile!!.getString("userId")
+            home = ViewModelProvider(root.catalogOwner)["home-$owner", HomeViewModel::class.java]
+        }
+        fun awaitLoaded() {
+            compose.waitUntil(15_000) { !home.state.value.loading }
+            assertNull(home.state.value.error)
+            assertNull(home.state.value.socialError)
+        }
+        awaitLoaded()
+        repeat(2) {
+            compose.onNodeWithTag("home-settings").performClick()
+            compose.onNodeWithText("Настройки").assertIsDisplayed()
+            assertNull(home.state.value.feed)
+            compose.onNodeWithTag("nav-HOME").performClick()
+            awaitNode("home-new-checkin")
+            awaitLoaded()
+        }
+    }
+
     @Test fun realHomeThemesNavigationAndConfirmedLike() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val fixture = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p61-android.json"))

@@ -87,7 +87,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
         openDiary("new", position, venue)
         diaryReturnsToMenu = true
     }
-    var diaryRequest = 0; private set
+    var diaryRequest by mutableIntStateOf(0); private set
     var diaryEntry = "HOME"; private set
     var diaryPosition: JSONObject? = null; private set
     var diaryFilters = ru.krapiva.app.diary.DiaryFilters(); private set
@@ -151,7 +151,28 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     fun consumeScanner() { catalogScannerRequested = false }
     fun consumeCatalogBrewery() { catalogBrewery = null }
     fun consumeCatalogPosition() { mutable.value = mutable.value.copy(catalogPosition = null) }
-    private suspend fun clearSession(preserveDrafts: Boolean = true) { catalogOwner.viewModelStore.clear(); discoveryCity = null; menuPositionVenue = null; placesRequest++; diaryReturnsToMenu = false; diaryPosition = null; diaryVenue=null;venueId=null;socialTargetId = null; consumeCatalogPosition(); consumeCatalogBrewery(); consumeScanner(); api.clear(preserveDrafts) }
+    private suspend fun clearSession(preserveDrafts: Boolean = true) {
+        catalogOwner.viewModelStore.clear()
+        discoveryCity = null
+        menuPositionVenue = null
+        catalogReturn = null
+        placesRequest++
+        venueId = null
+        diaryReturnsToMenu = false
+        diaryReturn = AccountScreen.HOME
+        diaryRequest = 0
+        diaryEntry = "HOME"
+        diaryPosition = null
+        diaryVenue = null
+        diaryFilters = ru.krapiva.app.diary.DiaryFilters()
+        diaryReturnToProfile = false
+        socialTargetId = null
+        socialPage = ru.krapiva.app.social.SocialPage.FEED
+        consumeCatalogPosition()
+        consumeCatalogBrewery()
+        consumeScanner()
+        api.clear(preserveDrafts)
+    }
     private val mutable = MutableStateFlow(AccountState())
     val state = mutable.asStateFlow()
     private var registrationCredentials: Pair<String, String>? = null

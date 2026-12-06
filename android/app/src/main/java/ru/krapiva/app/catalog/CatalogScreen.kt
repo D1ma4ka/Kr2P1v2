@@ -87,7 +87,8 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
             if(standalonePosition || state.page !in searchSections) TextButton(onClick = { if(!model.back()) onProfile() },enabled = !state.busy) { Text("Назад") }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }) }
-            if (standalonePosition && state.error != null && state.detail == null) {
+            if (standalonePosition && state.page in setOf(CatalogPage.POSITION, CatalogPage.BREWERY) &&
+                state.error != null && state.detail == null) {
                 TextButton(model::retryStandalone, enabled = !state.busy) { Text("Повторить загрузку позиции") }
             }
             state.notice?.let { Text(it, modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
