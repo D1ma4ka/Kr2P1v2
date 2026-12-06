@@ -19,23 +19,23 @@ import androidx.compose.ui.unit.dp
 /** Static vector decoration behind content. No input/semantics layer or animation work. */
 @Composable
 fun KraPivaBackdrop(modifier: Modifier = Modifier, authPattern: Boolean = false, content: @Composable () -> Unit) {
-    val dark = LocalDarkPalette.current
+    val ink = nettleInk(LocalDarkPalette.current, authPattern)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box {
             Canvas(Modifier.matchParentSize()) {
-                val tile = 164.dp.toPx()
-                val scale = density * .78f
-                val ink = if (authPattern) {
-                    if (dark) Color(0xFFB0C9A5).copy(alpha = .18f) else Color(0xFF456A16).copy(alpha = .16f)
-                } else if (dark) Color(0xFF9CB79E).copy(alpha = .105f)
-                else Color(0xFF456A16).copy(alpha = .09f)
-                drawNettlePattern(this, ink, tile, scale)
+                drawNettlePattern(this, ink, 172.dp.toPx(), density * .85f)
             }
             content()
         }
     }
 }
 
+internal fun nettleInk(dark: Boolean, authPattern: Boolean): Color =
+    if (dark) Color(0xFFB0C9A5).copy(alpha = if (authPattern) .12f else .08f)
+    else Color(0xFF456A16).copy(alpha = if (authPattern) .10f else .07f)
+
+private val veinHeights = floatArrayOf(-14f, 1f, 15f)
+private val leafStroke = Stroke(1f)
 private val nettleLeaf by lazy {
     Path().apply {
         moveTo(0f, -40f)
@@ -57,9 +57,9 @@ internal fun drawNettlePattern(scope: DrawScope, ink: Color, tile: Float, scale:
                     rotate(if ((row + column) % 2 == 0) -32f else 28f, Offset.Zero)
                     scale(scale, scale, Offset.Zero)
                 }) {
-                    drawPath(nettleLeaf, ink, style = Stroke(.9f))
+                    drawPath(nettleLeaf, ink, style = leafStroke)
                     drawLine(ink, Offset(0f, 40f), Offset(0f, -33f), .8f)
-                    for (y in listOf(-14f, 1f, 15f)) {
+                    for (y in veinHeights) {
                         drawLine(ink, Offset(0f, y + 9f), Offset(12f, y - 5f), .7f)
                         drawLine(ink, Offset(0f, y + 9f), Offset(-12f, y - 5f), .7f)
                     }

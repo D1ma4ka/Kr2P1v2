@@ -322,17 +322,18 @@ jobs:
           trap 'adb shell wm size reset; adb shell wm density reset' EXIT
           package=ru.krapiva.app.debug
           runner=$package.test/androidx.test.runner.AndroidJUnitRunner
+          result=0
           if [[ "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
+            adb shell pm clear "$package"
             adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
-              -e p131Visual true "$runner" | tee work/p131-visual-light-result.txt
-            grep -Fq 'OK (1 test)' work/p131-visual-light-result.txt
-            for location in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
-              adb shell pm clear-permission-flags "$package" "android.permission.$location" user-set user-fixed
-            done
+              -e p131Visual true "$runner" | tee work/p131-visual-light-result.txt || result=1
+            grep -Fq 'OK (1 test)' work/p131-visual-light-result.txt || result=1
+            adb shell pm clear "$package"
           fi
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P131EvidenceTest \
-            -e p131Visual true -e p131Dark true "$runner" | tee work/p131-visual-result.txt
-          grep -Fq 'OK (1 test)' work/p131-visual-result.txt
+            -e p131Visual true -e p131Dark true "$runner" | tee work/p131-visual-result.txt || result=1
+          grep -Fq 'OK (1 test)' work/p131-visual-result.txt || result=1
+          exit "$result"
       - name: Real emulator tilt changes the rendered liquid surface
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' }}
         run: |

@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +42,20 @@ import ru.krapiva.app.account.AccountApi
 }
 
 @Composable fun ClubHeader(title: String? = null, onSettings: (() -> Unit)? = null, onCheckin: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
-            ClubBrand()
-            if(onSettings != null) IconButton(onSettings) { ClubGlyph(ClubIcon.SETTINGS,description = "Настройки") }
+    if (title == null && onSettings == null && onCheckin == null) return
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = KraPivaSpacing.Medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small),
+    ) {
+        if (title == null) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
-        if(title != null) Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title,Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium)
-            if(onCheckin != null) AmberAction("Чекин",onCheckin)
+        if (onCheckin != null) AmberAction("Чекин", onCheckin)
+        if (onSettings != null) IconButton(onSettings) {
+            ClubGlyph(ClubIcon.SETTINGS, description = "Настройки")
         }
     }
 }

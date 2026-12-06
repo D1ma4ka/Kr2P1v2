@@ -378,16 +378,10 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             Column(Modifier.fillMaxSize().verticalScroll(scroll)
                 .then(if (welcome) Modifier.heightIn(min = maxHeight) else Modifier).padding(24.dp),
                 verticalArrangement = if (welcome) Arrangement.SpaceBetween else Arrangement.spacedBy(16.dp)) {
-                if (state.screen !in setOf(AccountScreen.WELCOME, AccountScreen.VERIFY)) {
-                    if (state.screen in setOf(AccountScreen.LOGIN, AccountScreen.REGISTER, AccountScreen.FORGOT, AccountScreen.RESET, AccountScreen.RESTORING)) {
-                        AuthBrand(animateBeer = state.screen in setOf(AccountScreen.LOGIN, AccountScreen.REGISTER))
-                    }
-                    else if (state.screen in setOf(AccountScreen.EDIT, AccountScreen.SETTINGS)) ClubBrand()
-                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Image(painterResource(R.drawable.ic_brand_mark), null, Modifier.size(48.dp))
-                        Column { Text("KraPiva", style = MaterialTheme.typography.headlineMedium, color = KraPivaColors.Cream)
-                            Text("CRAFT BEER COMMUNITY · 18+", style = MaterialTheme.typography.labelSmall, color = KraPivaColors.Amber) }
-                    }
+                when (state.screen) {
+                    AccountScreen.LOGIN, AccountScreen.REGISTER -> AuthBrand(animateBeer = true)
+                    AccountScreen.FORGOT, AccountScreen.RESET, AccountScreen.RESTORING -> AuthBrand(animateBeer = false)
+                    else -> Unit
                 }
                 state.error?.let {
                     val message = if (!authenticated) visibleAuthError(it) else it

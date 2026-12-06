@@ -9,7 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
 import ru.krapiva.app.designsystem.ThemePreference
 import androidx.activity.ComponentActivity
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode = appearance.mode
             val dark = mode.isDark(isSystemInDarkTheme())
-            SideEffect { updateSystemBars(dark) }
+            LaunchedEffect(dark) { updateSystemBars(dark) }
             KraPivaTheme(mode, { value -> appearance.select(value); WidgetViews.refresh(this) }) {
                 AccountApp(reminderRequest=reminderRequest,consumeReminder={
                 reminderRequest=null;intent.removeExtra("reminderOwner");intent.removeExtra("reminderPage")
@@ -99,10 +99,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateSystemBars(dark: Boolean) {
-        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
-        else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
         val palette = if (dark) Dark else Light
-        window.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
+        val background = palette.background.toArgb()
+        val status = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+        else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        val navigation = SystemBarStyle.auto(lightScrim = background, darkScrim = background) { dark }
+        enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
+        window.setBackgroundDrawable(ColorDrawable(background))
     }
 }

@@ -4,10 +4,10 @@
 
 | Условие | Статус |
 | --- | --- |
-| Backend, миграции и OpenAPI | IN PROGRESS, локальный прогон исходной версии |
+| Backend, миграции и OpenAPI | PASS на базе, локально 100 из 100 |
 | Android JVM, lint и сборка | IN PROGRESS |
 | Android instrumentation и сквозные сценарии | IN PROGRESS, запланирован прогон в CI |
-| Admin и Business в Chromium | NOT TESTED для P13.2 |
+| Admin и Business в Chromium | PASS на базе, Chromium Admin и Business |
 | Release по четырём ABI, AAB, подпись, установка, контрольные суммы | NOT TESTED для P13.2 |
 | Полный Release на изолированном API и обновление тестового APK | NOT TESTED для P13.2 |
 | Полноценная проверка MapKit | BLOCKED, требуется ключ для тестового пакета |

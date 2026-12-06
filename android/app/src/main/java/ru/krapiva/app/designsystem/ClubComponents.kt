@@ -1,9 +1,9 @@
 package ru.krapiva.app.designsystem
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -86,15 +87,30 @@ fun ClubGlyph(icon: ClubIcon, modifier: Modifier = Modifier.size(24.dp), color: 
 
 @Composable
 fun ClubNavigation(selected: ClubDestination, enabled: Boolean = true, onSelect: (ClubDestination) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, border = BorderStroke(0.5.dp, KraPivaColors.Border)) {
-        Row(Modifier.fillMaxWidth().testTag("club-navigation").padding(vertical = 8.dp)) {
-            ClubDestination.entries.forEach { destination ->
-                val active = selected == destination
-                val color = if(active) KraPivaColors.Amber else KraPivaColors.Cream
-                Column(Modifier.weight(1f).heightIn(min = 52.dp).selectable(active,enabled = enabled,role = Role.Tab,onClick = {onSelect(destination)})
-                    .testTag("nav-${destination.name}"),horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ClubGlyph(destination.icon,Modifier.size(25.dp),color)
-                    Text(destination.label,color = color,fontSize = 11.sp,lineHeight = 16.sp,fontWeight = if(active)FontWeight.SemiBold else FontWeight.Normal,maxLines = 2)
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().selectableGroup().testTag("club-navigation").padding(vertical = 8.dp)) {
+                ClubDestination.entries.forEach { destination ->
+                    val active = selected == destination
+                    val color = if (active) KraPivaColors.Amber else KraPivaColors.Cream
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 52.dp)
+                            .selectable(active, enabled = enabled, role = Role.Tab, onClick = { onSelect(destination) })
+                            .testTag("nav-${destination.name}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ClubGlyph(destination.icon, Modifier.size(25.dp), color)
+                        Text(
+                            destination.label,
+                            color = color,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                    }
                 }
             }
         }
@@ -103,7 +119,7 @@ fun ClubNavigation(selected: ClubDestination, enabled: Boolean = true, onSelect:
 
 @Composable
 fun ClubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier,shape = ClubTokens.CardShape,color = KraPivaColors.Surface,border = BorderStroke(1.dp,KraPivaColors.Border)) {
+    Surface(modifier, shape = ClubTokens.CardShape, color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(10.dp),content = content)
     }
 }
