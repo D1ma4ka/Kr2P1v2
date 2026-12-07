@@ -1,0 +1,83 @@
+{
+  "revision": "336096c6e923fcf8e2a0b7e29fd263de6aa3bc71",
+  "run": 47881029345,
+  "job": 146845705645,
+  "api": 35,
+  "abi": "x86_64",
+  "cold": [
+    {
+      "state": "COLD",
+      "activity_ms": 1829,
+      "observed_home_ms": 6962
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1821,
+      "observed_home_ms": 7002
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1616,
+      "observed_home_ms": 6743
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1316,
+      "observed_home_ms": 6759
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1276,
+      "observed_home_ms": 6357
+    }
+  ],
+  "warm": [
+    {
+      "state": "WARM",
+      "activity_ms": 249,
+      "observed_home_ms": 5195,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 137,
+      "observed_home_ms": 5053,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 141,
+      "observed_home_ms": 4757,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 127,
+      "observed_home_ms": 5223,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 149,
+      "observed_home_ms": 5005,
+      "same_process": true
+    }
+  ],
+  "homePssKiB": 31269,
+  "scrollTarget": "catalog position detail",
+  "scroll": {
+    "swipes": 6,
+    "pss_kib": [
+      42961,
+      41457,
+      41413
+    ],
+    "gfxinfo": [
+      "Total frames rendered: 78",
+      "Janky frames: 59 (75.64%)",
+      "50th percentile: 53ms",
+      "95th percentile: 81ms"
+    ]
+  },
+  "artifact": 16086808674
+}
