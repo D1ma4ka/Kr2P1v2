@@ -572,7 +572,11 @@ class SocialIntegrationTest {
                 assertEquals(placeholder.top, loaded.top, 1f)
                 assertEquals(placeholder.bottom, loaded.bottom, 1f)
                 assertEquals(placeholder.width, loaded.width, 1f)
-                TestEvidence.screenshot("p132-feed-photo-loaded.png")
+                TestEvidence.screenshot("p132-feed-photo-loaded.png") { frame ->
+                    val pixel = frame.getPixel(loaded.center.x.toInt(), loaded.center.y.toInt())
+                    val c = android.graphics.Color.valueOf(pixel)
+                    c.red() > 0.88f && c.green() in 0.51f..0.78f && c.blue() < 0.25f
+                }
             }
             TestEvidence.screenshot("p6-feed-photo.png")
             val refreshNote = "Synthetic publication from another account"

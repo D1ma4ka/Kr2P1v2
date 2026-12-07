@@ -63,6 +63,7 @@ else:
         paths.extend(sorted(root.rglob("p132-places-content-*.png")))
         paths.extend(sorted(root.rglob("p132-statistics-*.png")))
         paths.extend(sorted(root.rglob("p132-feed-photo-*.png")))
+        paths.extend(sorted(root.rglob("p132-editor-choices-*.png")))
 if not paths:
     print("No emulator screenshots available; visual acceptance is not claimed.")
     raise SystemExit(1 if theme else 0)

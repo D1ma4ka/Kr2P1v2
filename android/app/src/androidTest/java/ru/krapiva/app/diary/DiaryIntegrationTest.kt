@@ -237,6 +237,81 @@ class DiaryIntegrationTest {
         }
     }
 
+    @Test fun publishesAnUnratedCheckinWithTasteVenueAndCompanion() {
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        val companion = JSONObject(shell("cat /data/local/tmp/p7-android-fixture.json"))
+        val title = "P13.2 editor acceptance"
+        val venueId = companion.getJSONArray("venueIds").getString(0)
+        AccountStore(instrumentation.targetContext).use { store ->
+            val api = AccountApi(store)
+            suspend fun signIn(user: JSONObject) {
+                api.accept(api.json("v1/auth/login", "POST", JSONObject()
+                    .put("email", user.getString("email"))
+                    .put("password", user.getString("password")), secure = false))
+            }
+            val (position, taste) = runBlocking {
+                signIn(fixture)
+                api.json("v1/positions/${fixture.getString("positionId")}") to
+                    api.json("v1/taste-tags").getJSONArray("items").getJSONObject(0)
+            }
+            val owner = checkNotNull(api.ownerId())
+            val model = DiaryViewModel(api, { error("No photo in this scenario") }, { error("Session expired") })
+            lateinit var focus: FocusManager
+            compose.setContent {
+                focus = LocalFocusManager.current
+                KraPivaTheme(ThemeMode.DARK) {
+                    DiaryApp(api, owner, 1, "new", position, { error("Supplied model") }, {}, {}, {}, {}, model)
+                }
+            }
+            ready(model)
+            compose.onNodeWithText("+").performScrollTo().performClick()
+            compose.onNodeWithText("Без оценки").performScrollTo().performClick()
+            chooseBottle()
+            val tasteChip = compose.onNodeWithText(taste.getString("label")).performScrollTo()
+            tasteChip.performClick().assertIsSelected()
+            compose.onNodeWithText("Заметка о пиве").performScrollTo().performTextReplacement(title)
+            compose.runOnIdle { focus.clearFocus() }
+            compose.onNode(hasClickAction() and hasAnySibling(hasText("Друзья")), useUnmergedTree = true)
+                .performScrollTo().performClick()
+            compose.onNodeWithText("С кем вы были?").performScrollTo().performClick()
+            waitForText("P7 Synthetic tester")
+            compose.onNode(isToggleable() and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("Готово").performClick()
+            compose.onNodeWithText("С кем вы были? · 1").assertExists()
+            compose.onNodeWithText("Выбрать бар или магазин").performScrollTo().performClick()
+            compose.onNodeWithText("Название или адрес").performTextReplacement("P7 Synthetic 0")
+            compose.runOnIdle { focus.clearFocus() }
+            waitForText("P7 Synthetic 0")
+            compose.onNodeWithText("P7 Synthetic 0").performClick()
+            compose.onNodeWithText("Убрать известное место").assertExists()
+            compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
+            ready(model)
+            val draft = checkNotNull(model.state.value.publishData)
+            assertTrue(draft.isNull("ratingQuarters"))
+            assertEquals(venueId, draft.getString("venueId"))
+            assertEquals("friends", draft.getString("visibility"))
+            assertEquals(taste.getString("id"), draft.getJSONArray("tagIds").getString(0))
+            assertEquals(companion.getString("userId"), draft.getJSONArray("companionIds").getString(0))
+            compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку")).performClick()
+            compose.waitUntil(20_000) { model.state.value.success && !model.state.value.busy }
+            compose.onNodeWithTag("checkin-success").assertIsDisplayed()
+            shot("p132-editor-choices-confirmed.png")
+            val id = checkNotNull(model.state.value.data).getString("id")
+            runBlocking {
+                val saved = api.json("v1/checkins/$id")
+                assertEquals(title, saved.getString("body"))
+                assertEquals("Бутылка", saved.getString("servingFormat"))
+                assertTrue(saved.isNull("ratingQuarters"))
+                assertEquals("friends", saved.getString("visibility"))
+                assertEquals(venueId, saved.getString("venueId"))
+                assertEquals(taste.getString("id"), saved.getJSONArray("tagIds").getString(0))
+                signIn(companion)
+                val pending = api.json("v1/me/checkin-tags").getJSONArray("items").objects()
+                assertTrue(pending.any { it.getString("checkinId") == id && it.getString("status") == "pending" })
+            }
+        }
+    }
+
     @Test fun realDiaryEditingChartsWishlistPhotosDraftsAndOfflineCache() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val context = instrumentation.targetContext

@@ -61,6 +61,21 @@ try {
    if(badge.rowCount!==1) throw Error('Synthetic badge image could not be linked');
   });
  }
+ if(process.env.P132_EDITOR_CHOICES==='1') {
+  const owner=JSON.parse(await readFile('work/p4-android.json','utf8'));
+  const base='http://127.0.0.1:53000/v1';
+  async function json(path, method, body, token) {
+   const headers={'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})};
+   const response=await fetch(base+path,{method,headers,body:JSON.stringify(body)});
+   if(!response.ok) throw Error(`Synthetic editor fixture failed: ${method} ${path} ${response.status}`);
+   return response.json();
+  }
+  const author=await json('/auth/login','POST',{email:owner.email,password:owner.password});
+  const friend=await json('/auth/login','POST',{email:result.email,password:result.password});
+  const path='/friend-requests/'+randomUUID();
+  await json(path,'PUT',{userId:friend.userId},author.accessToken);
+  await json(path+'/decision','PUT',{status:'accepted'},friend.accessToken);
+ }
  await writeFile('work/p7/android-fixture.json',JSON.stringify(result),{flag:'wx',mode:0o600});
  console.log('Local synthetic fixture saved to ignored work/p7/android-fixture.json; credentials not printed');
 }finally {await db.end();}
