@@ -36,25 +36,23 @@
 | `KraPiva-P13.2-QA-x86.apk` | 40 274 832 | `7695a8ee9e431ee83ec789366f2ac983e83cf82575f210a0b0e7a0349cda82ab` |
 | `KraPiva-P13.2-QA-unsigned.aab` | 60 718 697 | `8ebf3fe5c69938b0762f40bdb157912d322716ed055349003ace7d9c80f276b3` |
 
-## Условия публичного запуска
+## Сборки и HTTPS от 7 декабря 2026
 
-### Сборки и HTTPS от 7 декабря 2026
-
-Собраны четыре APK и AAB из дерева Android `aaf0da4a1ad23a03919037448c1de34562cbc0e4` на `32d523f`. APK используют новый локальный QA-сертификат SHA-256 `5920f8e435eccf5326d9471c8f91a5698a81a20daa07cf5e6df05f992f03a567`. Проверены v2/v3, ZIP и выравнивание, package `ru.krapiva.app`, `versionCode=6` и `versionName=0.1.0-p13.2`. AAB без подписи прошёл Bundletool 1.18.3, проверены версия и библиотеки четырёх ABI. Адрес этих пакетов — `https://example.invalid`. Установка допускается на чистое тестовое устройство с соответствующим ABI. Для проверки обновления нужен APK с тем же сертификатом.
+Собраны четыре APK и AAB из дерева Android `54372c2305ba53644dea8ce9febb421d3526ae31` на `4bdc4fc`. APK используют новый локальный QA-сертификат SHA-256 `5920f8e435eccf5326d9471c8f91a5698a81a20daa07cf5e6df05f992f03a567`. Проверены v2/v3, ZIP и выравнивание, package `ru.krapiva.app`, `versionCode=6` и `versionName=0.1.0-p13.2`. AAB без подписи прошёл Bundletool 1.18.3, проверены версия и библиотеки четырёх ABI. Адрес этих пакетов — `https://example.invalid`. Установка допускается на чистое тестовое устройство с соответствующим ABI. Для проверки обновления нужен APK с тем же сертификатом.
 
 | Файл | Байты | SHA-256 |
 | --- | ---: | --- |
-| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 571 498 | `02765b42048462316c1e9ede2d59f0a7f7a09d9a6ae23c37e64802b1fb0d6126` |
-| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 051 250 | `f0b952bda0f5b4a3159d885ffc1043cb745133ef6bd18445dec1d12a2ad45948` |
-| `KraPiva-P13.2-QA-x86_64.apk` | 39 848 862 | `64fc5a17445a8f182f8aa6f5cf6a7f21f0d6c018040fa649c28b1c955993a9f4` |
-| `KraPiva-P13.2-QA-x86.apk` | 40 274 834 | `60cd993a08b26f8d1f37e8178e7550981d80ae6d3615dc812a690fe8cd2c6ae6` |
-| `KraPiva-P13.2-QA-unsigned.aab` | 60 719 296 | `c748fa036fb20db2938fa7e98f83a408962498b40ebb2906ef90ec406a644035` |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 571 498 | `c86f657866dc9ce576910678f0519e5e418f54f9d1d47806550a3bafaebdb655` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 051 250 | `5a232b2152425d6a6ecb09592d5a870a32f3c824795cd72487d21420965814b6` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 848 862 | `bdc7e2ef782ceb22fa297b2f05886d9bec806946abe448e446367ec0acd76573` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 274 834 | `bb4274a1805f8e6aff5df86d5a44420d56ff44e9188539633026f70b67ea6f07` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 718 610 | `72fd5c05b6d5ad43b26b7960901f16f55774207d244879f9c7eea71fb56c3063` |
 
-Локальные пакеты и метаданные сохранены в закрытом каталоге `/workspace/work/p13.2/qa-32d523f-private/`. Сверка `sha256sum -c SHA256SUMS.txt` прошла. Для повторной сборки необходимо выбрать `32d523f`, выполнить из `android/` отдельно `KRAPIVA_PROD_API_BASE_URL=https://example.invalid ./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease` и `KRAPIVA_PROD_API_BASE_URL=https://example.invalid ./gradlew --no-daemon bundleRelease`. Повторная локальная подпись другим QA-ключом изменит суммы подписанных APK.
+Локальные пакеты и метаданные сохранены в закрытом каталоге `/workspace/work/p13.2/qa-4bdc4fc-private/`. Сверка `sha256sum -c SHA256SUMS.txt` прошла. Для повторной сборки необходимо выбрать `4bdc4fc`, выполнить из `android/` отдельно `KRAPIVA_PROD_API_BASE_URL=https://example.invalid ./gradlew --no-daemon -PkrapivaSplitApks=true assembleRelease` и `KRAPIVA_PROD_API_BASE_URL=https://example.invalid ./gradlew --no-daemon bundleRelease`. Повторная локальная подпись другим QA-ключом изменит суммы подписанных APK.
 
 Отдельный контур `api.krapiva.test:53443` принимает запросы на loopback и передаёт их синтетическому Fastify. На хосте проверены доверенная и недоверенная цепочки сертификатов, вход, профиль, повтор записи с одним ключом идемпотентности и сверка ID через API. В CI режим `p132_focus=release-https` собирает отдельный x86_64 Release с временным тестовым CA, которому доверяет только `api.krapiva.test` в этой сборке. Прокси открывает CONNECT только к этому имени и порту. [Функциональный прогон QA Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47755503127)
 
-### Оставшиеся условия
+## Условия публичного запуска
 
 Диагностика комнаты питомца дала p95 65 и 93 мс в двух Debug-прогонах на эмуляторе с ручным продвижением часов Compose. Плавность на телефоне требует контрольного замера в Release. [Замеры](P13_2_PERFORMANCE_REPORT.md)
 
