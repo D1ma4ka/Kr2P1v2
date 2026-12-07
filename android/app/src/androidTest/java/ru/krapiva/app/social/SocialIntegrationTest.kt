@@ -596,11 +596,13 @@ class SocialIntegrationTest {
                 click("🍻 Тост")
                 compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.error != null }
                 assertTrue(model.state.value.error.orEmpty().startsWith("Нет связи"))
-                assertTrue(checkNotNull(model.state.value.data).isNull("ownReaction"))
+                assertNull(model.state.value.data)
             } finally {
                 shell("svc data enable"); shell("svc wifi enable")
             }
             awaitConnection()
+            click("Обновить");ready(model)
+            assertTrue(checkNotNull(model.state.value.data).isNull("ownReaction"))
             click("🍻 Тост");ready(model)
             val retried = request("v1/social/checkins/${checkin.getString("id")}", ta)
             assertEquals("toast", retried.getString("ownReaction"))
