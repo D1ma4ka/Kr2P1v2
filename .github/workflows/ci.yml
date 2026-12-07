@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, feed-photo, home-loading]
+        options: [all, regression, device, experience, profile, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, feed-photo, home-loading, baseline-dark]
         default: all
 permissions:
   contents: read
@@ -264,6 +264,39 @@ jobs:
       - name: Transfer protected synthetic catalog fixture to the isolated emulator
         id: fixture
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
+      - name: Check out the P13.2 visual baseline
+        if: ${{ matrix.focus == 'baseline-dark' }}
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 01cfbf30e0c39c7c52d7f3bcbb33cf25d02d0700
+          path: work/p132-dark-baseline
+          persist-credentials: false
+      - name: Compare populated dark screens at the same viewport
+        if: ${{ matrix.focus == 'baseline-dark' }}
+        run: |
+          set -o pipefail
+          P61_FIXTURE_PHOTO=assets/brand/avatar.png node --env-file=.env scripts/prepare_p61_fixture.mjs
+          adb push work/p61-android.json /data/local/tmp/p61-android.json
+          baseline=work/p132-dark-baseline
+          harness=android/app/src/androidTest/java/ru/krapiva/app/P132DarkEvidenceTest.kt
+          cp "$harness" "$baseline/$harness"
+          (cd "$baseline/android" && ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest)
+          adb shell wm size 640x1280
+          adb shell wm density 320
+          trap 'adb shell wm size reset; adb shell wm density reset' EXIT
+          package=ru.krapiva.app.debug
+          result=0
+          for series in before after; do
+            apk_dir=android/app/build/outputs/apk
+            if [[ "$series" == before ]]; then apk_dir="$baseline/$apk_dir"; fi
+            adb install -r -t "$apk_dir/debug/app-debug.apk"
+            adb install -r -t "$apk_dir/androidTest/debug/app-debug-androidTest.apk"
+            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P132DarkEvidenceTest \
+              -e p132DarkEvidence "$series" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
+              tee "work/p132-dark-$series-result.txt" || result=1
+            grep -Fq 'OK (1 test)' "work/p132-dark-$series-result.txt" || result=1
+          done
+          exit "$result"
       - name: Verify the optimized Release on the isolated HTTPS API
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'release-https' }}
         run: bash scripts/check_p132_https_release.sh
@@ -855,6 +888,7 @@ jobs:
             work/p132-home-requests.json
             work/p132-home-populated.txt
             work/p132-home-layout-*.txt
+            work/p132-dark-*-result.txt
             work/p132-pet-rooms-result.txt
             work/p132-pet-frames.txt
             work/p132-system-*.txt
