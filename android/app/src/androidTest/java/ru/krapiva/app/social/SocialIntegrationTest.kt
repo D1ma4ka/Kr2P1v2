@@ -590,7 +590,21 @@ class SocialIntegrationTest {
             TestEvidence.screenshot("p132-feed-discussion-return.png")
             discussion.assertIsDisplayed().performClick()
             ready(model)
+            shell("svc wifi disable"); shell("svc data disable")
+            try {
+                compose.waitUntil(20_000) { runCatching { request("health/ready"); false }.getOrDefault(true) }
+                click("🍻 Тост")
+                compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.error != null }
+                assertTrue(model.state.value.error.orEmpty().startsWith("Нет связи"))
+                assertTrue(checkNotNull(model.state.value.data).isNull("ownReaction"))
+            } finally {
+                shell("svc data enable"); shell("svc wifi enable")
+            }
+            awaitConnection()
             click("🍻 Тост");ready(model)
+            val retried = request("v1/social/checkins/${checkin.getString("id")}", ta)
+            assertEquals("toast", retried.getString("ownReaction"))
+            assertEquals(1, retried.getInt("reactionCount"))
             click("Выбрать реакцию")
             TestEvidence.screenshot("p109-reaction-picker.png")
             compose.onNodeWithText("🔥 Огонь").performClick();ready(model)

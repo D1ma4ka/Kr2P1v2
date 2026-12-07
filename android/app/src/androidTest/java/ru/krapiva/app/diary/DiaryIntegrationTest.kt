@@ -293,7 +293,7 @@ class DiaryIntegrationTest {
             ready(model)
             assertEquals(draftRequestId, model.state.value.publishData?.getString("requestId"))
             val confirm = compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку"))
-            confirm.performClick()
+            confirm.assertIsDisplayed().performTouchInput { doubleClick() }
             compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
             val syncedId = checkNotNull(model.state.value.data).getString("id")
             assertEquals(syncedId, runBlocking { api.json("v1/me/checkin-requests/$draftRequestId").getString("checkinId") })
