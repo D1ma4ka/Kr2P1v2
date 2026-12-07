@@ -21,7 +21,7 @@ import java.io.IOException
 enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, VENUES, WISHLIST, STYLES, PROPOSAL, PROPOSALS, SCANNER }
 internal val searchSections = listOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST)
 private val searchablePages = searchSections + CatalogPage.STYLES
-private const val searchDebounceMillis = 220L
+private const val searchDebounceMillis = 300L
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
     val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",

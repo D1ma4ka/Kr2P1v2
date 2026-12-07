@@ -359,8 +359,9 @@ class P7IntegrationTest {
         compose.onNodeWithTag("nav-HOME").performClick()
         compose.waitUntil(30_000) { home.isDisplayed() }
         home.performScrollToNode(hasText("Места рядом"))
-        val event = compose.onNodeWithText(eventName)
-        compose.waitUntil(30_000) { compose.onAllNodesWithText(eventName).fetchSemanticsNodes().isNotEmpty() }
+        val eventCard = hasText(eventName) and hasClickAction() and !hasText(badgeName)
+        val event = compose.onNode(eventCard)
+        compose.waitUntil(30_000) { compose.onAllNodes(eventCard).fetchSemanticsNodes().isNotEmpty() }
         event.performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Isolated device acceptance event").assertIsDisplayed()
         compose.onNodeWithText("Доступные значки · $badgeName").assertIsDisplayed()
