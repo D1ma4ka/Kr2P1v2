@@ -276,6 +276,22 @@ class P7IntegrationTest {
         compose.onNodeWithTag(fourth).assertTextContains("Открепить · место 2")
         assertEquals(expected, pins())
         TestEvidence.screenshot("p7-badges-three-pins.png")
+
+        compose.onNodeWithTag("nav-PROFILE").performClick()
+        compose.waitUntil(20_000) { root.state.value.screen == AccountScreen.PROFILE }
+        val profile = compose.onNode(hasScrollToIndexAction())
+        profile.performScrollToNode(hasText("Закреплённые значки"))
+        val titles = listOf(earned[0], earned[3], earned[2]).map { it.getString("title") }
+        compose.waitUntil(20_000) { titles.all { compose.onNodeWithText(it).isDisplayed() } }
+        val leftEdges = titles.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
+        assertTrue("Pinned badges must follow the saved order in the profile", leftEdges.zipWithNext().all { (left, right) -> left < right })
+        TestEvidence.screenshot("p132-profile-badges.png")
+        val invite = "Пригласить друзей"
+        profile.performScrollToNode(hasText(invite))
+        compose.onNodeWithText(invite).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Поделиться персональной ссылкой").assertIsDisplayed()
+        compose.onNodeWithText("Показать мой QR-код").assertIsDisplayed()
+        compose.onNodeWithText("Закрыть").performClick()
     }
 
     @Test fun loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers() {
