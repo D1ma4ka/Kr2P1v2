@@ -285,6 +285,8 @@ jobs:
           set -o pipefail
           mkdir -p work/p7
           node --env-file=.env scripts/prepare_p7_fixture.mjs
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva \
+            -c 'UPDATE platform_settings SET help_center=true WHERE version=1'
           adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
           adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -298,6 +300,11 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
             tee work/p132-settings-cold-result.txt
           grep -Fq 'OK (1 test)' work/p132-settings-cold-result.txt
+          adb shell settings put global animator_duration_scale 1
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.badges.BadgeMedallionTest \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
+            tee work/p132-badge-reveal-result.txt
+          grep -Fq 'OK (1 test)' work/p132-badge-reveal-result.txt
       - name: Verify stored catalog sorting and local collection edits
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'catalog-features' }}
         run: |
@@ -742,6 +749,7 @@ jobs:
             work/p132-https-release-result.txt
             work/p132-places-badges-result.txt
             work/p132-settings-cold-result.txt
+            work/p132-badge-reveal-result.txt
             work/p132-catalog-network-*
             work/p132-catalog-features-result.txt
             work/p132-android-timing-*.txt

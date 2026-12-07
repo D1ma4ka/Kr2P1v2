@@ -345,6 +345,15 @@ class P7IntegrationTest {
         compose.activityRule.scenario.recreate()
         assertRestoredSettings()
         TestEvidence.screenshot("p132-settings-restored.png")
+        for (group in listOf("Конфиденциальность", "Внешний вид", "Геолокация", "Уведомления", "Аккаунт", "Помощь")) {
+            compose.onNodeWithText(group).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithText("Помощь и поддержка").performScrollTo().performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Популярные вопросы").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Назад").performClick()
+        compose.waitUntil(20_000) { root.state.value.screen == AccountScreen.SETTINGS }
         compose.onNodeWithText("Запросить удаление аккаунта").performScrollTo().performClick()
         compose.onNodeWithText("Отмена").assertIsDisplayed().performClick()
         compose.onNodeWithText("Выйти из аккаунта").performScrollTo().assertIsDisplayed()
