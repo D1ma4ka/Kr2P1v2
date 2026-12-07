@@ -145,9 +145,9 @@ class DiaryIntegrationTest {
             }
             val requests = mutableListOf<String>()
             try {
+                ready(model)
+                compose.onNodeWithText("Чекин").performClick()
                 repeat(11) { iteration ->
-                    ready(model)
-                    compose.onNodeWithText("Чекин").performClick()
                     ready(model)
                     val position = "Synthetic Android Тёмный Ёж"
                     compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(position))
@@ -171,7 +171,7 @@ class DiaryIntegrationTest {
                     if (iteration > 0) instrumentation.sendStatus(2, android.os.Bundle().apply {
                         putString("p132DiaryTiming", "sample=$iteration confirmation_to_screen_ms=$elapsed")
                     })
-                    if (iteration < 10) compose.onNodeWithText("Назад").performClick()
+                    if (iteration < 10) compose.onNodeWithText("Новый чекин").performScrollTo().performClick()
                 }
             } finally {
                 runBlocking {

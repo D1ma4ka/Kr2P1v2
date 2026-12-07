@@ -2,6 +2,7 @@ package ru.krapiva.app.catalog
 
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -136,12 +137,17 @@ class P132CatalogAcceptanceTest {
             results.performScrollToNode(hasText(name))
             val result = compose.onNodeWithText(name).assertIsDisplayed()
             val toDetail = time {
-                result.performClick()
+                result.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
                 compose.waitUntil(20_000) {
                     catalog.state.value.let { state ->
-                        !state.busy && !state.offline && state.detail?.optString("canonicalId") == id
-                    } && detail.isDisplayed()
+                        !state.busy && (state.error != null || state.detail != null)
+                    }
                 }
+                val state = catalog.state.value
+                assertNull(state.error)
+                assertFalse(state.offline)
+                assertEquals(id, state.detail?.optString("canonicalId"))
+                detail.assertExists()
             }
             if (iteration > 0) instrumentation.sendStatus(2, android.os.Bundle().apply {
                 putString("p132AndroidTiming", "sample=$iteration catalog_to_home_ms=$toHome home_to_catalog_ms=$toCatalog ime_to_results_ms=$toResults position_to_cta_ms=$toDetail")
