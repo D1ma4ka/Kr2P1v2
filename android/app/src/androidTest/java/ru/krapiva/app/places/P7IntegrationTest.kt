@@ -410,10 +410,9 @@ class P7IntegrationTest {
 
         fun openMenu(venueId: String, name: String) {
             compose.runOnIdle { root.openVenues(venueId) }
-            val menu = compose.onNodeWithText("Меню")
-            compose.waitUntil(30_000) { compose.onAllNodesWithText("Меню").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(name).assertIsDisplayed()
-            menu.performScrollTo().performClick()
+            compose.waitUntil(30_000) { compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(name).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Меню").performScrollTo().performClick()
         }
 
         openMenu(partner, "P7 Synthetic 0")
@@ -422,6 +421,13 @@ class P7IntegrationTest {
         published.performScrollTo().assertIsDisplayed()
         TestEvidence.screenshot("p132-places-content-published-menu.png")
         compose.onNodeWithText("К заведению").performScrollTo().performClick()
+        compose.onNodeWithText("События заведения").performScrollTo().performClick()
+        val venueEvent = hasText(eventName, substring = true) and hasClickAction()
+        compose.waitUntil(30_000) { compose.onAllNodes(venueEvent).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(venueEvent).performClick()
+        compose.onNodeWithText("Isolated device acceptance event").assertIsDisplayed()
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithText("Закрыть").performClick()
         openMenu(ordinary, "P7 Synthetic 1")
         val missing = compose.onNodeWithText("У заведения пока нет опубликованного меню.")
         compose.waitUntil(30_000) { missing.isDisplayed() }
