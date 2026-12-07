@@ -1,6 +1,6 @@
 # KraPiva P13.2 — готовность к выпуску
 
-**Внутренний QA — готов. Публичный выпуск — BLOCKED.** Комплект QA собран из `f578d8d`. Кандидат предыдущего прохода `e496b09` прошёл сквозную проверку через изолированный HTTPS. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md) · [Проверка предыдущего кандидата](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47849678725)
+**Комплект для внутреннего QA собран. Публичный выпуск — BLOCKED.** Актуальные APK и AAB собраны из `033cae5`. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md)
 
 | Условие | Статус |
 | --- | --- |
@@ -115,3 +115,17 @@
 ## Состояние при аварийной остановке
 
 На `494c819` успешно завершились Backend 100/100, Admin и Business Chromium и изолированная проверка PostgreSQL и медиа. На `f578d8d` отдельный x86_64 QA Release подтвердил вход, восстановление сессии, профиль, редактор, карточку из поиска и независимую серверную проверку публикации через HTTPS. Дополнительный диагностический прогон Release с измерением кадров и PSS оставлен на проверку журнала. [Итог Backend](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47873535400) · [Release HTTPS](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47870049228) · [Диагностика Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47871866239)
+
+## Комплект `033cae5` после возобновления
+
+Четыре QA APK v2/v3 и AAB без подписи собраны из `033cae59129e0af334be44d31e179003fbed1d6d`. Дерево `android/app` — `7ef01dd81c1b7d05f3d1cff4e9f9759e71204e71`, дерево `android/app/src/main` — `589b761177f30e1ef339aace7e2ca750e5dd0ae6`. Проверены `ru.krapiva.app`, код 6, версия `0.1.0-p13.2`, четыре ABI, целостность ZIP, `zipalign -c -P 16 4`, Bundletool 1.18.3, `PAGE_ALIGNMENT_16K` и сегменты загрузки ELF arm64-v8a и x86_64. SHA-256 тестового сертификата `e9674307162840e96466f3bb6872dcbe244cf86d8cb80bc2f8285b04e5f0781b`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 542 627 | `53ab438674a80b5aab0875599117fae7e5dd2935cca95b32c3da0a4ccc081ae6` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 022 379 | `c426c3d0680c793967c86f0bef4ac1fac054d6cbd2fefee124739bf26d87db27` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 819 991 | `530d819c47e5b97203a6123cbd1a82cc096b274e3faba0fe76abc2a4994c754c` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 245 963 | `3974cc08cf393ceccfdf2a6f45924297bc0e2520b6013ad536f88f64ca61f80e` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 730 496 | `7ed65b35ec24e57bf3fd3b150152a1c2ffbb6bab84d8e256129edbeabbe1a2b8` |
+
+Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-033cae5.zip`, 208 364 987 байт, SHA-256 `f2d1da3084d6d1e18fe5b7c0a29588d6f711208c74e3abf11b4b706909d05185`. `unzip -tq` и `sha256sum -c SHA256SUMS.txt` прошли. Архив использует `https://example.invalid`. Для сквозного теста CI собирает вариант с теми же основными исходниками, адресом изолированного API и отдельной тестовой цепочкой TLS.

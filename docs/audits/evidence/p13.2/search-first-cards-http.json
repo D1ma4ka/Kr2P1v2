@@ -1,0 +1,216 @@
+{
+  "revisions": {
+    "before": "494c819",
+    "after": "8413e1e"
+  },
+  "transport": "loopback HTTP",
+  "query": "P13.2 Synthetic Stout",
+  "positions": 50008,
+  "requestCountForThreeCards": {
+    "before": 7,
+    "after": 1
+  },
+  "sessions": 1,
+  "totalPairs": 30,
+  "equalPagesCursorsAndFirstThreeCardValues": 30,
+  "summary": {
+    "beforePageMs": {
+      "median": 9.717222500001299,
+      "p95": 46.7860529999889
+    },
+    "afterPageMs": {
+      "median": 11.739037499995902,
+      "p95": 66.14955000000191
+    },
+    "beforeThreeCardsMs": {
+      "median": 23.622226500005127,
+      "p95": 80.59868299998925
+    },
+    "afterThreeCardsMs": {
+      "median": 11.742673000004288,
+      "p95": 66.18293000000995
+    }
+  },
+  "durations": [
+    {
+      "beforePageMs": 29.270690000001196,
+      "afterPageMs": 11.743207999999868,
+      "beforeThreeCardsMs": 46.799894000003405,
+      "afterThreeCardsMs": 11.748515999999654
+    },
+    {
+      "beforePageMs": 7.3222399999976915,
+      "afterPageMs": 12.41334800000186,
+      "beforeThreeCardsMs": 22.92651399999886,
+      "afterThreeCardsMs": 12.416132999998808
+    },
+    {
+      "beforePageMs": 10.595930999999837,
+      "afterPageMs": 23.064672000000428,
+      "beforeThreeCardsMs": 25.04824599999847,
+      "afterThreeCardsMs": 23.066565000000992
+    },
+    {
+      "beforePageMs": 13.251481000002968,
+      "afterPageMs": 11.084441000002698,
+      "beforeThreeCardsMs": 26.165493000000424,
+      "afterThreeCardsMs": 11.085703000000649
+    },
+    {
+      "beforePageMs": 9.61013599999933,
+      "afterPageMs": 10.584623999999167,
+      "beforeThreeCardsMs": 21.957163999999466,
+      "afterThreeCardsMs": 10.586456999997608
+    },
+    {
+      "beforePageMs": 6.960895000000164,
+      "afterPageMs": 11.636328000000503,
+      "beforeThreeCardsMs": 18.215156999998726,
+      "afterThreeCardsMs": 11.637880000002042
+    },
+    {
+      "beforePageMs": 40.748169000002235,
+      "afterPageMs": 11.257826999997633,
+      "beforeThreeCardsMs": 60.752401000001555,
+      "afterThreeCardsMs": 11.259719999998197
+    },
+    {
+      "beforePageMs": 7.481959000000643,
+      "afterPageMs": 12.395763000000443,
+      "beforeThreeCardsMs": 22.697743000000628,
+      "afterThreeCardsMs": 12.397735999998986
+    },
+    {
+      "beforePageMs": 11.317732999999862,
+      "afterPageMs": 13.75784399999975,
+      "beforeThreeCardsMs": 23.954147000000376,
+      "afterThreeCardsMs": 13.759797000002436
+    },
+    {
+      "beforePageMs": 7.025241999999707,
+      "afterPageMs": 11.884851999999228,
+      "beforeThreeCardsMs": 22.158988000002864,
+      "afterThreeCardsMs": 11.88664499999868
+    },
+    {
+      "beforePageMs": 46.7860529999889,
+      "afterPageMs": 12.277522000003955,
+      "beforeThreeCardsMs": 80.59868299998925,
+      "afterThreeCardsMs": 12.27926500000467
+    },
+    {
+      "beforePageMs": 10.4424699999945,
+      "afterPageMs": 66.14955000000191,
+      "beforeThreeCardsMs": 33.686830999999074,
+      "afterThreeCardsMs": 66.18293000000995
+    },
+    {
+      "beforePageMs": 15.314437000008184,
+      "afterPageMs": 12.207257000001846,
+      "beforeThreeCardsMs": 36.70643900000141,
+      "afterThreeCardsMs": 12.208790000004228
+    },
+    {
+      "beforePageMs": 27.40071399998851,
+      "afterPageMs": 22.23428600000625,
+      "beforeThreeCardsMs": 38.52745499998855,
+      "afterThreeCardsMs": 22.236919999995735
+    },
+    {
+      "beforePageMs": 9.824309000003268,
+      "afterPageMs": 8.65561699999671,
+      "beforeThreeCardsMs": 20.503564999991795,
+      "afterThreeCardsMs": 8.657250000003842
+    },
+    {
+      "beforePageMs": 7.175513000009232,
+      "afterPageMs": 10.8613689999911,
+      "beforeThreeCardsMs": 17.194824999998673,
+      "afterThreeCardsMs": 10.86330199999793
+    },
+    {
+      "beforePageMs": 9.136557999998331,
+      "afterPageMs": 8.983512000006158,
+      "beforeThreeCardsMs": 20.49075100000482,
+      "afterThreeCardsMs": 8.985585999995237
+    },
+    {
+      "beforePageMs": 10.714288999995915,
+      "afterPageMs": 67.81805099999474,
+      "beforeThreeCardsMs": 30.944155999997747,
+      "afterThreeCardsMs": 67.84087600000203
+    },
+    {
+      "beforePageMs": 9.535800999990897,
+      "afterPageMs": 9.738258000012138,
+      "beforeThreeCardsMs": 26.01208499999484,
+      "afterThreeCardsMs": 9.739911000011489
+    },
+    {
+      "beforePageMs": 8.46122500000638,
+      "afterPageMs": 12.369850999995833,
+      "beforeThreeCardsMs": 22.655144999996992,
+      "afterThreeCardsMs": 12.371694000001298
+    },
+    {
+      "beforePageMs": 95.30612200000905,
+      "afterPageMs": 18.833056999981636,
+      "beforeThreeCardsMs": 128.08399900002405,
+      "afterThreeCardsMs": 18.83479999998235
+    },
+    {
+      "beforePageMs": 7.8131589999829885,
+      "afterPageMs": 12.164626999991015,
+      "beforeThreeCardsMs": 21.011327999993227,
+      "afterThreeCardsMs": 12.166620000003604
+    },
+    {
+      "beforePageMs": 23.79734700001427,
+      "afterPageMs": 10.395854000002146,
+      "beforeThreeCardsMs": 35.96096799999941,
+      "afterThreeCardsMs": 10.398287999996683
+    },
+    {
+      "beforePageMs": 7.385274000000209,
+      "afterPageMs": 11.734866999991937,
+      "beforeThreeCardsMs": 23.290306000009878,
+      "afterThreeCardsMs": 11.736830000008922
+    },
+    {
+      "beforePageMs": 13.943230999982916,
+      "afterPageMs": 10.801588999980595,
+      "beforeThreeCardsMs": 26.349105999979656,
+      "afterThreeCardsMs": 10.803210999991279
+    },
+    {
+      "beforePageMs": 6.691939000011189,
+      "afterPageMs": 10.641929000004893,
+      "beforeThreeCardsMs": 16.249214000010397,
+      "afterThreeCardsMs": 10.64374199998565
+    },
+    {
+      "beforePageMs": 8.745001000002958,
+      "afterPageMs": 9.665837999986252,
+      "beforeThreeCardsMs": 18.959816999995383,
+      "afterThreeCardsMs": 9.667530999984592
+    },
+    {
+      "beforePageMs": 7.002085999993142,
+      "afterPageMs": 10.584808999992674,
+      "beforeThreeCardsMs": 17.335900000005495,
+      "afterThreeCardsMs": 10.586741999984952
+    },
+    {
+      "beforePageMs": 32.00503000000026,
+      "afterPageMs": 10.242658000002848,
+      "beforeThreeCardsMs": 48.709669999982,
+      "afterThreeCardsMs": 10.244800999993458
+    },
+    {
+      "beforePageMs": 8.143961999972817,
+      "afterPageMs": 11.825161000015214,
+      "beforeThreeCardsMs": 22.921338999993168,
+      "afterThreeCardsMs": 11.826994000002742
+    }
+  ]
+}

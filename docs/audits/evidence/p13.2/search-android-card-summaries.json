@@ -1,0 +1,443 @@
+[
+  {
+    "revision": "db1e26a",
+    "run": 47877420986,
+    "job": 146832962549,
+    "columns": [
+      "sample",
+      "catalog_to_home_ms",
+      "home_to_catalog_ms",
+      "ime_to_results_ms",
+      "position_to_cta_ms"
+    ],
+    "samples": [
+      [
+        1,
+        307,
+        167,
+        659,
+        142
+      ],
+      [
+        2,
+        253,
+        222,
+        731,
+        155
+      ],
+      [
+        3,
+        238,
+        131,
+        670,
+        114
+      ],
+      [
+        4,
+        278,
+        105,
+        726,
+        201
+      ],
+      [
+        5,
+        265,
+        82,
+        621,
+        150
+      ],
+      [
+        6,
+        258,
+        150,
+        784,
+        150
+      ],
+      [
+        7,
+        209,
+        133,
+        696,
+        180
+      ],
+      [
+        8,
+        264,
+        116,
+        627,
+        149
+      ],
+      [
+        9,
+        179,
+        134,
+        598,
+        83
+      ],
+      [
+        10,
+        217,
+        103,
+        672,
+        279
+      ]
+    ],
+    "diary": [
+      [
+        1,
+        751
+      ],
+      [
+        2,
+        607
+      ],
+      [
+        3,
+        828
+      ],
+      [
+        4,
+        660
+      ],
+      [
+        5,
+        546
+      ],
+      [
+        6,
+        607
+      ],
+      [
+        7,
+        665
+      ],
+      [
+        8,
+        650
+      ],
+      [
+        9,
+        726
+      ],
+      [
+        10,
+        782
+      ]
+    ],
+    "perSample": [
+      {
+        "id": 1,
+        "start_ms": 51018,
+        "markers": {
+          "test_ime_start_1": 0,
+          "request": 384,
+          "network_call_start": 385,
+          "network_connected": 404,
+          "network_headers": 445,
+          "network_body": 446,
+          "response_bytes": 448,
+          "decoded": 449,
+          "repository_ready": 525,
+          "results_ready": 534,
+          "history_saved": 600,
+          "cache_saved": 630,
+          "submit": 656,
+          "test_ime_end_1": 659,
+          "test_result_visible_1": 1274
+        },
+        "first_placement_after_result_ms": 884
+      },
+      {
+        "id": 2,
+        "start_ms": 53132,
+        "markers": {
+          "test_ime_start_2": 0,
+          "request": 369,
+          "network_call_start": 377,
+          "network_connected": 385,
+          "network_headers": 417,
+          "network_body": 417,
+          "response_bytes": 420,
+          "decoded": 420,
+          "repository_ready": 467,
+          "results_ready": 468,
+          "history_saved": 568,
+          "cache_saved": 690,
+          "submit": 726,
+          "test_ime_end_2": 731,
+          "test_result_visible_2": 1229
+        },
+        "first_placement_after_result_ms": 902
+      },
+      {
+        "id": 3,
+        "start_ms": 55167,
+        "markers": {
+          "test_ime_start_3": 0,
+          "request": 376,
+          "network_call_start": 384,
+          "network_connected": 386,
+          "network_headers": 429,
+          "network_body": 435,
+          "response_bytes": 474,
+          "decoded": 475,
+          "repository_ready": 512,
+          "results_ready": 512,
+          "history_saved": 633,
+          "cache_saved": 656,
+          "submit": 666,
+          "test_ime_end_3": 670,
+          "test_result_visible_3": 1195
+        },
+        "first_placement_after_result_ms": 903
+      },
+      {
+        "id": 4,
+        "start_ms": 57130,
+        "markers": {
+          "test_ime_start_4": 0,
+          "submit": 374,
+          "request": 374,
+          "test_ime_end_4": 414,
+          "network_call_start": 419,
+          "network_connected": 449,
+          "network_headers": 480,
+          "network_body": 486,
+          "response_bytes": 500,
+          "decoded": 500,
+          "repository_ready": 675,
+          "results_ready": 675,
+          "history_saved": 853,
+          "cache_saved": 924,
+          "test_result_visible_4": 983
+        },
+        "first_placement_after_result_ms": 694
+      },
+      {
+        "id": 5,
+        "start_ms": 58954,
+        "markers": {
+          "test_ime_start_5": 0,
+          "request": 380,
+          "network_call_start": 386,
+          "network_connected": 387,
+          "network_headers": 494,
+          "network_body": 494,
+          "response_bytes": 496,
+          "decoded": 496,
+          "repository_ready": 497,
+          "results_ready": 497,
+          "history_saved": 571,
+          "cache_saved": 588,
+          "submit": 619,
+          "test_ime_end_5": 621,
+          "test_result_visible_5": 1138
+        },
+        "first_placement_after_result_ms": 804
+      },
+      {
+        "id": 6,
+        "start_ms": 105413,
+        "markers": {
+          "test_ime_start_6": 0,
+          "submit": 161,
+          "request": 162,
+          "test_ime_end_6": 163,
+          "network_call_start": 167,
+          "network_connect_start": 170,
+          "network_connected": 173,
+          "network_headers": 595,
+          "network_body": 607,
+          "response_bytes": 607,
+          "decoded": 607,
+          "repository_ready": 701,
+          "results_ready": 701,
+          "history_saved": 812,
+          "cache_saved": 833,
+          "test_result_visible_6": 954
+        },
+        "first_placement_after_result_ms": 770
+      },
+      {
+        "id": 7,
+        "start_ms": 107095,
+        "markers": {
+          "test_ime_start_7": 0,
+          "request": 334,
+          "network_call_start": 335,
+          "network_connected": 338,
+          "network_headers": 395,
+          "network_body": 395,
+          "response_bytes": 401,
+          "decoded": 401,
+          "repository_ready": 478,
+          "results_ready": 478,
+          "history_saved": 589,
+          "cache_saved": 670,
+          "submit": 695,
+          "test_ime_end_7": 696,
+          "test_result_visible_7": 1233
+        },
+        "first_placement_after_result_ms": 844
+      },
+      {
+        "id": 8,
+        "start_ms": 109198,
+        "markers": {
+          "test_ime_start_8": 0,
+          "request": 341,
+          "network_call_start": 357,
+          "network_connected": 374,
+          "network_headers": 396,
+          "network_body": 396,
+          "response_bytes": 397,
+          "decoded": 397,
+          "repository_ready": 460,
+          "results_ready": 460,
+          "history_saved": 485,
+          "cache_saved": 541,
+          "submit": 625,
+          "test_ime_end_8": 626,
+          "test_result_visible_8": 1158
+        },
+        "first_placement_after_result_ms": 829
+      },
+      {
+        "id": 9,
+        "start_ms": 111044,
+        "markers": {
+          "test_ime_start_9": 0,
+          "request": 373,
+          "network_call_start": 380,
+          "network_connected": 382,
+          "network_headers": 399,
+          "network_body": 399,
+          "response_bytes": 399,
+          "decoded": 400,
+          "repository_ready": 473,
+          "results_ready": 474,
+          "history_saved": 554,
+          "cache_saved": 561,
+          "submit": 597,
+          "test_ime_end_9": 598,
+          "test_result_visible_9": 1180
+        },
+        "first_placement_after_result_ms": 769
+      },
+      {
+        "id": 10,
+        "start_ms": 112910,
+        "markers": {
+          "test_ime_start_10": 0,
+          "request": 354,
+          "network_call_start": 365,
+          "network_connected": 383,
+          "network_headers": 434,
+          "network_body": 438,
+          "response_bytes": 445,
+          "decoded": 445,
+          "repository_ready": 495,
+          "results_ready": 496,
+          "history_saved": 621,
+          "cache_saved": 645,
+          "submit": 670,
+          "test_ime_end_10": 672,
+          "test_result_visible_10": 1180
+        },
+        "first_placement_after_result_ms": 882
+      }
+    ],
+    "server": [
+      {
+        "time": 1796664303264,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664304845,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664307368,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664309467,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664311494,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664313519,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664315299,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664361524,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664363374,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664365512,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664367361,
+        "statusCode": 200
+      },
+      {
+        "time": 1796664369244,
+        "statusCode": 200
+      }
+    ],
+    "summary": {
+      "home_to_catalog_ms": {
+        "n": 10,
+        "median": 132,
+        "p95": 222
+      },
+      "catalog_to_home_ms": {
+        "n": 10,
+        "median": 255.5,
+        "p95": 307
+      },
+      "ime_to_model_check_ms": {
+        "n": 10,
+        "median": 671,
+        "p95": 784
+      },
+      "ime_to_results_ready_mark_ms": {
+        "n": 10,
+        "median": 496.5,
+        "p95": 701
+      },
+      "ime_to_result_component_placed_ms": {
+        "n": 10,
+        "median": 836.5,
+        "p95": 903
+      },
+      "ime_to_result_visible_after_test_scroll_ms": {
+        "n": 10,
+        "median": 1180,
+        "p95": 1274
+      },
+      "position_to_cta_ms": {
+        "n": 10,
+        "median": 150,
+        "p95": 279
+      },
+      "checkin_confirmation_to_screen_ms": {
+        "n": 10,
+        "median": 662.5,
+        "p95": 828
+      }
+    }
+  }
+]
