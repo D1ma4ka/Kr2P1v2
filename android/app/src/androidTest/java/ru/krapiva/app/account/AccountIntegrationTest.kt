@@ -26,6 +26,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -80,6 +81,17 @@ class AccountIntegrationTest {
             val currentPackage = device.currentPackageName.orEmpty()
             if (currentPackage.contains("providers.media")) TestEvidence.screenshot("p3-picker-result-timeout.png")
             throw AssertionError("Native picker result for '$button' missing; visible package=$currentPackage", error)
+        }
+    }
+
+    private fun cancelAvatarPicker(device: UiDevice, packageName: String) {
+        compose.onNodeWithText("Выбрать аватар").performScrollTo().performClick()
+        val thumbnail = By.res(Pattern.compile(".*:id/icon_thumbnail"))
+        assertTrue("Wait for the native picker before cancelling it", device.wait(Until.hasObject(thumbnail), 15_000))
+        device.pressBack()
+        assertTrue("Cancelled picker must return to the app", device.wait(Until.hasObject(By.pkg(packageName)), 15_000))
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Фото не выбрано. Профиль не изменён.").fetchSemanticsNodes().isNotEmpty()
         }
     }
     private fun choosePlace(
@@ -169,12 +181,14 @@ class AccountIntegrationTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
         compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         screenshot("p3-profile.png")
+        Log.i("KP132Profile", "Text profile saved; reopening editor for the city picker")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.onNodeWithText("Редактировать профиль").performClick()
         choosePlace("city", "Поиск города", "Санкт", "498817", keyboard)
         compose.onNodeWithText("Отменить изменения").performScrollTo().performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
         compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
+        Log.i("KP132Profile", "Cancelled city change; persisted city is still visible")
         // Reconstruct the actual Android repository/store, then fetch persistent server data.
         lateinit var userId: String
         lateinit var coverId: String
@@ -202,18 +216,31 @@ class AccountIntegrationTest {
             store.close()
             return
         }
-        insertSyntheticPhoto()
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-        compose.onNodeWithText("Редактировать профиль").performClick()
-        compose.onNodeWithText("Выбрать аватар").performScrollTo().performClick()
+        val photo = insertSyntheticPhoto()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        assertTrue("Wait for the native picker before cancelling it", device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 15_000))
-        device.pressBack()
-        assertTrue("Cancelled picker must return to the app", device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000))
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Фото не выбрано. Профиль не изменён.").fetchSemanticsNodes().isNotEmpty() }
-        pickLatestPhoto("Выбрать аватар", "Другой аватар · фото выбрано")
-        pickLatestPhoto("Выбрать обложку", "Другая обложка · фото выбрано")
-        compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+        try {
+            for (attempt in 1..3) {
+                Log.i("KP132Profile", "Pass $attempt: profile to editor with keyboard input")
+                compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+                compose.onNodeWithText("Редактировать профиль").performClick()
+                compose.onNodeWithText("Имя").performTextReplacement("Дарья 李")
+                compose.runOnIdle { keyboard?.hide() }
+                Log.i("KP132Profile", "Pass $attempt: launch and cancel native avatar picker")
+                cancelAvatarPicker(device, context.packageName)
+                compose.onNodeWithText("Имя").performScrollTo().assertTextContains("Дарья 李")
+                if (attempt < 3) {
+                    compose.onNodeWithText("Отменить изменения").performScrollTo().performClick()
+                    waitForScreen(model, AccountScreen.PROFILE, 20_000)
+                }
+            }
+            Log.i("KP132Profile", "Select and save avatar and cover")
+            pickLatestPhoto("Выбрать аватар", "Другой аватар · фото выбрано")
+            pickLatestPhoto("Выбрать обложку", "Другая обложка · фото выбрано")
+            compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+            waitForScreen(model, AccountScreen.PROFILE, 20_000)
+        } finally {
+            context.contentResolver.delete(photo, null, null)
+        }
         compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Аватар профиля").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обложка профиля"))
         compose.onNodeWithText("Обложка профиля").performClick()

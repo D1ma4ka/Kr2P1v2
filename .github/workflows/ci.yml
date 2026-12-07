@@ -294,6 +294,11 @@ jobs:
           else
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
+      - name: Preserve profile transition and crash diagnostics
+        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && steps.ui.outcome != 'skipped' && matrix.focus == 'regression' }}
+        run: |
+          adb logcat -d -v threadtime -s KP132Profile:I > work/p132-profile-transitions.txt
+          adb logcat -b crash -d -v threadtime -s AndroidRuntime:E > work/p132-profile-crashes.txt
       - name: P12.7 widget and pet acceptance
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' && needs.changed-components.outputs.p12_diagnostics_only != 'true' }}
         run: |
@@ -645,6 +650,7 @@ jobs:
             work/p132-system-*.txt
             work/p132-update-notice-result.txt
             work/p132-experience-result.txt
+            work/p132-profile-*.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
             work/p12-7-*.txt
