@@ -1,0 +1,66 @@
+[
+  {
+    "route": "home",
+    "state": "before",
+    "filename": "p102-home-settings.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "a4ffed872b988031abe385f740cb22409046fbfe8128a40e31e84e927530c86f"
+  },
+  {
+    "route": "position",
+    "state": "before",
+    "filename": "p4-position.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "2e69ae74119d830eccc697647d7d7814d1b360d58a5914d30a0cb31994273c06"
+  },
+  {
+    "route": "editor",
+    "state": "before",
+    "filename": "p5-recreated-editor.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "31e173859333e6882433b25bbe16d7237c018534b463d8d28ae44584e6082537"
+  },
+  {
+    "route": "feed",
+    "state": "before",
+    "filename": "p6-feed-photo.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "ef08caed2a450918b3a20a3957a8f1554b5039e4939eea631c93cf192718ead8"
+  },
+  {
+    "route": "home",
+    "state": "after",
+    "filename": "p102-home-settings.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "3fcb101438a6e2d760603e98d50a0064cde53c03d008593ce4962ad2c530c68d"
+  },
+  {
+    "route": "position",
+    "state": "after",
+    "filename": "p4-position.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "9e8058c6d4361320369c42402569f3a09ade5adda0b89aba673a54e9d72fc8b7"
+  },
+  {
+    "route": "editor",
+    "state": "after",
+    "filename": "p5-recreated-editor.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "72e6c499fda01bfc80daa341a102b2b8ab833b410752d69b7692ce2cf68123e9"
+  },
+  {
+    "route": "feed",
+    "state": "after",
+    "filename": "p6-feed-photo.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "62580234fd790937d31a633db7a085f23076bc2a9a7d5d50548788c541d523ad"
+  }
+]

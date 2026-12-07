@@ -1,0 +1,130 @@
+[
+  {
+    "route": "login",
+    "state": "before-light",
+    "filename": "auth-login-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "cb591feaa5954f640d764fe4be4f36fb6e7af7f597feda42550ece03e1e9b052"
+  },
+  {
+    "route": "register",
+    "state": "before-light",
+    "filename": "auth-register-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "199fbc2abad525982a63a5a0e1c417f362abf7a9de7f2564df30cf7aa4e1ab43"
+  },
+  {
+    "route": "verify",
+    "state": "before-light",
+    "filename": "auth-verify-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "eef1959fa888ad95c8618f2dc1a80d0ba7d7a29ec6f9bf511dc44f0596aa8b00"
+  },
+  {
+    "route": "settings",
+    "state": "before-light",
+    "filename": "p102-settings-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "9393e3341a80b0bc005bbc59c418dd01ccd18283f9e40f48975fa9f2a8150a21"
+  },
+  {
+    "route": "login",
+    "state": "before-dark",
+    "filename": "auth-login-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "cca8a78c7595679557e80fbb89cb0bccf765f982da6667f6b8ab5fc68c16b19a"
+  },
+  {
+    "route": "register",
+    "state": "before-dark",
+    "filename": "auth-register-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "7f407866555ea01a44f490186c94a3c6856f462f362d6c06e929941c510e7bcb"
+  },
+  {
+    "route": "verify",
+    "state": "before-dark",
+    "filename": "auth-verify-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "19d35632a03dd28b61f715c67349e0a40e93fa94baca2cb683d2f5ed26a7dd70"
+  },
+  {
+    "route": "settings",
+    "state": "before-dark",
+    "filename": "p102-settings-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "4fda7ca6e844c83aa52912d39edb0c7fd6a9a203c2c877a4b5853aa3a53a2354"
+  },
+  {
+    "route": "login",
+    "state": "after-light",
+    "filename": "auth-login-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "16d61d53e57afc4338241f2f185fe3793bc3d2d53d27e0f851e738dc5e047152"
+  },
+  {
+    "route": "register",
+    "state": "after-light",
+    "filename": "auth-register-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "a8a8ba5ed48b956af092f3855b1947e8ae05f6cfc40bb965ae7f7ebd3a1dad24"
+  },
+  {
+    "route": "verify",
+    "state": "after-light",
+    "filename": "auth-verify-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "4c44e66c96174ebacb93651fe73389c7f73c9e0a19cbb2226705d6fd1d98cb94"
+  },
+  {
+    "route": "settings",
+    "state": "after-light",
+    "filename": "p102-settings-light.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "7775671a8d215bea1033cce5f2f8eb13eaa7865cdb5e4cbed34c67843a1c95f9"
+  },
+  {
+    "route": "login",
+    "state": "after-dark",
+    "filename": "auth-login-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "f9115238da0b0e6949a6dab14e7fa6220874a521dab1a04fc380c10ecb4de023"
+  },
+  {
+    "route": "register",
+    "state": "after-dark",
+    "filename": "auth-register-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "825a0ba6e2088b41cbe202565211014721ddf12cb218fe192f5d52f87bf4dfca"
+  },
+  {
+    "route": "verify",
+    "state": "after-dark",
+    "filename": "auth-verify-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "e9c37b0cdc02a1c8e02c6aa46ccbe626ce0af907153caff1cfee3ad9e58e2478"
+  },
+  {
+    "route": "settings",
+    "state": "after-dark",
+    "filename": "p102-settings-dark.png",
+    "width": 1080,
+    "height": 1920,
+    "sha256": "440bf245b6ee7fad10ff070744b27a40cb87c4c346943d1a9a945abfa58873fc"
+  }
+]
