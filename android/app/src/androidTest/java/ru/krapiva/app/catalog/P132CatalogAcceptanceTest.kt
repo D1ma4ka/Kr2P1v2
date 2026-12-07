@@ -226,7 +226,12 @@ class P132CatalogAcceptanceTest {
             }
             list.performScrollToNode(hasText(title))
             val listRating = compose.onNodeWithText("★ 4,25", useUnmergedTree = true)
-            compose.waitUntil(20_000) { image.isDisplayed() && listRating.isDisplayed() }
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithContentDescription("Фото $title", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("★ 4,25", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            listRating.performScrollTo().assertIsDisplayed()
+            image.assertIsDisplayed()
             TestEvidence.screenshot("p132-catalog-rated-$suffix.png")
             tap(title)
             compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId && image.isDisplayed() }

@@ -23,6 +23,12 @@ if (!response.ok) throw new Error(`Fixture image upload failed: ${response.statu
 const photo = await response.json();
 const db = createPool(process.env.MIGRATION_DATABASE_URL);
 try {
+  const approved = await db.query(
+    `UPDATE media_assets SET moderation_status='approved'
+      WHERE id=$1 AND owner_id=(SELECT id FROM users WHERE email=$2)`,
+    [photo.id, fixture.email],
+  );
+  if (approved.rowCount !== 1) throw new Error('The isolated catalog image was not approved');
   const updated = await db.query(
     `UPDATE beer_positions SET image_asset_id=$1,image_source='Synthetic catalog acceptance image'
       WHERE id=$2 AND source='Synthetic Android acceptance fixture'`,
@@ -31,6 +37,10 @@ try {
   if (updated.rowCount !== 1) throw new Error('The isolated catalog position was not updated');
 } finally {
   await db.end();
+}
+response = await fetch(`${api}/positions/${fixture.positionId}`, { headers: { Authorization: authorization } });
+if (!response.ok || (await response.json()).imageAssetId !== photo.id) {
+  throw new Error('The approved fixture image is missing from the catalog response');
 }
 response = await fetch(`${api}/checkins`, {
   method: 'POST',
