@@ -120,7 +120,14 @@ class AccountIntegrationTest {
         var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
         var theme by mutableStateOf(ThemeMode.SYSTEM)
         val restoration = StateRestorationTester(compose)
-        restoration.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; model = viewModel(); KraPivaTheme(theme, { theme = it }) { AccountApp(model) } }
+        val stressPicker = InstrumentationRegistry.getArguments().getString("p132ProfileTransitions") == "true"
+        lateinit var composeView: android.view.View
+        restoration.setContent {
+            keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            composeView = androidx.compose.ui.platform.LocalView.current
+            model = viewModel()
+            KraPivaTheme(theme, { theme = it }) { AccountApp(model) }
+        }
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Создать аккаунт").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p3-welcome.png")
         compose.onNodeWithText("Создать аккаунт").performScrollTo().performClick()
@@ -232,8 +239,18 @@ class AccountIntegrationTest {
                 Log.i("KP132Profile", "Pass $attempt: profile to editor with keyboard input")
                 compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
                 compose.onNodeWithText("Редактировать профиль").performClick()
-                compose.onNodeWithText("Имя").performTextReplacement("Дарья 李")
-                compose.runOnIdle { keyboard?.hide() }
+                val nameInput = compose.onNodeWithText("Имя")
+                if (stressPicker && attempt == 1) nameInput.performTouchInput { click() }
+                nameInput.performTextReplacement("Дарья 李")
+                if (stressPicker && attempt == 1) {
+                    compose.waitUntil(15_000) {
+                        compose.runOnIdle {
+                            androidx.core.view.ViewCompat.getRootWindowInsets(composeView)
+                                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                        }
+                    }
+                    Log.i("KP132Profile", "Open native picker while the IME is visible")
+                } else compose.runOnIdle { keyboard?.hide() }
                 Log.i("KP132Profile", "Pass $attempt: launch and cancel native avatar picker")
                 cancelAvatarPicker(device, context.packageName)
                 compose.onNodeWithText("Имя").performScrollTo().assertTextContains("Дарья 李")
@@ -245,6 +262,13 @@ class AccountIntegrationTest {
             Log.i("KP132Profile", "Select and save avatar and cover")
             pickLatestPhoto("Выбрать аватар", "Другой аватар · фото выбрано")
             pickLatestPhoto("Выбрать обложку", "Другая обложка · фото выбрано")
+            if (stressPicker) {
+                Log.i("KP132Profile", "Restore the editor with both native photo results")
+                restoration.emulateSavedInstanceStateRestore()
+                compose.onNodeWithText("Имя").performScrollTo().assertTextContains("Дарья 李")
+                compose.onNodeWithText("Другой аватар · фото выбрано").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Другая обложка · фото выбрано").performScrollTo().assertIsDisplayed()
+            }
             compose.onNodeWithText("Сохранить").performScrollTo().performClick()
             waitForScreen(model, AccountScreen.PROFILE, 20_000)
         } finally {

@@ -6,6 +6,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -30,6 +31,7 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.KraPivaTheme
+import ru.krapiva.app.designsystem.ThemeMode
 import java.util.UUID
 import java.util.regex.Pattern
 
@@ -66,9 +68,10 @@ class DiaryIntegrationTest {
             var requestId: String? = null
             try {
                 lateinit var focus: FocusManager
+                val theme = mutableStateOf(ThemeMode.SYSTEM)
                 compose.setContent {
                     focus = LocalFocusManager.current
-                    KraPivaTheme { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
+                    KraPivaTheme(theme.value) { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
                 }
                 ready(model)
                 compose.onNodeWithText("Чекин").performClick()
@@ -114,6 +117,38 @@ class DiaryIntegrationTest {
                 compose.onNodeWithText("5 · 1").assertIsDisplayed()
                 compose.onNodeWithText("4,25 · 1").assertDoesNotExist()
                 shot("p131-diary-rating-after-edit.png")
+                if (InstrumentationRegistry.getArguments().getString("p132Statistics") == "true") {
+                    compose.onNodeWithText("Закрыть").performClick()
+                    for ((mode, period) in listOf(ThemeMode.LIGHT to StatisticsPeriod.MONTH, ThemeMode.DARK to StatisticsPeriod.YEAR)) {
+                        compose.runOnIdle { theme.value = mode }
+                        compose.onNodeWithText(period.label).performScrollTo().performClick()
+                        ready(model)
+                        compose.onNodeWithText(period.label).assertIsSelected()
+                        val stats = checkNotNull(model.state.value.statistics)
+                        assertEquals(1, stats.getInt("totalCheckins"))
+                        assertEquals(1, stats.getInt("uniquePositions"))
+                        assertEquals(5.0, stats.getDouble("averageRating"), 0.001)
+                        assertFalse(stats.isNull("periodStart"))
+                        assertFalse(stats.isNull("periodEnd"))
+                        val style = stats.getJSONArray("styles").getJSONObject(0)
+                        assertEquals("Synthetic Android Stout", style.getString("name"))
+                        compose.onNodeWithText("Средняя оценка · 5,00").performScrollTo().assertIsDisplayed()
+                        shot("p132-statistics-${period.key}-rating.png")
+                        val legend = compose.onNodeWithText(style.getString("name")).performScrollTo().assertIsDisplayed()
+                        compose.onNodeWithText("1 · 100,00%").assertIsDisplayed()
+                        shot("p132-statistics-${period.key}-styles.png")
+                        legend.performClick()
+                        ready(model)
+                        assertEquals(DiaryPage.UNIQUE, model.state.value.page)
+                        assertEquals(style.getString("id"), model.state.value.appliedFilters.styleId)
+                        assertEquals(stats.getString("periodStart"), model.state.value.appliedFilters.fromInstant)
+                        assertEquals(stats.getString("periodEnd"), model.state.value.appliedFilters.toInstant)
+                        assertEquals(listOf(fixture.getString("positionId")), model.state.value.items.map { it.getString("id") })
+                        compose.runOnIdle { model.open(DiaryPage.STATISTICS) }
+                        ready(model)
+                        compose.onNodeWithText("Всё время").assertIsSelected()
+                    }
+                }
             } finally {
                 requestId?.let { request ->
                     runBlocking {
