@@ -216,11 +216,14 @@ class P131EvidenceTest {
                     tap("Найти")
                     waitForCatalogResults()
                     list.performScrollToNode(hasText(name))
-                    val add = hasContentDescription("Хочу попробовать") and isEnabled()
+                    tap(name)
+                    wait("Проверено по источнику")
+                    val add = hasText("Хочу попробовать") and isEnabled()
                     compose.waitUntil(15_000) { compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty() }
-                    compose.onNode(add).assertIsDisplayed().performClick()
-                    val remove = hasContentDescription("Убрать из списка желаний") and isEnabled()
+                    compose.onNode(add).performScrollTo().assertIsDisplayed().performClick()
+                    val remove = hasText("Убрать из списка желаний") and isEnabled()
                     compose.waitUntil(15_000) { compose.onAllNodes(remove).fetchSemanticsNodes().isNotEmpty() }
+                    tap("Назад")
                     tap("Список желаний")
                     compose.onNode(wishlist).assertIsSelected()
                     waitForCatalogResults()
