@@ -23,7 +23,7 @@ def adb(*args, timeout=20):
     return result.stdout
 
 
-def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False):
+def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, clickable=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -37,6 +37,8 @@ def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False):
             if node.get("package") != PACKAGE or node.get("enabled") != "true":
                 continue
             if focused and node.get("focused") != "true":
+                continue
+            if clickable and node.get("clickable") != "true":
                 continue
             if password is not None:
                 if node.get("class") == "android.widget.EditText" and (node.get("password") == "true") == password:
@@ -79,8 +81,16 @@ def enter(label, value, *, password):
 
 
 def hide_keyboard():
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method").decode():
+    def keyboard_visible():
+        return "mInputShown=true" in adb("shell", "dumpsys", "input_method").decode()
+
+    if keyboard_visible():
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        deadline = time.monotonic() + 5
+        while keyboard_visible():
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Android did not hide the keyboard")
+            time.sleep(0.1)
 
 
 def capture(name):
@@ -135,10 +145,16 @@ def main():
     hide_keyboard()
     bounds = adb("shell", "wm", "size").decode()
     width, height = map(int, re.findall(r"(\d+)x(\d+)", bounds)[-1])
-    adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
-        str(width // 2), str(height // 3), "300")
+    try:
+        submit = wait_node("Войти", clickable=True, timeout=6)
+    except RuntimeError as error:
+        if not str(error).startswith("Timed out waiting"):
+            raise
+        adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
+            str(width // 2), str(height // 3), "300")
+        submit = wait_node("Войти", clickable=True)
     login_started = time.monotonic()
-    tap("Войти")
+    tap_node(submit)
     wait_node("Привет, ", prefix=True)
     wait_node("Чекин")
     print(f"PASS HTTPS sign-in and Home, observed_ms={round((time.monotonic() - login_started) * 1000)}")

@@ -72,4 +72,8 @@ curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 
   https://api.krapiva.test:53443/health/ready
 adb shell settings put global http_proxy 10.0.2.2:53442
 adb install --no-streaming "$workspace/qa.apk"
-python scripts/check_p132_https_release.py | tee -a work/p132-https-release-result.txt
+if ! python scripts/check_p132_https_release.py | tee -a work/p132-https-release-result.txt; then
+  jq -Rc 'fromjson? | select(.msg=="request completed" and .route=="/v1/auth/login") | {route,statusCode}' \
+    work/android-api.log | tee -a work/p132-https-release-result.txt
+  exit 1
+fi

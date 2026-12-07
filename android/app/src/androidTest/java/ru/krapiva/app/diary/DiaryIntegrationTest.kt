@@ -288,9 +288,11 @@ class DiaryIntegrationTest {
             compose.onNodeWithText("Выбрать бар или магазин").performScrollTo().performClick()
             compose.onNodeWithText("Название или адрес").performTextReplacement("P7 Synthetic 0")
             compose.runOnIdle { focus.clearFocus() }
-            waitForText("P7 Synthetic 0")
-            compose.onNodeWithText("P7 Synthetic 0").performClick()
-            compose.onNodeWithText("Убрать известное место").assertExists()
+            val venueRow = hasText("P7 Synthetic 0") and hasClickAction() and hasAnyAncestor(isDialog())
+            compose.waitUntil(20_000) { compose.onAllNodes(venueRow).fetchSemanticsNodes().size == 1 }
+            compose.onNode(venueRow).performScrollTo().assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+            waitForText("Убрать известное место")
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
             ready(model)
             val draft = checkNotNull(model.state.value.publishData)
