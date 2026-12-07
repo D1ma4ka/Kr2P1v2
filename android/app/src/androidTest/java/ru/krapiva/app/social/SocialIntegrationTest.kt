@@ -561,6 +561,7 @@ class SocialIntegrationTest {
             val refreshNote = "Synthetic publication from another account"
             val newer = request("v1/checkins", tb, "POST", JSONObject()
                 .put("positionId", fixture.getString("positionId"))
+                .put("ratingQuarters", JSONObject.NULL)
                 .put("body", refreshNote)
                 .put("occurredAt", java.time.Instant.now().toString())
                 .put("visibility", "friends"))
