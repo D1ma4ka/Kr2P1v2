@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -271,8 +272,14 @@ class DiaryIntegrationTest {
             tasteChip.performClick().assertIsSelected()
             compose.onNodeWithText("Заметка о пиве").performScrollTo().performTextReplacement(title)
             compose.runOnIdle { focus.clearFocus() }
-            compose.onNode(hasClickAction() and hasAnySibling(hasText("Друзья")), useUnmergedTree = true)
-                .performScrollTo().performClick()
+            val friendsLabel = compose.onNodeWithText("Друзья", useUnmergedTree = true)
+                .performScrollTo().fetchSemanticsNode()
+            val friendsCenterY = friendsLabel.positionInRoot.y + friendsLabel.size.height / 2f
+            val alignedFriendsRadio = SemanticsMatcher("radio button aligned with the friends label") { node ->
+                kotlin.math.abs(node.positionInRoot.y + node.size.height / 2f - friendsCenterY) <= 1f
+            }
+            compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and
+                alignedFriendsRadio, useUnmergedTree = true).performClick().assertIsSelected()
             compose.onNodeWithText("С кем вы были?").performScrollTo().performClick()
             waitForText("P7 Synthetic tester")
             compose.onNode(isToggleable() and hasAnyAncestor(isDialog())).performClick()
