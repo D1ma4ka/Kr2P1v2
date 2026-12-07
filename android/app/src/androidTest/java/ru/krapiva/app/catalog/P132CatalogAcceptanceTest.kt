@@ -1,0 +1,115 @@
+package ru.krapiva.app.catalog
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import ru.krapiva.app.MainActivity
+import ru.krapiva.app.TestEvidence
+import ru.krapiva.app.account.AccountScreen
+import ru.krapiva.app.account.AccountViewModel
+import ru.krapiva.app.diary.objects
+import ru.krapiva.app.offline.CollectionsRepository
+
+class P132CatalogAcceptanceTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var account: AccountViewModel
+
+    @Test fun appliesAStoredSortAndMakesALocalCollectionFromARealPosition() {
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"),
+        ).use { JSONObject(it.bufferedReader().readText()) }
+        account = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) { !account.state.value.busy }
+        compose.runOnIdle { account.login(fixture.getString("email"), fixture.getString("password")) }
+        compose.waitUntil(30_000) {
+            account.state.value.screen == AccountScreen.HOME && account.state.value.profile != null && !account.state.value.busy
+        }
+        compose.onNodeWithTag("nav-CATALOG").performClick()
+        val userId = checkNotNull(account.api.ownerId())
+        val catalog = compose.runOnIdle {
+            ViewModelProvider(account.catalogOwner).get("catalog-$userId-false", CatalogViewModel::class.java)
+        }
+        compose.waitUntil(20_000) { catalog.state.value.resultsLoaded && !catalog.state.value.busy }
+
+        val search = compose.onNodeWithText("Поиск пива")
+        val query = "Synthetic Android"
+        search.performTextReplacement(query)
+        search.performImeAction()
+        compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query }
+        tap("Фильтры")
+        tap("Название")
+        compose.onNodeWithText("Название").assertIsSelected()
+        tap("Применить фильтры")
+        compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.sort == "name" }
+        val names = catalog.state.value.items.map { it.getString("name") }
+        val ids = catalog.state.value.items.map { it.getString("id") }
+        val positionId = fixture.getString("positionId")
+        assertTrue(listOf(positionId, fixture.getString("secondPositionId"), fixture.getString("thirdPositionId")).all(ids::contains))
+        val serverSorted = runBlocking {
+            account.api.json("v1/positions?${catalog.state.value.appliedFilters.query()}").getJSONArray("items").objects()
+        }
+        assertEquals(serverSorted.map { it.getString("name") }, names)
+
+        val savedName = "P13.2 · Каталог по названию"
+        tap("Мои фильтры")
+        tap("Сохранить текущий фильтр")
+        compose.onNodeWithText("Название").performTextReplacement(savedName)
+        tap("Сохранить")
+        compose.waitUntil(20_000) { compose.onAllNodesWithText(savedName).fetchSemanticsNodes().isNotEmpty() }
+        val saved = runBlocking {
+            account.api.json("v1/me/catalog-filters").getJSONArray("items").objects()
+                .single { it.getString("name") == savedName }.getJSONObject("filters")
+        }
+        assertEquals(query, saved.getString("q"))
+        assertEquals("name", saved.getString("sort"))
+        search.performScrollTo().performTextReplacement("p132 no such catalog position 008179")
+        search.performImeAction()
+        compose.waitUntil(20_000) {
+            !catalog.state.value.busy && catalog.state.value.appliedFilters.q != query && catalog.state.value.items.isEmpty()
+        }
+        tap(savedName)
+        compose.waitUntil(20_000) {
+            !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query &&
+                catalog.state.value.items.map { it.getString("id") } == ids
+        }
+
+        val resultName = "Synthetic Android Тёмный Ёж"
+        compose.onNodeWithTag("catalog-results").performScrollToNode(hasText(resultName))
+        tap(resultName)
+        compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId }
+        val collection = "P13.2 · Из каталога"
+        tap("Добавить в личную подборку")
+        compose.onNodeWithText("Новая подборка").performTextReplacement(collection)
+        tap("Создать")
+        tap(collection)
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("$collection · добавлено").fetchSemanticsNodes().isNotEmpty() }
+        tap("Готово")
+        compose.onNodeWithTag("nav-COLLECTION").performClick()
+        tap("Подборки")
+        tap("$collection · 1")
+        val renamed = "P13.2 · Личная коллекция"
+        compose.onNodeWithText("Изменить название").performScrollTo().performTextReplacement(renamed)
+        tap("Сохранить название")
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("$renamed · 1").fetchSemanticsNodes().isNotEmpty() }
+        val row = runBlocking { CollectionsRepository(account.api).all().single { it.getString("name") == renamed } }
+        assertEquals(userId, row.getString("ownerUserId"))
+        assertEquals(positionId, row.getJSONArray("members").getJSONObject(0).getString("positionId"))
+        compose.onNodeWithText("$renamed · 1").performScrollTo().assertIsDisplayed()
+        TestEvidence.screenshot("p132-catalog-local-collection.png")
+    }
+
+    private fun tap(text: String) {
+        val target = hasText(text) and isEnabled() and hasClickAction()
+        compose.waitUntil(20_000) { compose.onAllNodes(target).fetchSemanticsNodes().size == 1 }
+        val node = compose.onNode(target)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.assertIsDisplayed().performClick()
+    }
+}
