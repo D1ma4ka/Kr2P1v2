@@ -28,7 +28,8 @@ def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, 
     while time.monotonic() < deadline:
         try:
             adb("shell", "uiautomator", "dump", DUMP)
-            nodes = list(ET.fromstring(adb("shell", "cat", DUMP)).iter("node"))
+            tree = ET.fromstring(adb("shell", "cat", DUMP))
+            nodes = list(tree.iter("node"))
         except (RuntimeError, subprocess.TimeoutExpired, ET.ParseError):
             continue
         if any(node.get("resource-id") == "android:id/aerr_close" for node in nodes):
@@ -38,14 +39,20 @@ def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, 
                 continue
             if focused and node.get("focused") != "true":
                 continue
-            if clickable and node.get("clickable") != "true":
-                continue
             if password is not None:
                 if node.get("class") == "android.widget.EditText" and (node.get("password") == "true") == password:
                     return node
                 continue
             values = (node.get("text", ""), node.get("content-desc", ""), node.get("hint", ""))
             if any(value.startswith(label) if prefix else value == label for value in values):
+                if clickable and node.get("clickable") != "true":
+                    parents = {child: parent for parent in nodes for child in parent}
+                    action = parents.get(node)
+                    while action is not None and action.get("package") == PACKAGE:
+                        if action.get("enabled") == "true" and action.get("clickable") == "true":
+                            return action
+                        action = parents.get(action)
+                    # The stock accessibility dump can keep only the label's visible bounds.
                 return node
         time.sleep(0.3)
     raise RuntimeError(f"Timed out waiting for {label!r}")
