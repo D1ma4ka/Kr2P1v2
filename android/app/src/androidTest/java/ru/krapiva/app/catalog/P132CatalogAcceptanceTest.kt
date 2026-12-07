@@ -16,6 +16,7 @@ import ru.krapiva.app.MainActivity
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountViewModel
+import ru.krapiva.app.account.ApiFailure
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.offline.CollectionsRepository
 
@@ -117,7 +118,7 @@ class P132CatalogAcceptanceTest {
             }
             val toCatalog = time {
                 compose.onNodeWithTag("nav-CATALOG").performClick()
-                compose.waitUntil(15_000) { search.isDisplayed() }
+                compose.waitUntil(15_000) { results.isDisplayed() }
             }
             results.performScrollToIndex(0)
             search.performTextReplacement(query)
@@ -146,6 +147,37 @@ class P132CatalogAcceptanceTest {
             compose.onNodeWithText("Назад").performClick()
             compose.waitUntil(15_000) { catalog.state.value.page == CatalogPage.POSITIONS && !catalog.state.value.busy }
         }
+    }
+
+    @Test fun handlesAnUnavailableCardAndServerInvalidatedSession() {
+        val (fixture, _) = openCatalog()
+        val hiddenId = fixture.getString("thirdPositionId")
+        val visibleId = fixture.getString("positionId")
+        val unavailable = runBlocking {
+            runCatching { account.api.json("v1/positions/$hiddenId") }.exceptionOrNull()
+        }
+        assertEquals(404, (unavailable as? ApiFailure)?.status)
+        compose.onNodeWithTag("nav-HOME").performClick()
+        compose.waitUntil(20_000) { account.state.value.screen == AccountScreen.HOME }
+        compose.runOnIdle { account.openPosition(hiddenId) }
+        val retry = compose.onNodeWithText("Повторить загрузку позиции")
+        compose.waitUntil(20_000) { retry.isDisplayed() }
+        compose.onNodeWithText("Ресурс не найден").assertIsDisplayed()
+        compose.onNodeWithText("Сделать чекин").assertDoesNotExist()
+        retry.performClick()
+        compose.waitUntil(20_000) { retry.isDisplayed() }
+        TestEvidence.screenshot("p132-catalog-unavailable.png")
+
+        compose.runOnIdle { account.openPosition(visibleId) }
+        compose.waitUntil(20_000) { compose.onNodeWithText("Сделать чекин").isDisplayed() }
+        runBlocking { account.api.json("v1/session", "DELETE") }
+        assertNotNull(account.api.ownerId())
+        compose.runOnIdle { account.openPosition(hiddenId) }
+        compose.waitUntil(20_000) { account.state.value.screen == AccountScreen.LOGIN && !account.state.value.busy }
+        assertNull(account.state.value.profile)
+        assertNull(account.api.ownerId())
+        compose.onNodeWithText("Сессия завершена. Войдите снова.").assertIsDisplayed()
+        TestEvidence.screenshot("p132-session-ended.png")
     }
 
     private fun time(action: () -> Unit): Long {

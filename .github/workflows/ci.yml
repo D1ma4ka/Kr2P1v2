@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, release-https, places-badges, catalog-network, catalog-features, android-timing]
+        options: [all, regression, device, experience, profile, release-https, places-badges, catalog-network, catalog-features, catalog-resilience, android-timing]
         default: all
 permissions:
   contents: read
@@ -316,6 +316,21 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
             tee work/p132-catalog-features-result.txt
           grep -Fq 'OK (1 test)' work/p132-catalog-features-result.txt
+      - name: Recover from an unavailable position and an invalidated server session
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'catalog-resilience' }}
+        run: |
+          set -o pipefail
+          position="$(jq -er '.thirdPositionId' work/p4-android.json)"
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v position="$position" <<'SQL'
+          UPDATE beer_positions SET status='rejected' WHERE id=:'position' AND source='Synthetic Android acceptance fixture';
+          SQL
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.catalog.P132CatalogAcceptanceTest#handlesAnUnavailableCardAndServerInvalidatedSession' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
+            tee work/p132-catalog-resilience-result.txt
+          grep -Fq 'OK (1 test)' work/p132-catalog-resilience-result.txt
       - name: Measure repeated real Android interactions
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'android-timing' }}
         run: |
@@ -323,18 +338,20 @@ jobs:
           adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
+          result=0
           adb shell am instrument --user 0 -w -r \
             -e p132Timing true \
             -e class 'ru.krapiva.app.catalog.P132CatalogAcceptanceTest#measuresWarmTabSwitchesAndLiveCatalogRequests' \
-            "$runner" | tee work/p132-android-timing-catalog.txt
-          grep -Fq 'OK (1 test)' work/p132-android-timing-catalog.txt
-          test "$(grep -c 'p132AndroidTiming=sample=' work/p132-android-timing-catalog.txt)" = 10
+            "$runner" | tee work/p132-android-timing-catalog.txt || result=1
+          grep -Fq 'OK (1 test)' work/p132-android-timing-catalog.txt || result=1
+          test "$(grep -c 'p132AndroidTiming=sample=' work/p132-android-timing-catalog.txt)" = 10 || result=1
           adb shell am instrument --user 0 -w -r \
             -e p132Timing true \
             -e class 'ru.krapiva.app.diary.DiaryIntegrationTest#measuresRepeatedPublicationsWithoutPhotos' \
-            "$runner" | tee work/p132-android-timing-diary.txt
-          grep -Fq 'OK (1 test)' work/p132-android-timing-diary.txt
-          test "$(grep -c 'p132DiaryTiming=sample=' work/p132-android-timing-diary.txt)" = 10
+            "$runner" | tee work/p132-android-timing-diary.txt || result=1
+          grep -Fq 'OK (1 test)' work/p132-android-timing-diary.txt || result=1
+          test "$(grep -c 'p132DiaryTiming=sample=' work/p132-android-timing-diary.txt)" = 10 || result=1
+          exit "$result"
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile
@@ -754,6 +771,7 @@ jobs:
             work/p132-badge-reveal-result.txt
             work/p132-catalog-network-*
             work/p132-catalog-features-result.txt
+            work/p132-catalog-resilience-result.txt
             work/p132-android-timing-*.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
