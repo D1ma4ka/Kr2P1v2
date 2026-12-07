@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -217,7 +218,7 @@ class P7IntegrationTest {
         compose.onNodeWithText("Isolated device acceptance event").assertExists()
     }
 
-    @Test fun serverBadgesPersistThreePinsAndRejectFourthInUi() {
+    @Test fun serverBadgesPersistThreePinsAndReplaceOneInUi() {
         val fixture=login()
         runBlocking {
             val positions=fixture.getJSONArray("positionIds")
@@ -238,10 +239,72 @@ class P7IntegrationTest {
             compose.waitUntil(30_000){compose.onAllNodesWithText("Открепить · место ${earned.indexOf(badge)+1}").fetchSemanticsNodes().isNotEmpty()}
         }
         val fourth="badge-pin-${earned[3].getString("id")}"
-        compose.onNodeWithTag("badges-list").performScrollToNode(hasTestTag(fourth));compose.onNodeWithTag(fourth).assertIsNotEnabled()
-        assertEquals(3,runBlocking {root.api.json("v1/me/badges").getJSONArray("items").objects().count {!it.isNull("pinSlot")}})
+        val list = compose.onNodeWithTag("badges-list")
+        list.performScrollToNode(hasTestTag(fourth))
+        compose.onNodeWithTag(fourth).assertTextContains("Заменить закреплённый").performClick()
+        compose.onNodeWithText("Какой значок заменить?").assertIsDisplayed()
+        compose.onNodeWithText("2. ${earned[1].getString("title")}").performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(hasTestTag(fourth) and hasText("Открепить · место 2")).fetchSemanticsNodes().isNotEmpty()
+        }
+        fun pins() = runBlocking {
+            root.api.json("v1/me/badges").getJSONArray("items").objects()
+                .filter { !it.isNull("pinSlot") }.sortedBy { it.getInt("pinSlot") }.map { it.getString("id") }
+        }
+        val expected = listOf(earned[0], earned[3], earned[2]).map { it.getString("id") }
+        assertEquals(expected, pins())
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(30_000){root.state.value.profile!=null}
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("badges-list").fetchSemanticsNodes().isNotEmpty() }
+        list.performScrollToNode(hasTestTag(fourth))
+        compose.onNodeWithTag(fourth).assertTextContains("Открепить · место 2")
+        assertEquals(expected, pins())
         TestEvidence.screenshot("p7-badges-three-pins.png")
+    }
+
+    @Test fun loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers() {
+        assertFalse(mapConfigured)
+        val fixture = login()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val network = compose.activity.getSystemService(ConnectivityManager::class.java)!!
+        compose.runOnIdle { root.openVenueCities() }
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("P7 Synthetic city · 12").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("P7 Synthetic city · 12").performClick()
+        val model = compose.runOnIdle {
+            ViewModelProvider(root.catalogOwner).get("places-${fixture.getString("userId")}", PlacesViewModel::class.java)
+        }
+        compose.waitUntil(30_000) { !model.state.value.busy && model.state.value.items.size == 12 }
+        compose.onNodeWithText("Список").performClick()
+        val ids = model.state.value.items.map { it.getString("id") }
+        val openVenue = compose.onAllNodesWithText("Открыть место")
+        assertTrue(openVenue.fetchSemanticsNodes().isNotEmpty())
+        try {
+            device.executeShellCommand("svc wifi disable")
+            device.executeShellCommand("svc data disable")
+            compose.waitUntil(20_000) { network.activeNetwork == null }
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitUntil(30_000) {
+                !model.state.value.busy && model.state.value.error != null
+            }
+            compose.onNodeWithText("Не удалось обновить места.", substring = true).assertIsDisplayed()
+            assertEquals(ids, model.state.value.items.map { it.getString("id") })
+            assertTrue(openVenue.fetchSemanticsNodes().isNotEmpty())
+            TestEvidence.screenshot("p132-venues-offline.png")
+        } finally {
+            device.executeShellCommand("svc data enable")
+            device.executeShellCommand("svc wifi enable")
+        }
+        compose.waitUntil(30_000) { network.activeNetwork != null }
+        compose.onNodeWithText("Повторить").performClick()
+        compose.waitUntil(30_000) {
+            !model.state.value.busy && model.state.value.error == null && model.state.value.items.size == 12
+        }
+        openVenue.onFirst().performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("События заведения").fetchSemanticsNodes().isNotEmpty()
+        }
+        TestEvidence.screenshot("p132-venue-reconnected.png")
     }
 }

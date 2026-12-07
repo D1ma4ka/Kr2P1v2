@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, release-https]
+        options: [all, regression, device, experience, profile, release-https, places-badges]
         default: all
 permissions:
   contents: read
@@ -258,6 +258,19 @@ jobs:
       - name: Verify the optimized Release on the isolated HTTPS API
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'release-https' }}
         run: bash scripts/check_p132_https_release.sh
+      - name: Verify offline venue recovery and earned badges on Android
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'places-badges' }}
+        run: |
+          mkdir -p work/p7
+          node --env-file=.env scripts/prepare_p7_fixture.mjs
+          adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          tests=ru.krapiva.app.places.P7IntegrationTest
+          adb shell am instrument --user 0 -w -r \
+            -e class "$tests#loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers,$tests#serverBadgesPersistThreePinsAndReplaceOneInUi" \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-places-badges-result.txt
+          grep -Fq 'OK (2 tests)' work/p132-places-badges-result.txt
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile
@@ -672,6 +685,7 @@ jobs:
             work/p132-experience-result.txt
             work/p132-profile-*.txt
             work/p132-https-release-result.txt
+            work/p132-places-badges-result.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
             work/p12-7-*.txt

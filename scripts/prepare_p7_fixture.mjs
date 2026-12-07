@@ -10,7 +10,8 @@ const db=createPool(process.env.MIGRATION_DATABASE_URL);
 try {
  const result=await transaction(db,async client=>{
   const password='P7-'+randomUUID()+'!',email='p7-'+randomUUID()+'@example.invalid';
-  const uid=(await client.query("INSERT INTO users(email,display_name,password_hash,adult_confirmed_at,email_verified_at)VALUES($1,'P7 Synthetic tester',$2,now(),now())RETURNING id",[email,await hashPassword(password)])).rows[0].id;
+  const handle='p7_'+randomUUID().replaceAll('-','').slice(0,12);
+  const uid=(await client.query("INSERT INTO users(email,display_name,password_hash,adult_confirmed_at,email_verified_at,handle)VALUES($1,'P7 Synthetic tester',$2,now(),now(),$3)RETURNING id",[email,await hashPassword(password),handle])).rows[0].id;
   await client.query('INSERT INTO user_profiles(user_id)VALUES($1)',[uid]);
   const places=[];
   for(let i=0;i<12;i++) {
