@@ -437,7 +437,7 @@ jobs:
           grep -Fq 'OK (1 test)' work/p132-android-timing-catalog.txt || result=1
           test "$(grep -c 'p132AndroidTiming=sample=' work/p132-android-timing-catalog.txt)" = 10 || result=1
           adb logcat -d -s KP132Search:D '*:S' -v brief | tee work/p132-android-timing-search-phases.txt
-          jq -Rc 'fromjson? | select(.msg=="request completed" and .route=="/v1/positions") | {time,statusCode}' work/android-api.log | tee work/p132-android-timing-server-search.txt
+          jq -Rc 'fromjson? | select(.msg=="request completed" and .route=="/v1/positions") | {time,statusCode,durationMs}' work/android-api.log | tee work/p132-android-timing-server-search.txt
           # The diary uses the same account with the production minute budget.
           sleep "$((60 - $(date -u +%s) % 60))"
           adb shell am instrument --user 0 -w -r \
