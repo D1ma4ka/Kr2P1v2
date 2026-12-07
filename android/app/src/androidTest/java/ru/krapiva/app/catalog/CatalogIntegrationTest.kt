@@ -9,6 +9,7 @@ import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +50,55 @@ class CatalogIntegrationTest {
         assertTrue("Native permission button must handle click",button!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
     }
     private var activeModel: CatalogViewModel? = null
+
+    @Test fun cancelsAnInFlightSearchAndRendersTheNewerQuery() {
+        assumeTrue(instrumentation.getArguments().getString("p132CatalogNetwork") == "true")
+        check(BuildConfig.API_BASE_URL == "http://10.0.2.2:53000/")
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        val slowQuery = "p132 slow search fixture"
+        val latestQuery = "Synthetic Android Тёмный Ёж"
+        fun counters(): JSONObject {
+            val connection = java.net.URL(BuildConfig.API_BASE_URL + "__qa__/catalog-delay")
+                .openConnection() as java.net.HttpURLConnection
+            return try {
+                connection.connectTimeout = 1_000
+                connection.readTimeout = 1_000
+                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                connection.disconnect()
+            }
+        }
+        AccountStore(instrumentation.targetContext).use { store ->
+            store.clear()
+            val api = AccountApi(store)
+            runBlocking {
+                api.accept(api.json("v1/auth/login", "POST", JSONObject()
+                    .put("email", fixture.getString("email"))
+                    .put("password", fixture.getString("password")), false))
+            }
+            val model = CatalogViewModel(CatalogRepository(api), { error("No upload in this scenario") }, { error("Session expired") })
+            compose.setContent {
+                KraPivaTheme { CatalogApp(api, checkNotNull(api.ownerId()), { error("No upload in this scenario") }, {}, {}, model) }
+            }
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.items.isNotEmpty() }
+            val search = compose.onNodeWithText("Поиск пива")
+            search.performTextReplacement(slowQuery).performImeAction()
+            compose.waitUntil(5_000) { counters().getInt("started") == 1 }
+            compose.onNodeWithTag("catalog-loading").assertIsDisplayed()
+            search.performTextReplacement(latestQuery).performImeAction()
+            compose.waitUntil(5_000) { counters().getInt("cancelled") == 1 }
+            compose.waitUntil(20_000) {
+                val state = model.state.value
+                !state.busy && state.appliedFilters.q == latestQuery && state.items.any { it.getString("name") == latestQuery }
+            }
+            compose.onNodeWithTag("catalog-results").performScrollToNode(hasText(latestQuery))
+            compose.onNodeWithText(latestQuery).assertIsDisplayed()
+            assertFalse(slowQuery in model.state.value.queries)
+            assertEquals(0, counters().getInt("forwarded"))
+            screenshot("p132-catalog-after-aborted-request.png")
+        }
+    }
+
     @Test fun catalogSearchBreweryScannerProposalAndEncryptedCache() {
         try { catalogFlow() } catch (error: Throwable) {
             val device = UiDevice.getInstance(instrumentation)
