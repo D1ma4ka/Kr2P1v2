@@ -2,6 +2,7 @@ package ru.krapiva.app.catalog
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -260,6 +261,11 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         items(state.items, key = { it.getString("id") }) { item ->
             when (state.page) {
                 CatalogPage.POSITIONS, CatalogPage.WISHLIST -> {
+                    // A returning row with an older snapshot reads its current controls again.
+                    val recentSummary = remember(item) { SystemClock.elapsedRealtime() - state.cardSummaryLoadedAt <= 5_000 }
+                    val summary = item.optJSONObject("cardSummary").takeIf {
+                        (recentSummary || state.offline) && state.cardSummaryRevision == api.diaryRevision
+                    }
                     val modifier = if (ru.krapiva.app.BuildConfig.DEBUG && state.page == CatalogPage.POSITIONS &&
                         item === state.items.firstOrNull() && !state.busy &&
                         android.util.Log.isLoggable(SEARCH_LOG_TAG, android.util.Log.DEBUG)) {
@@ -276,9 +282,9 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         Modifier.onGloballyPositioned(onPlaced)
                     } else Modifier
                     BeerPositionCard(item, model.repository, state.offline, !state.busy, modifier = modifier,
-                        rating = { CatalogRating(api, item.getString("id"), state.offline) },
+                        rating = { CatalogRating(api, item.getString("id"), state.offline, summary) },
                         trailing = {
-                            WishlistMark(api, item.getString("id"), state.offline) {
+                            WishlistMark(api, item.getString("id"), state.offline, summary?.getBoolean("wished")) {
                                 if (state.page == CatalogPage.WISHLIST || state.filters.wishlist.isNotBlank()) model.refresh()
                             }
                         }, onClick = { model.detail(item.getString("id")) })

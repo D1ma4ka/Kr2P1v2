@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import ru.krapiva.app.BuildConfig
+import ru.krapiva.app.catalog.searchNetworkDiagnostics
 import ru.krapiva.app.support.Diagnostics
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,6 +30,7 @@ private val searchClient = OkHttpClient.Builder()
     .followSslRedirects(false)
     .retryOnConnectionFailure(false)
     .connectionPool(ConnectionPool(2, 4, TimeUnit.SECONDS))
+    .eventListenerFactory { searchNetworkDiagnostics(it) }
     .build()
 
 class ApiFailure(val status: Int, override val message: String, val code: String? = null) : Exception(message)

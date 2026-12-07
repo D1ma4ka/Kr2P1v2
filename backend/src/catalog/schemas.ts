@@ -20,6 +20,9 @@ export const position=s.object({id:s.uuid,requestedId:s.uuid,canonicalId:s.uuid,
  volumeMl:nullable({type:'integer'}),edition:s.nullableText(200),variant:s.nullableText(200),source:{type:'string'},
  duplicateOf:nullable(s.uuid),communityNote:s.nullableText(500),status:{type:'string',enum:['verified']},verifiedAt:s.timestamp,createdAt:s.timestamp,
  imageAssetId:nullable(s.uuid),imageSource:s.nullableText(2000)});
+export const searchPosition=s.object({...position.properties,cardSummary:s.object({
+ averageRating:nullable({type:'number'}),wished:{type:'boolean'},
+})},position.required);
 export const brewery=s.object({id:s.uuid,name:{type:'string'},country:s.nullableText(100),city:s.nullableText(120),description:s.nullableText(5000),
  address:s.nullableText(500),website:s.nullableText(1000),socialLinks:directoryLinkFields,duplicateOf:nullable(s.uuid),source:{type:'string'},status:{type:'string',enum:['verified']},imageAssetId:nullable(s.uuid),imageSource:s.nullableText(2000),createdAt:s.timestamp});
 export const proposal=s.object({id:s.uuid,status:{type:'string',enum:['pending','accepted','rejected']},version:s.version,

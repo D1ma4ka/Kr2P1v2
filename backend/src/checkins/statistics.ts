@@ -57,6 +57,21 @@ export async function positionStatistics(pool:pg.Pool,user:string,id:string) {
  WHERE c.position_id=$2 AND ${d.active} AND bp.status='verified' AND b.verification_status='verified' AND ${d.visible}`,[user,canonical])).rows[0];
  return {positionId:canonical,scope:'visible_to_viewer',...row};
 }
+
+export async function catalogCardSummaries(pool:pg.Pool,user:string,ids:string[]) {
+ if (!ids.length) return new Map<string,{averageRating:number|null;wished:boolean}>();
+ // Aggregate only the current page with the same visibility gates as positionStatistics.
+ const {rows}=await pool.query<{id:string;averageRating:number|null;wished:boolean}>(`WITH ratings AS (
+  SELECT c.position_id,(avg(c.rating_quarters)/4)::float8 AS average
+  FROM checkins c JOIN users u ON u.id=c.user_id JOIN user_profiles p ON p.user_id=u.id ${d.joins}
+  WHERE c.position_id=ANY($2::uuid[]) AND c.rating_quarters IS NOT NULL AND ${d.active} AND ${d.visible}
+   AND bp.status='verified' AND b.verification_status='verified'
+  GROUP BY c.position_id
+ ) SELECT page.position_id AS id,ratings.average AS "averageRating",w.position_id IS NOT NULL AS wished
+ FROM unnest($2::uuid[]) AS page(position_id) LEFT JOIN ratings USING(position_id)
+ LEFT JOIN wishlist_items w ON w.user_id=$1 AND w.position_id=page.position_id`,[user,ids]);
+ return new Map(rows.map(({id,...summary})=>[id,summary]));
+}
 export async function uniquePositions(pool:pg.Pool,user:string,q:d.DiaryQuery, wishlist=false) {
  const limit=Number(q.limit??20),hash=d.fingerprint(q,`${wishlist?'wishlist':'unique-releases'}:${user}`),sort=q.sort??'name',key=sort==='latest'?'last_seen':sort==='rating'?'coalesce(average_rating,-1)':'sort_name',text=sort==='name';
  const after=d.cursor(q.cursor,hash,text?'text':sort==='latest'?'date':'number');

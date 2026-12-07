@@ -7,6 +7,8 @@ let cancelled = 0;
 let forwarded = 0;
 let recoveringStarted = 0;
 let recoveringForwarded = 0;
+let ratingReads = 0;
+let wishlistReads = 0;
 
 function relay(incoming, outgoing) {
   const upstream = request({
@@ -43,10 +45,14 @@ createServer((incoming, outgoing) => {
   }
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
-    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded }));
+    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads }));
     return;
   }
   const query = url.searchParams.get('q');
+  if (incoming.method === 'GET') {
+    if (/^\/v1\/positions\/[^/]+\/statistics$/.test(url.pathname)) ratingReads++;
+    if (/^\/v1\/me\/wishlist\/[^/]+$/.test(url.pathname)) wishlistReads++;
+  }
   if (incoming.method === 'GET' && url.pathname === '/v1/positions' && query === recoveringQuery) {
     recoveringStarted++;
     const timer = setTimeout(() => {

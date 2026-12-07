@@ -4,6 +4,7 @@ import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 
 class CatalogRepository(private val api: AccountApi) {
+    internal val diaryRevision get() = api.diaryRevision
     val history = CatalogHistory(api)
     suspend fun read(path: String, cancellableRead: Boolean = false, cacheResponse: Boolean = true) =
         api.catalogGet(path, cancellableRead, cacheResponse)

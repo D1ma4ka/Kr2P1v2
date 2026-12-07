@@ -95,6 +95,11 @@ test('P5 real HTTP/SQL: A/A/B counts, A13/A14 charts, filters/cursors, own media
  stats=await call('/v1/me/statistics');assert.equal(stats.ratingSumQuarters,'54');assert.equal(stats.averageRating,4.5);
  // Own stats do not disclose another user's private counts; visible aggregates require both privacy gates.
  await create(f.position,1,{},f.b.token);let visible=await call('/v1/positions/'+f.position+'/statistics');assert.equal(visible.totalCheckins,2);assert.equal(visible.personalCheckins,2);
+ const cardSummary=async (id:string,token=f.b.token)=>{
+  const page=await call('/v1/positions','GET',undefined,token);
+  return page.items.find((item:{id:string})=>item.id===id)?.cardSummary;
+ };
+ assert.deepEqual(await cardSummary(f.position),{averageRating:0.25,wished:false});
  await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[f.a.id]);
  await db.pool.query("UPDATE checkins SET visibility='public' WHERE id=ANY($1::uuid[])",[[first.id,secondC.id]]);
  const publicStats=await call('/v1/users/'+f.a.id+'/statistics','GET',undefined,f.b.token);
@@ -108,12 +113,17 @@ test('P5 real HTTP/SQL: A/A/B counts, A13/A14 charts, filters/cursors, own media
  await db.pool.query("UPDATE checkins SET visibility='friends' WHERE id=$1",[first.id]);
  const imageResponse=await fetch(url+'/v1/media/'+photo.id,{headers:{authorization:'Bearer '+f.b.token}});assert.equal(imageResponse.status,200);assert.ok((await imageResponse.arrayBuffer()).byteLength>0);
  visible=await call('/v1/positions/'+f.position+'/statistics','GET',undefined,f.b.token);assert.equal(visible.totalCheckins,2);assert.equal(visible.users,2);
+ assert.deepEqual(await cardSummary(f.position),{averageRating:visible.averageRating,wished:false});
  await db.pool.query("UPDATE users SET status='suspended' WHERE id=$1",[f.a.id]);await call('/v1/media/'+photo.id,'GET',undefined,f.b.token,404);
+ assert.deepEqual(await cardSummary(f.position),{averageRating:0.25,wished:false});
  await db.pool.query("UPDATE users SET status='active' WHERE id=$1",[f.a.id]);
  await db.pool.query('UPDATE checkins SET hidden_at=now() WHERE id=$1',[first.id]);
  await call('/v1/media/'+photo.id,'GET',undefined,f.b.token,404);
+ assert.deepEqual(await cardSummary(f.position),{averageRating:0.25,wished:false});
  assert.equal((await call('/v1/me/statistics')).totalCheckins,3);await db.pool.query('UPDATE checkins SET hidden_at=NULL WHERE id=$1',[first.id]);
  for(let i=0;i<2;i++)await call('/v1/me/wishlist/'+second,'PUT');assert.equal((await call('/v1/me/wishlist')).items.length,1);assert.equal((await call('/v1/me/wishlist')).items[0].checkins,1);assert.equal((await call('/v1/me/wishlist','GET',undefined,f.b.token)).items.length,0);
+ assert.deepEqual(await cardSummary(second,f.a.token),{averageRating:null,wished:true});
+ assert.deepEqual(await cardSummary(second),{averageRating:null,wished:false});
  // Real moderator merge: positions collapse but checkin identities/history remain.
  await db.pool.query("UPDATE users SET role='moderator' WHERE id=$1",[f.b.id]);await call('/v1/moderation/positions/'+second+'/merge','POST',{targetId:f.position,reason:'Synthetic duplicate resolution'},f.b.token);
  stats=await call('/v1/me/statistics');assert.equal(stats.totalCheckins,4);assert.equal(stats.uniquePositions,2);assert.equal(stats.styles.find((x:any)=>x.id===styles[0].id).count,1);

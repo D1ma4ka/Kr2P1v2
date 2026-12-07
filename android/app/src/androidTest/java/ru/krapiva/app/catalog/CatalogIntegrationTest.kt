@@ -108,6 +108,7 @@ class CatalogIntegrationTest {
             compose.waitUntil(5_000) { counters().getInt("recoveringStarted") == 1 }
             compose.onNodeWithTag("catalog-loading").assertIsDisplayed()
             assertNotEquals(recoveredQuery, model.state.value.appliedFilters.q)
+            val readsBeforeResults = counters()
             compose.waitUntil(20_000) {
                 model.state.value.let { state ->
                     !state.busy && !state.offline && state.appliedFilters.q == recoveredQuery &&
@@ -118,6 +119,11 @@ class CatalogIntegrationTest {
             assertEquals(1, counters().getInt("recoveringForwarded"))
             compose.onNodeWithTag("catalog-results").performScrollToNode(hasText("Synthetic Android Второе"))
             compose.onNodeWithText("Synthetic Android Второе").assertIsDisplayed()
+            compose.onNodeWithText("Нет оценок").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Хочу попробовать").assertIsDisplayed()
+            val readsAfterResults = counters()
+            assertEquals(readsBeforeResults.getInt("ratingReads"), readsAfterResults.getInt("ratingReads"))
+            assertEquals(readsBeforeResults.getInt("wishlistReads"), readsAfterResults.getInt("wishlistReads"))
         }
     }
 

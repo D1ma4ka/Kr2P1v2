@@ -11,17 +11,19 @@ import {normalizeGtin} from './gtin.js';
 import {verifyReleaseDate,type ReleaseDateInput} from './release-dates.js';
 import {ApiError,notFound} from '../http/errors.js';
 import {transaction} from '../db/pool.js';
+import {catalogCardSummaries} from '../checkins/statistics.js';
 export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:boolean) {
  await correctionRoutes(app,pool,allowTest);
  await personalSearchRoutes(app,pool);
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  const simpleQuery=s.object({limit:s.pageQuery.properties.limit,cursor:c.query.properties.cursor,q:c.query.properties.q},[]);
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});
- app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.position)),querystring:c.query}},async request=>{
+ app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.searchPosition)),querystring:c.query}},async request=>{
   const result=await repo.positions(pool,request.query,request.userId);
   if(request.query.q?.trim()&&!request.query.cursor)
    request.usageEvent=result.items.length?'search_found':'search_empty';
-  return result;
+  const summaries=await catalogCardSummaries(pool,request.userId,result.items.map(item=>item.id as string));
+  return {...result,items:result.items.map(item=>({...item,cardSummary:summaries.get(item.id as string)}))};
  });
  app.get<{Querystring:{name:string;breweryName:string;gtin?:string;abv?:string;packaging?:string|null;volumeMl?:string}}>('/v1/positions/similar',{schema:{...schema(s.object({items:{type:'array',maxItems:20,items:c.similarCandidate}})),querystring:c.similarQuery}},async request=>({items:await p.similarPositions(pool,request.query)}));
  app.get<{Params:{id:string}}>('/v1/positions/:id',{schema:{...schema(c.position),params:s.idParams}},request=>repo.position(pool,request.params.id));

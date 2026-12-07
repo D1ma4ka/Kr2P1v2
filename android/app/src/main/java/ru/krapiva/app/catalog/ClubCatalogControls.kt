@@ -9,19 +9,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.designsystem.*
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.diary.DiaryNumbers
 
-@Composable internal fun CatalogRating(api: AccountApi,id: String,offline: Boolean) {
+@Composable internal fun CatalogRating(api: AccountApi,id: String,offline: Boolean,summary: JSONObject? = null) {
     var data by remember(api,id,offline) {mutableStateOf<org.json.JSONObject?>(null)}
     var failed by remember(api,id,offline) {mutableStateOf(false)}
-    LaunchedEffect(api,id,offline) {
-        try {data=api.catalogGet("v1/positions/$id/statistics").first}
-        catch(e: Exception) {if(e is CancellationException)throw e;failed=true}
+    LaunchedEffect(api,id,offline,summary) {
+        if (summary == null) {
+            try {data=api.catalogGet("v1/positions/$id/statistics").first}
+            catch(e: Exception) {if(e is CancellationException)throw e;failed=true}
+        }
     }
-    val stats=data
+    val stats=summary ?: data
     when {
         stats != null -> {
             Text(if(stats.isNull("averageRating")) "Нет оценок" else "★ ${DiaryNumbers.average(stats.text("averageRating"))}",color=KraPivaColors.Amber,style=MaterialTheme.typography.titleMedium)
@@ -46,16 +49,22 @@ import ru.krapiva.app.diary.DiaryNumbers
 
 /** No optimistic bookmark: both initial value and changes are confirmed by the real API. */
 @Composable fun WishlistMark(api: AccountApi,id: String,offline: Boolean,onChange: (Boolean) -> Unit = {}) {
-    var wished by remember(api,id) { mutableStateOf(false) }
-    var busy by remember(api,id) { mutableStateOf(true) }
-    var known by remember(api,id) { mutableStateOf(false) }
+    WishlistMark(api,id,offline,null,onChange)
+}
+
+@Composable internal fun WishlistMark(api: AccountApi,id: String,offline: Boolean,initialWished: Boolean?,onChange: (Boolean) -> Unit) {
+    var wished by remember(api,id,initialWished) { mutableStateOf(initialWished ?: false) }
+    var busy by remember(api,id,initialWished) { mutableStateOf(initialWished == null) }
+    var known by remember(api,id,initialWished) { mutableStateOf(initialWished != null) }
     var failed by remember(api,id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var revision by remember(api,id) {mutableIntStateOf(0)}
-    LaunchedEffect(api,id,offline,revision) {
-        try { wished = api.catalogGet("v1/me/wishlist/$id").first.getBoolean("wished");known = true }
-        catch(e: Exception) { if(e is CancellationException) throw e;failed = true }
-        finally { busy = false }
+    LaunchedEffect(api,id,offline,initialWished,revision) {
+        if (initialWished == null || revision > 0) {
+            try { wished = api.catalogGet("v1/me/wishlist/$id").first.getBoolean("wished");known = true;failed = false }
+            catch(e: Exception) { if(e is CancellationException) throw e;failed = true }
+            finally { busy = false }
+        }
     }
     Column(Modifier.widthIn(max = 80.dp)) {
         IconButton({

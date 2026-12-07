@@ -1,6 +1,7 @@
 package ru.krapiva.app.catalog
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -52,7 +53,8 @@ data class CatalogState(val page: CatalogPage = CatalogPage.POSITIONS, val items
     val queries: List<String> = emptyList(),val recent: List<String> = emptyList(),
     val code: String = "", val lookupState: String? = null, val lookupSource: String? = null,
     val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false, val appliedFilters: CatalogFilters = filters, val appliedPickerQuery: String = pickerQuery,
-    val searching: Boolean = false, val resultsLoaded: Boolean = false)
+    val searching: Boolean = false, val resultsLoaded: Boolean = false,
+    val cardSummaryRevision: Long = -1, val cardSummaryLoadedAt: Long = 0L)
 class CatalogViewModel(val repository: CatalogRepository, private val upload: suspend (Uri) -> String,
     private val expired: () -> Unit, standalone: Boolean = false, initialFilters: CatalogFilters? = null) : ViewModel() {
     private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS, busy = !standalone))
@@ -228,6 +230,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         }
         val deferWrites = !more && recordQuery && old.page in searchablePages
         val searchLogin = if (deferWrites) repository.sessionIdentity() else null
+        val summaryRevision = repository.diaryRevision
         val trace = old.page == CatalogPage.POSITIONS && !more
         if (trace) markSearch("request")
         val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages, cacheResponse = !deferWrites)
@@ -241,7 +244,9 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             val current = mutable.value
             mutable.value = current.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
                 queries = historyFilters?.let { recentValues(current.queries, it.q) } ?: current.queries,
-                next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery, resultsLoaded = true)
+                next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery, resultsLoaded = true,
+                cardSummaryRevision = if (more) old.cardSummaryRevision else summaryRevision,
+                cardSummaryLoadedAt = if (more) old.cardSummaryLoadedAt else SystemClock.elapsedRealtime())
             if (trace) markSearch("results_ready")
         }
         if (deferWrites && (!offline || historyFilters != null)) {
