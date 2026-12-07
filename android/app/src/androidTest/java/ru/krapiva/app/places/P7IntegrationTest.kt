@@ -10,6 +10,7 @@ import java.util.regex.Pattern
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -232,21 +233,32 @@ class P7IntegrationTest {
         assertTrue(earned.size>=4)
         compose.runOnIdle {root.navigate(AccountScreen.BADGES)}
         compose.waitUntil(30_000){compose.onAllNodesWithTag("badges-list").fetchSemanticsNodes().isNotEmpty()}
-        for(badge in earned.take(3)) {
-            val tag="badge-pin-${badge.getString("id")}"
-            compose.onNodeWithTag("badges-list").performScrollToNode(hasTestTag(tag))
-            compose.onNodeWithTag(tag).performClick()
-            compose.waitUntil(30_000){compose.onAllNodesWithText("Открепить · место ${earned.indexOf(badge)+1}").fetchSemanticsNodes().isNotEmpty()}
-        }
-        val fourth="badge-pin-${earned[3].getString("id")}"
         val list = compose.onNodeWithTag("badges-list")
+        val loading = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
+            !hasAnyAncestor(hasTestTag("badges-list"))
+        fun loaded() = compose.waitUntil(30_000) {
+            compose.onAllNodes(loading).fetchSemanticsNodes().isEmpty()
+        }
+        loaded()
+        for ((slot, badge) in earned.take(3).withIndex()) {
+            val tag = "badge-pin-${badge.getString("id")}"
+            list.performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsEnabled().performClick()
+            loaded()
+            // Pinned badges move to the beginning of the lazy list after the server response.
+            list.performScrollToIndex(0)
+            compose.onNodeWithText("Закреплено ${slot + 1} из 3. Порядок виден в профиле.").assertIsDisplayed()
+            list.performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertTextContains("Открепить · место ${slot + 1}")
+        }
+        val fourth = "badge-pin-${earned[3].getString("id")}"
         list.performScrollToNode(hasTestTag(fourth))
         compose.onNodeWithTag(fourth).assertTextContains("Заменить закреплённый").performClick()
         compose.onNodeWithText("Какой значок заменить?").assertIsDisplayed()
         compose.onNodeWithText("2. ${earned[1].getString("title")}").performClick()
-        compose.waitUntil(30_000) {
-            compose.onAllNodes(hasTestTag(fourth) and hasText("Открепить · место 2")).fetchSemanticsNodes().isNotEmpty()
-        }
+        loaded()
+        list.performScrollToNode(hasTestTag(fourth))
+        compose.onNodeWithTag(fourth).assertTextContains("Открепить · место 2")
         fun pins() = runBlocking {
             root.api.json("v1/me/badges").getJSONArray("items").objects()
                 .filter { !it.isNull("pinSlot") }.sortedBy { it.getInt("pinSlot") }.map { it.getString("id") }
@@ -255,6 +267,7 @@ class P7IntegrationTest {
         assertEquals(expected, pins())
         compose.activityRule.scenario.recreate()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("badges-list").fetchSemanticsNodes().isNotEmpty() }
+        loaded()
         list.performScrollToNode(hasTestTag(fourth))
         compose.onNodeWithTag(fourth).assertTextContains("Открепить · место 2")
         assertEquals(expected, pins())
