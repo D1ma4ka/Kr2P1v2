@@ -19,14 +19,8 @@ import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.ThemeMode
 import java.net.URL
 import java.util.UUID
-import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import ru.krapiva.app.TestEvidence
-import android.content.ContentValues
-import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.Log
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -50,24 +44,6 @@ class AccountIntegrationTest {
         try { connection.connectTimeout = 1000; connection.readTimeout = 1000; connection.responseCode == 200 }
         finally { connection.disconnect() }
     }.getOrDefault(false)
-    private fun insertSyntheticPhoto(): Uri {
-        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
-        if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "p3-synthetic-${UUID.randomUUID()}.png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/KraPivaP3")
-                put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-            val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(245, 166, 35)) }
-            checkNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            return uri
-        }
-        error("The pinned API35 acceptance image is required for the native photo picker test")
-    }
     private fun pickLatestPhoto(button: String, selected: String) {
         compose.onNodeWithText(button).performScrollTo().performClick()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -232,7 +208,7 @@ class AccountIntegrationTest {
             store.close()
             return
         }
-        val photo = insertSyntheticPhoto()
+        val photo = insertSyntheticProfilePhoto()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
             for (attempt in 1..3) {

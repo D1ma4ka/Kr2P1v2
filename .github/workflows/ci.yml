@@ -461,6 +461,10 @@ jobs:
               ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || result=1
             grep -Fq 'OK (1 test)' "$log" || result=1
           done
+          log=work/p132-profile-activity-recreation.txt
+          adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.account.ProfilePhotoRecreationTest \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || result=1
+          grep -Fq 'OK (1 test)' "$log" || result=1
           exit "$result"
       - name: Verify the populated diary charts, periods and style drill-down
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'statistics' }}
