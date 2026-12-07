@@ -1,6 +1,7 @@
 package ru.krapiva.app.catalog
 
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -22,21 +23,8 @@ class P132CatalogAcceptanceTest {
     private lateinit var account: AccountViewModel
 
     @Test fun appliesAStoredSortAndMakesALocalCollectionFromARealPosition() {
-        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"),
-        ).use { JSONObject(it.bufferedReader().readText()) }
-        account = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
-        compose.waitUntil(30_000) { !account.state.value.busy }
-        compose.runOnIdle { account.login(fixture.getString("email"), fixture.getString("password")) }
-        compose.waitUntil(30_000) {
-            account.state.value.screen == AccountScreen.HOME && account.state.value.profile != null && !account.state.value.busy
-        }
-        compose.onNodeWithTag("nav-CATALOG").performClick()
+        val (fixture, catalog) = openCatalog()
         val userId = checkNotNull(account.api.ownerId())
-        val catalog = compose.runOnIdle {
-            ViewModelProvider(account.catalogOwner).get("catalog-$userId-false", CatalogViewModel::class.java)
-        }
-        compose.waitUntil(20_000) { catalog.state.value.resultsLoaded && !catalog.state.value.busy }
 
         val search = compose.onNodeWithText("Поиск пива")
         val query = "Synthetic Android"
@@ -103,6 +91,81 @@ class P132CatalogAcceptanceTest {
         assertEquals(positionId, row.getJSONArray("members").getJSONObject(0).getString("positionId"))
         compose.onNodeWithText("$renamed · 1").performScrollTo().assertIsDisplayed()
         TestEvidence.screenshot("p132-catalog-local-collection.png")
+    }
+
+    @Test fun measuresWarmTabSwitchesAndLiveCatalogRequests() {
+        val (fixture, catalog) = openCatalog()
+        val home = compose.onNodeWithTag("home-new-checkin")
+        val search = compose.onNodeWithText("Поиск пива")
+        val detail = compose.onNodeWithText("Сделать чекин")
+        val results = compose.onNodeWithTag("catalog-results")
+        val queries = listOf(
+            Triple("тёмный ёж", "Synthetic Android Тёмный Ёж", fixture.getString("positionId")),
+            Triple("synthetic android второе", "Synthetic Android Второе", fixture.getString("secondPositionId")),
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        repeat(11) { iteration ->
+            val (query, name, id) = queries[iteration % queries.size]
+            val toHome = time {
+                compose.onNodeWithTag("nav-HOME").performClick()
+                compose.waitUntil(15_000) { home.isDisplayed() }
+            }
+            val toCatalog = time {
+                compose.onNodeWithTag("nav-CATALOG").performClick()
+                compose.waitUntil(15_000) { search.isDisplayed() }
+            }
+            results.performScrollToIndex(0)
+            search.performTextReplacement(query)
+            val toResults = time {
+                search.performImeAction()
+                compose.waitUntil(20_000) {
+                    catalog.state.value.let { state ->
+                        state.appliedFilters.q == query && !state.busy && !state.offline &&
+                            state.items.any { it.optString("id") == id }
+                    }
+                }
+            }
+            results.performScrollToNode(hasText(name))
+            val result = compose.onNodeWithText(name).assertIsDisplayed()
+            val toDetail = time {
+                result.performClick()
+                compose.waitUntil(20_000) {
+                    catalog.state.value.let { state ->
+                        !state.busy && !state.offline && state.detail?.optString("canonicalId") == id
+                    } && detail.isDisplayed()
+                }
+            }
+            if (iteration > 0) instrumentation.sendStatus(2, android.os.Bundle().apply {
+                putString("p132AndroidTiming", "sample=$iteration catalog_to_home_ms=$toHome home_to_catalog_ms=$toCatalog ime_to_results_ms=$toResults position_to_cta_ms=$toDetail")
+            })
+            compose.onNodeWithText("Назад").performClick()
+            compose.waitUntil(15_000) { catalog.state.value.page == CatalogPage.POSITIONS && !catalog.state.value.busy }
+        }
+    }
+
+    private fun time(action: () -> Unit): Long {
+        val start = SystemClock.elapsedRealtime()
+        action()
+        return SystemClock.elapsedRealtime() - start
+    }
+
+    private fun openCatalog(): Pair<JSONObject, CatalogViewModel> {
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"),
+        ).use { JSONObject(it.bufferedReader().readText()) }
+        account = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) { !account.state.value.busy }
+        compose.runOnIdle { account.login(fixture.getString("email"), fixture.getString("password")) }
+        compose.waitUntil(30_000) {
+            account.state.value.screen == AccountScreen.HOME && account.state.value.profile != null && !account.state.value.busy
+        }
+        compose.onNodeWithTag("nav-CATALOG").performClick()
+        val userId = checkNotNull(account.api.ownerId())
+        val catalog = compose.runOnIdle {
+            ViewModelProvider(account.catalogOwner).get("catalog-$userId-false", CatalogViewModel::class.java)
+        }
+        compose.waitUntil(20_000) { catalog.state.value.resultsLoaded && !catalog.state.value.busy }
+        return fixture to catalog
     }
 
     private fun tap(text: String) {

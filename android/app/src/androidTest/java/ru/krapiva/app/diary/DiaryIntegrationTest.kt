@@ -126,6 +126,63 @@ class DiaryIntegrationTest {
         }
     }
 
+    @Test fun measuresRepeatedPublicationsWithoutPhotos() {
+        val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
+        AccountStore(instrumentation.targetContext).use { store ->
+            store.clear()
+            val api = AccountApi(store)
+            runBlocking {
+                api.accept(api.json("v1/auth/login", "POST", JSONObject()
+                    .put("email", fixture.getString("email"))
+                    .put("password", fixture.getString("password")), false))
+            }
+            val owner = checkNotNull(api.ownerId())
+            val model = DiaryViewModel(api, { error("This scenario has no photo") }, { error("Session expired") })
+            compose.setContent {
+                KraPivaTheme { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
+            }
+            val requests = mutableListOf<String>()
+            try {
+                repeat(11) { iteration ->
+                    ready(model)
+                    compose.onNodeWithText("Чекин").performClick()
+                    ready(model)
+                    val position = "Synthetic Android Тёмный Ёж"
+                    compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(position))
+                    compose.onNodeWithText(position).performClick()
+                    ready(model)
+                    chooseBottle()
+                    compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
+                    ready(model)
+                    requests.add(checkNotNull(model.state.value.publishData).getString("requestId"))
+                    val confirmation = compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку"))
+                    confirmation.assertIsDisplayed()
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    confirmation.performClick()
+                    compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
+                    compose.onNodeWithText("Чекин сохранён!").assertIsDisplayed()
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                    val id = checkNotNull(model.state.value.data).getString("id")
+                    val persisted = runBlocking { api.json("v1/checkins/$id") }
+                    assertEquals("Бутылка", persisted.getString("servingFormat"))
+                    assertEquals(0, persisted.getJSONArray("mediaIds").length())
+                    if (iteration > 0) instrumentation.sendStatus(2, android.os.Bundle().apply {
+                        putString("p132DiaryTiming", "sample=$iteration confirmation_to_screen_ms=$elapsed")
+                    })
+                    if (iteration < 10) compose.onNodeWithText("Назад").performClick()
+                }
+            } finally {
+                runBlocking {
+                    for (request in requests) {
+                        val id = api.json("v1/me/checkin-requests/$request").text("checkinId") ?: continue
+                        val current = api.json("v1/checkins/$id")
+                        api.json("v1/checkins/$id", "DELETE", JSONObject().put("version", current.getInt("version")))
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun realDiaryEditingChartsWishlistPhotosDraftsAndOfflineCache() {
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val context = instrumentation.targetContext
