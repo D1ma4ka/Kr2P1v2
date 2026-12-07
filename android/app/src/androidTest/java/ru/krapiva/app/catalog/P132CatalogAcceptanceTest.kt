@@ -197,6 +197,61 @@ class P132CatalogAcceptanceTest {
         TestEvidence.screenshot("p132-session-ended.png")
     }
 
+    @Test fun showsTheActualPhotoAndRatingsOnCompactCatalogCardsInBothThemes() {
+        val (fixture, catalog) = openCatalog()
+        val positionId = fixture.getString("positionId")
+        val title = "Synthetic Android Тёмный Ёж"
+        val query = "тёмный ёж"
+        val list = compose.onNodeWithTag("catalog-results")
+        val image = compose.onNodeWithContentDescription("Фото $title", useUnmergedTree = true)
+        val ratings = runBlocking { account.api.json("v1/positions/$positionId/statistics") }
+        assertEquals(1, ratings.getInt("personalCheckins"))
+        for ((theme, suffix) in listOf("Светлая" to "light", "Тёмная" to "dark")) {
+            compose.onNodeWithTag("nav-HOME").performClick()
+            compose.waitUntil(20_000) { compose.onNodeWithTag("home-settings").isDisplayed() }
+            compose.onNodeWithTag("home-settings").performClick()
+            val option = compose.onNodeWithText(theme)
+            option.performScrollTo()
+            if (compose.onAllNodes(hasText(theme) and isSelected()).fetchSemanticsNodes().isEmpty()) option.performClick()
+            option.assertIsSelected()
+            compose.onNodeWithTag("nav-CATALOG").performClick()
+            compose.waitUntil(20_000) { list.isDisplayed() && !catalog.state.value.busy }
+            list.performScrollToIndex(0)
+            val search = compose.onNodeWithText("Поиск пива")
+            search.performTextReplacement(query)
+            search.performImeAction()
+            compose.waitUntil(20_000) {
+                !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query &&
+                    catalog.state.value.items.any { it.optString("id") == positionId }
+            }
+            list.performScrollToNode(hasText(title))
+            val listRating = compose.onNodeWithText("★ 4,25", useUnmergedTree = true)
+            compose.waitUntil(20_000) { image.isDisplayed() && listRating.isDisplayed() }
+            TestEvidence.screenshot("p132-catalog-rated-$suffix.png")
+            tap(title)
+            compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId && image.isDisplayed() }
+            compose.onNodeWithText("Сделать чекин").assertIsDisplayed()
+            TestEvidence.screenshot("p132-position-rated-$suffix.png")
+            val personalRating = "Лично: 1 чекинов · средняя 4,25"
+            compose.waitUntil(20_000) { compose.onAllNodesWithText(personalRating).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(personalRating).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Оценок: 1 · средняя: 4,25").assertExists()
+            tap("Назад")
+            compose.waitUntil(20_000) { catalog.state.value.page == CatalogPage.POSITIONS && !catalog.state.value.busy }
+        }
+        val search = compose.onNodeWithText("Поиск пива")
+        list.performScrollToIndex(0)
+        search.performTextReplacement("synthetic android второе")
+        search.performImeAction()
+        compose.waitUntil(20_000) {
+            !catalog.state.value.busy && catalog.state.value.appliedFilters.q == "synthetic android второе"
+        }
+        list.performScrollToNode(hasText("Synthetic Android Второе"))
+        compose.onNodeWithContentDescription("Фотография отсутствует", useUnmergedTree = true).assertIsDisplayed()
+        compose.waitUntil(20_000) { compose.onNodeWithText("Нет оценок", useUnmergedTree = true).isDisplayed() }
+        TestEvidence.screenshot("p132-catalog-no-photo-or-rating.png")
+    }
+
     private fun time(action: () -> Unit): Long {
         val start = SystemClock.elapsedRealtime()
         action()

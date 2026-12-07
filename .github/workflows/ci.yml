@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, release-https, places-badges, catalog-network, catalog-features, catalog-resilience, android-timing]
+        options: [all, regression, device, experience, profile, release-https, places-badges, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing]
         default: all
 permissions:
   contents: read
@@ -332,6 +332,22 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
             tee work/p132-catalog-resilience-result.txt
           grep -Fq 'OK (1 test)' work/p132-catalog-resilience-result.txt
+      - name: Verify rated catalog cards with real and missing photos
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'catalog-variants' }}
+        run: |
+          set -o pipefail
+          node --env-file=.env scripts/prepare_p132_catalog_variants.mjs
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell wm size 640x1280
+          adb shell wm density 320
+          adb shell settings put system font_scale 1.3
+          trap 'adb shell wm size reset; adb shell wm density reset; adb shell settings delete system font_scale' EXIT
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.catalog.P132CatalogAcceptanceTest#showsTheActualPhotoAndRatingsOnCompactCatalogCardsInBothThemes' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
+            tee work/p132-catalog-variants-result.txt
+          grep -Fq 'OK (1 test)' work/p132-catalog-variants-result.txt
       - name: Measure repeated real Android interactions
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'android-timing' }}
         run: |
@@ -773,6 +789,7 @@ jobs:
             work/p132-catalog-network-*
             work/p132-catalog-features-result.txt
             work/p132-catalog-resilience-result.txt
+            work/p132-catalog-variants-result.txt
             work/p132-android-timing-*.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
