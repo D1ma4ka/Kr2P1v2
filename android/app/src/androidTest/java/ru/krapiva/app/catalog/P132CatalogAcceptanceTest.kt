@@ -237,6 +237,9 @@ class P132CatalogAcceptanceTest {
             compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId && image.isDisplayed() }
             compose.onNodeWithText("Сделать чекин").assertIsDisplayed()
             TestEvidence.screenshot("p132-position-rated-$suffix.png")
+            for (metadata in listOf("Стиль: Synthetic Android Stout", "ABV, %: 6.5", "Упаковка: Банка", "Объём, мл: 500")) {
+                compose.onNodeWithText(metadata).assertExists()
+            }
             val personalRating = "Лично: 1 чекинов · средняя 4,25"
             compose.waitUntil(20_000) { compose.onAllNodesWithText(personalRating).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(personalRating).performScrollTo().assertIsDisplayed()

@@ -344,8 +344,12 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         Text("Проверено по источнику", color = KraPivaColors.HopLight)
         if (state.page == CatalogPage.POSITION) {
             TextButton({ model.detail(data.getString("breweryId"), true) }, enabled = !state.busy) { Text(data.getString("breweryName")) }
-            for ((field,label) in listOf("brand" to "Бренд", "styleName" to "Стиль", "abv" to "ABV, %", "ibu" to "IBU", "packaging" to "Упаковка", "volumeMl" to "Объём, мл", "edition" to "Выпуск", "variant" to "Вариант"))
-                data.text(field)?.let { Text("$label: $it") }
+            for ((field,label) in listOf("brand" to "Бренд", "styleName" to "Стиль", "abv" to "ABV, %", "ibu" to "IBU", "packaging" to "Упаковка", "volumeMl" to "Объём, мл", "edition" to "Выпуск", "variant" to "Вариант")) {
+                data.text(field)?.let {
+                    val value = if (field == "packaging") servingLabels[it] ?: it else it
+                    Text("$label: $value")
+                }
+            }
             ru.krapiva.app.diary.PositionDiaryActions(api, data.getString("canonicalId"))
             ru.krapiva.app.moderation.ReportAction(api,"position",data.getString("id"))
             val comparisonLabel = when (firstComparisonId) {
