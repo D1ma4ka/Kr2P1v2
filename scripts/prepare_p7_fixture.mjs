@@ -33,11 +33,17 @@ try {
   }
   if(process.env.P132_PLACES_CONTENT==='1') {
    const badge=randomUUID(),section=randomUUID();
+   const {rows:[owner]}=await client.query(`INSERT INTO users(email,display_name,adult_confirmed_at,email_verified_at)
+     VALUES($1,'P13.2 Synthetic venue owner',now(),now()) RETURNING id`,[`p132-owner-${randomUUID()}@example.invalid`]);
+   const {rows:[business]}=await client.query(`INSERT INTO business_verification_reviews(venue_id,state,source,note)
+     VALUES($1,'verified','Isolated P13.2 fixture','Synthetic partner venue') RETURNING id`,[places[0]]);
+   await client.query(`INSERT INTO business_members(business_id,user_id,role) VALUES($1,$2,'owner')`,[business.id,owner.id]);
    await client.query(`INSERT INTO badge_rules(id,metric,target,title,description,icon_key,active)
      VALUES($1,'local_attendance',1,'P13.2 Synthetic local award','Isolated attendance badge','people',true)`,[badge]);
    await client.query(`INSERT INTO local_badge_targets(rule_id,venue_id,event_id,starts_at,ends_at)
      VALUES($1,$2,$3,$4,$5)`,[badge,places[0],event.id,event.starts_at,event.ends_at]);
-   await client.query("INSERT INTO venue_menus(venue_id,state,revision,source) VALUES($1,'published',1,'Synthetic P13.2 venue menu')",[places[0]]);
+   await client.query(`INSERT INTO venue_menus(venue_id,state,revision,source,updated_by)
+     VALUES($1,'published',1,'Synthetic P13.2 venue menu',$2)`,[places[0],owner.id]);
    await client.query("INSERT INTO venue_menu_sections VALUES($1,'published',$2,'Synthetic P13.2 menu section',0)",[places[0],section]);
    await client.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,available)
      VALUES($1,'published',$2,$3,0,true)`,[places[0],section,positions[0]]);
