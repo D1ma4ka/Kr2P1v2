@@ -282,6 +282,7 @@ jobs:
       - name: Verify offline venues, earned badges and settings on Android
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'places-badges' }}
         run: |
+          set -o pipefail
           mkdir -p work/p7
           node --env-file=.env scripts/prepare_p7_fixture.mjs
           adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
@@ -292,6 +293,11 @@ jobs:
             -e class "$tests#loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers,$tests#serverBadgesPersistThreePinsAndReplaceOneInUi,$tests#accountSettingsKeepLocalAndServerChoicesAfterActivityRecreation" \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-places-badges-result.txt
           grep -Fq 'OK (3 tests)' work/p132-places-badges-result.txt
+          adb shell am force-stop ru.krapiva.app.debug
+          adb shell am instrument --user 0 -w -r -e class "$tests#accountSettingsSurviveAForceStoppedProcess" \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
+            tee work/p132-settings-cold-result.txt
+          grep -Fq 'OK (1 test)' work/p132-settings-cold-result.txt
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile
@@ -707,6 +713,7 @@ jobs:
             work/p132-profile-*.txt
             work/p132-https-release-result.txt
             work/p132-places-badges-result.txt
+            work/p132-settings-cold-result.txt
             work/p132-catalog-network-*
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt

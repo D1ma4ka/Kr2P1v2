@@ -343,6 +343,25 @@ class P7IntegrationTest {
         assertEquals("none", runBlocking { root.api.json("v1/me/checkin-tagging").getString("allow") })
         assertEquals(CheckinVisibility.PUBLIC, runBlocking { root.api.defaultCheckinVisibility() })
         compose.activityRule.scenario.recreate()
+        assertRestoredSettings()
+        TestEvidence.screenshot("p132-settings-restored.png")
+        compose.onNodeWithText("Запросить удаление аккаунта").performScrollTo().performClick()
+        compose.onNodeWithText("Отмена").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Выйти из аккаунта").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun accountSettingsSurviveAForceStoppedProcess() {
+        compose.runOnIdle { root = ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) {
+            val state = root.state.value
+            state.screen == AccountScreen.HOME && !state.busy && !state.offline && state.profile != null
+        }
+        compose.onNodeWithTag("home-settings").assertIsEnabled().performClick()
+        assertRestoredSettings()
+        TestEvidence.screenshot("p132-settings-after-force-stop.png")
+    }
+
+    private fun assertRestoredSettings() {
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Настройки").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(ThemeMode.DARK, ThemePreference(compose.activity).mode)
         for (label in listOf("Никто", "Все", "Тёмная")) {
@@ -350,9 +369,5 @@ class P7IntegrationTest {
             compose.waitUntil(20_000) { compose.onAllNodes(selected).fetchSemanticsNodes().size == 1 }
             compose.onNode(selected).performScrollTo().assertIsDisplayed()
         }
-        TestEvidence.screenshot("p132-settings-restored.png")
-        compose.onNodeWithText("Запросить удаление аккаунта").performScrollTo().performClick()
-        compose.onNodeWithText("Отмена").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Выйти из аккаунта").performScrollTo().assertIsDisplayed()
     }
 }
