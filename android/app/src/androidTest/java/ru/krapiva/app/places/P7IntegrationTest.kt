@@ -341,6 +341,57 @@ class P7IntegrationTest {
         TestEvidence.screenshot("p132-venue-reconnected.png")
     }
 
+    @Test fun homeShowsNearbyPlacesEventsAndBadgesWithNoMapKey() {
+        assertFalse(mapConfigured)
+        val fixture = login()
+        val home = compose.onNodeWithTag("club-home")
+        val eventName = "Synthetic P10.3 event"
+        val badgeName = "P13.2 Synthetic local award"
+        val partner = fixture.getJSONArray("venueIds").getString(0)
+        val ordinary = fixture.getJSONArray("venueIds").getString(1)
+        compose.onNodeWithTag("home-new-checkin").assertIsDisplayed()
+        compose.onNodeWithTag("home-scanner").assertIsDisplayed()
+        compose.runOnIdle { root.openVenueCities() }
+        val city = compose.onNodeWithText("P7 Synthetic city · 12")
+        compose.waitUntil(30_000) { city.isDisplayed() }
+        city.performClick()
+        compose.waitUntil(30_000) { root.discoveryCity?.name == "P7 Synthetic city" }
+        compose.onNodeWithTag("nav-HOME").performClick()
+        compose.waitUntil(30_000) { home.isDisplayed() }
+        home.performScrollToNode(hasText("Места рядом"))
+        val event = compose.onNodeWithText(eventName)
+        compose.waitUntil(30_000) { compose.onAllNodesWithText(eventName).fetchSemanticsNodes().isNotEmpty() }
+        event.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Isolated device acceptance event").assertIsDisplayed()
+        compose.onNodeWithText("Доступные значки · $badgeName").assertIsDisplayed()
+        TestEvidence.screenshot("p132-places-content-home-event.png")
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithText(badgeName).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Для получения значка модератор подтверждает посещение.").assertIsDisplayed()
+        TestEvidence.screenshot("p132-places-content-home-badge.png")
+        compose.onNodeWithText("Закрыть").performClick()
+
+        fun openMenu(venueId: String, name: String) {
+            compose.runOnIdle { root.openVenues(venueId) }
+            val menu = compose.onNodeWithText("Меню")
+            compose.waitUntil(30_000) { compose.onAllNodesWithText("Меню").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(name).assertIsDisplayed()
+            menu.performScrollTo().performClick()
+        }
+
+        openMenu(partner, "P7 Synthetic 0")
+        val published = compose.onNodeWithText("P7 Synthetic position 0")
+        compose.waitUntil(30_000) { compose.onAllNodesWithText("P7 Synthetic position 0").fetchSemanticsNodes().isNotEmpty() }
+        published.performScrollTo().assertIsDisplayed()
+        TestEvidence.screenshot("p132-places-content-published-menu.png")
+        compose.onNodeWithText("К заведению").performScrollTo().performClick()
+        openMenu(ordinary, "P7 Synthetic 1")
+        val missing = compose.onNodeWithText("У заведения пока нет опубликованного меню.")
+        compose.waitUntil(30_000) { missing.isDisplayed() }
+        published.assertDoesNotExist()
+        TestEvidence.screenshot("p132-places-content-unpublished-menu.png")
+    }
+
     @Test fun accountSettingsKeepLocalAndServerChoicesAfterActivityRecreation() {
         login()
         compose.onNodeWithTag("home-settings").assertIsEnabled().performClick()

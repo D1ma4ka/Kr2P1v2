@@ -60,6 +60,7 @@ else:
     paths = sorted(root.rglob(f"p107-{theme}-*.png" if theme else "p[3456]-*.png"))
     if not theme:
         paths.extend(sorted(root.rglob("p132-feed-discussion-return.png")))
+        paths.extend(sorted(root.rglob("p132-places-content-*.png")))
 if not paths:
     print("No emulator screenshots available; visual acceptance is not claimed.")
     raise SystemExit(1 if theme else 0)

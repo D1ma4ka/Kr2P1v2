@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, release-https, places-badges, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing]
+        options: [all, regression, device, experience, profile, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing]
         default: all
 permissions:
   contents: read
@@ -280,6 +280,20 @@ jobs:
             tee work/p132-catalog-network-counters.json |
             jq -e '.started == 1 and .cancelled == 1 and .forwarded == 0 and
                    .recoveringStarted == 1 and .recoveringForwarded == 1'
+      - name: Verify nearby content and venue menus without a MapKit key
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'places-content' }}
+        run: |
+          set -o pipefail
+          mkdir -p work/p7
+          P132_PLACES_CONTENT=1 node --env-file=.env scripts/prepare_p7_fixture.mjs
+          adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r \
+            -e class 'ru.krapiva.app.places.P7IntegrationTest#homeShowsNearbyPlacesEventsAndBadgesWithNoMapKey' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner |
+            tee work/p132-places-content-result.txt
+          grep -Fq 'OK (1 test)' work/p132-places-content-result.txt
       - name: Verify offline venues, earned badges and settings on Android
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'places-badges' }}
         run: |
@@ -789,6 +803,7 @@ jobs:
             work/p132-profile-*.txt
             work/p132-https-release-result.txt
             work/p132-places-badges-result.txt
+            work/p132-places-content-result.txt
             work/p132-settings-cold-result.txt
             work/p132-badge-reveal-result.txt
             work/p132-catalog-network-*

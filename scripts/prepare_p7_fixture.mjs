@@ -19,9 +19,9 @@ try {
     VALUES($1,$2,'P7 Synthetic city','Synthetic address — not a real business','Isolated P7 fixture; not a real business',$3,$4,'Synthetic test coordinates; not surveyed',now(),'verified',true)RETURNING id`,
     ['P7 Synthetic '+i,i%2?'beer_shop':'bar',55.75+(i%3)*0.001,37.61+Math.floor(i/3)*0.001])).rows[0];places.push(row.id);
   }
-  await client.query(`INSERT INTO discovery_events(id,venue_id,title,description,source,starts_at,ends_at,published)
+  const event=(await client.query(`INSERT INTO discovery_events(id,venue_id,title,description,source,starts_at,ends_at,published)
     VALUES($1,$2,'Synthetic P10.3 event','Isolated device acceptance event','Synthetic fixture',
-      now(),now()+interval '1 day',true)`,[randomUUID(),places[0]]);
+      now(),now()+interval '1 day',true) RETURNING id,starts_at,ends_at`,[randomUUID(),places[0]])).rows[0];
   // Exact example supplied in FR-109, NOT externally confirmed. Deliberately no coordinates/photo.
   const craft=(await client.query(`INSERT INTO venues(name,type,city,address,source,status,is_test)VALUES('Craft Republic','bar','Москва','Малый Гнездниковский переулок, 9с7, Москва, 125009','TEST ONLY: example from FR-109; current existence/address not externally confirmed','verified',true)RETURNING id`)).rows[0].id;
   const positions=[];
@@ -30,6 +30,17 @@ try {
    const st=(await client.query('INSERT INTO styles(name)VALUES($1)RETURNING id',['P7 Synthetic style '+randomUUID()])).rows[0].id;
    const rel=(await client.query("INSERT INTO beer_releases(brewery_id,name,style_id)VALUES($1,$2,$3)RETURNING id",[br,'P7 Synthetic position '+i,st])).rows[0].id;
    positions.push((await client.query("INSERT INTO beer_positions(release_id,source,status,verified_at)VALUES($1,'Isolated P7 fixture','verified',now())RETURNING id",[rel])).rows[0].id);
+  }
+  if(process.env.P132_PLACES_CONTENT==='1') {
+   const badge=randomUUID(),section=randomUUID();
+   await client.query(`INSERT INTO badge_rules(id,metric,target,title,description,icon_key,active)
+     VALUES($1,'local_attendance',1,'P13.2 Synthetic local award','Isolated attendance badge','people',true)`,[badge]);
+   await client.query(`INSERT INTO local_badge_targets(rule_id,venue_id,event_id,starts_at,ends_at)
+     VALUES($1,$2,$3,$4,$5)`,[badge,places[0],event.id,event.starts_at,event.ends_at]);
+   await client.query("INSERT INTO venue_menus(venue_id,state,revision,source) VALUES($1,'published',1,'Synthetic P13.2 venue menu')",[places[0]]);
+   await client.query("INSERT INTO venue_menu_sections VALUES($1,'published',$2,'Synthetic P13.2 menu section',0)",[places[0],section]);
+   await client.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,available)
+     VALUES($1,'published',$2,$3,0,true)`,[places[0],section,positions[0]]);
   }
   return {email,password,userId:uid,venueIds:places,craftExampleId:craft,positionId:positions[0],positionIds:positions,requestIds:positions.map(()=>randomUUID()),occurredAt:new Date().toISOString()};
  });
