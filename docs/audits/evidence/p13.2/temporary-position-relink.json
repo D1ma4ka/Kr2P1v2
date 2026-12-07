@@ -1,0 +1,21 @@
+{
+  "revision": "b4d62fbd944f3e95fef860f6eb581f70943c15dc",
+  "environment": "isolated development Fastify HTTP and PostgreSQL 17.7",
+  "repeatedProposalSameId": true,
+  "repeatedCheckinSameId": true,
+  "temporaryPositionPublicStatus": 404,
+  "relinkedSameCheckin": true,
+  "totalCheckins": [
+    0,
+    1,
+    1
+  ],
+  "uniquePositions": [
+    0,
+    1,
+    1
+  ],
+  "canonicalHistoryEntries": 1,
+  "ratingQuarters": 17,
+  "canonicalPersonalAverageRating": 4.25
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "path": "KraPivaP3/p132-places-content-home-badge.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "bb878c160feb6fc6386fd2bc1439535c9df37cb45bc1ec9c5aee147a58521253"
+  },
+  {
+    "path": "KraPivaP3/p132-places-content-home-event.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "d1074c956882d9eb363059d07b68fe176afbf6a95892bc1332a1c24c1bd1d8ef"
+  },
+  {
+    "path": "KraPivaP3/p132-places-content-published-menu.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "8c6fbb6f295ffd2e27fc85cded3aaae605749eac9c825ee6f4eef45b6c8d7667"
+  }
+]

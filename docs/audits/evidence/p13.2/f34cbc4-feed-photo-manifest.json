@@ -1,0 +1,74 @@
+[
+  {
+    "path": "KraPivaP3/p6-comments.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "1a991c00a743344bd56ac4a636efdac0b1b727abe5d4f601cd964c9634154ae2"
+  },
+  {
+    "path": "KraPivaP3/p6-feed-photo.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "37fca748ca17edbf668517635f1c9e0dd73a501ae387b6ffac43e1231e90d0d5"
+  },
+  {
+    "path": "KraPivaP3/p6-friend-profile.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "d4a4ba31fd36cbd0361b6c3ec8b86e84bd4fa6068071830e7da2feb12add6f03"
+  },
+  {
+    "path": "KraPivaP3/p6-incoming-request.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "1abf7a0dc3ec68ba594f4bd86448c6292a57d60e719547a8d69a9feb142296c7"
+  },
+  {
+    "path": "KraPivaP3/p6-offline.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "77a45ada0b4863ebd405925135cefeed2e03ca6313c29de8e4cc19737d57b4ca"
+  },
+  {
+    "path": "KraPivaP3/p6-private-unavailable.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "4fd16c32980dbf9902785a0a9a63d6ae575a978f1fa12f4bc422ac397fb35aa2"
+  },
+  {
+    "path": "KraPivaP3/p132-feed-discussion-return.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "6d75b4384e09bc44e0700a0944b12a702f75880afdc393c7b464fc5d160da983"
+  },
+  {
+    "path": "KraPivaP3/p132-feed-photo-loaded.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "2d998386c76611c126e2468f51a81a7b80ef5843f98c04445947b9be30daa789"
+  },
+  {
+    "path": "KraPivaP3/p132-feed-photo-loading.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "4abe66695af097031b8a6779b2698c20038c17a17f8bfad7da565db64f4ddae6"
+  }
+]

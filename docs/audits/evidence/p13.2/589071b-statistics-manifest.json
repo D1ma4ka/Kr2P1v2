@@ -1,0 +1,34 @@
+[
+  {
+    "path": "KraPivaP3/p132-statistics-month-rating.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "b4b0b97538ed511db3e8d686c0e6951e5fdb7d0814e854373c5de44a29a2de5a"
+  },
+  {
+    "path": "KraPivaP3/p132-statistics-month-styles.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "a02bc1a6081f18ca7952149cc3000b47f20a18aacdfa94e914783ef83e323e81"
+  },
+  {
+    "path": "KraPivaP3/p132-statistics-year-rating.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "5d4c61937b77cc5f23687777ed23df7b7cbf364b00ad000c776ddc678829b2b4"
+  },
+  {
+    "path": "KraPivaP3/p132-statistics-year-styles.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "06912d8db025c4f4758ddf873008b885a71ebf92fe8998a0f6689cbd7f30a8e4"
+  }
+]

@@ -1,0 +1,510 @@
+{
+  "baseline": {
+    "run": 47865673561,
+    "revision": "22884d9e0db84a46d5de5bf37a1658ab74db68ca",
+    "samples": [
+      [
+        1,
+        345,
+        168,
+        1234,
+        177
+      ],
+      [
+        2,
+        298,
+        164,
+        1207,
+        190
+      ],
+      [
+        3,
+        234,
+        161,
+        1429,
+        150
+      ],
+      [
+        4,
+        352,
+        177,
+        1229,
+        116
+      ],
+      [
+        5,
+        296,
+        181,
+        1210,
+        222
+      ],
+      [
+        6,
+        272,
+        206,
+        1226,
+        215
+      ],
+      [
+        7,
+        277,
+        103,
+        1289,
+        234
+      ],
+      [
+        8,
+        269,
+        116,
+        1488,
+        133
+      ],
+      [
+        9,
+        185,
+        181,
+        1249,
+        347
+      ],
+      [
+        10,
+        259,
+        100,
+        1250,
+        115
+      ]
+    ],
+    "vals": [
+      {
+        "i": 1,
+        "submit": 649,
+        "request": 437,
+        "network": 471,
+        "parse": 0,
+        "cache": 187,
+        "history": 125,
+        "model": 1220,
+        "draw": 48,
+        "visible": 1415,
+        "test": 654
+      },
+      {
+        "i": 2,
+        "submit": 668,
+        "request": 462,
+        "network": 503,
+        "parse": 41,
+        "cache": 138,
+        "history": 52,
+        "model": 1197,
+        "draw": 64,
+        "visible": 1450,
+        "test": 670
+      },
+      {
+        "i": 3,
+        "submit": 732,
+        "request": 465,
+        "network": 588,
+        "parse": 0,
+        "cache": 269,
+        "history": 95,
+        "model": 1417,
+        "draw": 42,
+        "visible": 1608,
+        "test": 734
+      },
+      {
+        "i": 4,
+        "submit": 589,
+        "request": 410,
+        "network": 401,
+        "parse": 1,
+        "cache": 270,
+        "history": 118,
+        "model": 1200,
+        "draw": 63,
+        "visible": 1407,
+        "test": 591
+      },
+      {
+        "i": 5,
+        "submit": 707,
+        "request": 378,
+        "network": 551,
+        "parse": 1,
+        "cache": 183,
+        "history": 87,
+        "model": 1200,
+        "draw": 37,
+        "visible": 1407,
+        "test": 709
+      },
+      {
+        "i": 6,
+        "submit": 668,
+        "request": 412,
+        "network": 550,
+        "parse": 0,
+        "cache": 151,
+        "history": 99,
+        "model": 1213,
+        "draw": 31,
+        "visible": 1386,
+        "test": 670
+      },
+      {
+        "i": 7,
+        "submit": 621,
+        "request": 425,
+        "network": 502,
+        "parse": 0,
+        "cache": 235,
+        "history": 120,
+        "model": 1285,
+        "draw": 35,
+        "visible": 1521,
+        "test": 623
+      },
+      {
+        "i": 8,
+        "submit": 721,
+        "request": 381,
+        "network": 534,
+        "parse": 0,
+        "cache": 273,
+        "history": 289,
+        "model": 1478,
+        "draw": 52,
+        "visible": 1673,
+        "test": 723
+      },
+      {
+        "i": 9,
+        "submit": 636,
+        "request": 440,
+        "network": 481,
+        "parse": 0,
+        "cache": 239,
+        "history": 74,
+        "model": 1234,
+        "draw": 41,
+        "visible": 1442,
+        "test": 637
+      },
+      {
+        "i": 10,
+        "submit": 704,
+        "request": 422,
+        "network": 549,
+        "parse": 2,
+        "cache": 194,
+        "history": 73,
+        "model": 1240,
+        "draw": 45,
+        "visible": 1477,
+        "test": 706
+      }
+    ],
+    "summary": {
+      "submit": {
+        "p50": 668,
+        "p95": 732
+      },
+      "request": {
+        "p50": 423.5,
+        "p95": 465
+      },
+      "network": {
+        "p50": 518.5,
+        "p95": 588
+      },
+      "parse": {
+        "p50": 0,
+        "p95": 41
+      },
+      "cache": {
+        "p50": 214.5,
+        "p95": 273
+      },
+      "history": {
+        "p50": 97,
+        "p95": 289
+      },
+      "model": {
+        "p50": 1227,
+        "p95": 1478
+      },
+      "draw": {
+        "p50": 43.5,
+        "p95": 64
+      },
+      "visible": {
+        "p50": 1446,
+        "p95": 1673
+      },
+      "test": {
+        "p50": 670,
+        "p95": 734
+      }
+    },
+    "search": {
+      "p50": 1241.5,
+      "p95": 1488
+    }
+  },
+  "interim": {
+    "run": 47868029045,
+    "revision": "5883d3f648008b72243c45326546f1457a4304e2",
+    "samples": [
+      [
+        1,
+        349,
+        216,
+        692,
+        313
+      ],
+      [
+        2,
+        381,
+        197,
+        589,
+        183
+      ],
+      [
+        3,
+        318,
+        150,
+        641,
+        192
+      ],
+      [
+        4,
+        300,
+        98,
+        589,
+        237
+      ],
+      [
+        5,
+        348,
+        150,
+        710,
+        106
+      ],
+      [
+        6,
+        183,
+        169,
+        977,
+        301
+      ],
+      [
+        7,
+        297,
+        155,
+        694,
+        182
+      ],
+      [
+        8,
+        192,
+        119,
+        751,
+        163
+      ],
+      [
+        9,
+        249,
+        168,
+        694,
+        113
+      ],
+      [
+        10,
+        275,
+        114,
+        674,
+        176
+      ]
+    ],
+    "vals": [
+      {
+        "i": 1,
+        "submit": 690,
+        "request": 244,
+        "network": 53,
+        "parse": 0,
+        "cache": 105,
+        "history": 153,
+        "model": 402,
+        "draw": 565,
+        "visible": 1340,
+        "test": 692
+      },
+      {
+        "i": 2,
+        "submit": 587,
+        "request": 243,
+        "network": 44,
+        "parse": 1,
+        "cache": 57,
+        "history": 100,
+        "model": 346,
+        "draw": 478,
+        "visible": 1203,
+        "test": 589
+      },
+      {
+        "i": 3,
+        "submit": 639,
+        "request": 357,
+        "network": 38,
+        "parse": 1,
+        "cache": 36,
+        "history": 160,
+        "model": 433,
+        "draw": 412,
+        "visible": 1190,
+        "test": 641
+      },
+      {
+        "i": 4,
+        "submit": 586,
+        "request": 249,
+        "network": 48,
+        "parse": 6,
+        "cache": 78,
+        "history": 61,
+        "model": 382,
+        "draw": 430,
+        "visible": 1141,
+        "test": 588
+      },
+      {
+        "i": 5,
+        "submit": 709,
+        "request": 285,
+        "network": 31,
+        "parse": 0,
+        "cache": 50,
+        "history": 226,
+        "model": 367,
+        "draw": 585,
+        "visible": 1309,
+        "test": 710
+      },
+      {
+        "i": 6,
+        "submit": 584,
+        "request": 277,
+        "network": 514,
+        "parse": 0,
+        "cache": 173,
+        "history": 205,
+        "model": 967,
+        "draw": 65,
+        "visible": 1216,
+        "test": 586
+      },
+      {
+        "i": 7,
+        "submit": 692,
+        "request": 278,
+        "network": 119,
+        "parse": 0,
+        "cache": 77,
+        "history": 89,
+        "model": 474,
+        "draw": 423,
+        "visible": 1224,
+        "test": 694
+      },
+      {
+        "i": 8,
+        "submit": 749,
+        "request": 280,
+        "network": 98,
+        "parse": 7,
+        "cache": 104,
+        "history": 116,
+        "model": 489,
+        "draw": 540,
+        "visible": 1386,
+        "test": 751
+      },
+      {
+        "i": 9,
+        "submit": 690,
+        "request": 278,
+        "network": 69,
+        "parse": 0,
+        "cache": 61,
+        "history": 138,
+        "model": 408,
+        "draw": 544,
+        "visible": 1376,
+        "test": 694
+      },
+      {
+        "i": 10,
+        "submit": 672,
+        "request": 255,
+        "network": 106,
+        "parse": 0,
+        "cache": 48,
+        "history": 110,
+        "model": 409,
+        "draw": 450,
+        "visible": 1239,
+        "test": 674
+      }
+    ],
+    "summary": {
+      "submit": {
+        "p50": 681,
+        "p95": 749
+      },
+      "request": {
+        "p50": 277.5,
+        "p95": 357
+      },
+      "network": {
+        "p50": 61,
+        "p95": 514
+      },
+      "parse": {
+        "p50": 0,
+        "p95": 7
+      },
+      "cache": {
+        "p50": 69,
+        "p95": 173
+      },
+      "history": {
+        "p50": 127,
+        "p95": 226
+      },
+      "model": {
+        "p50": 408.5,
+        "p95": 967
+      },
+      "draw": {
+        "p50": 464,
+        "p95": 585
+      },
+      "visible": {
+        "p50": 1231.5,
+        "p95": 1386
+      },
+      "test": {
+        "p50": 683,
+        "p95": 751
+      }
+    },
+    "search": {
+      "p50": 693,
+      "p95": 977
+    }
+  }
+}
