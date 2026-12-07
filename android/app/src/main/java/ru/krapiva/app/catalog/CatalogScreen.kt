@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import ru.krapiva.app.diary.objects
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String, onProfile: () -> Unit, expired: () -> Unit, providedModel: CatalogViewModel? = null, onHome: (() -> Unit)? = null, onCheckin: ((JSONObject?) -> Unit)? = null, requestedPosition: String? = null, consumePosition: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onOwnCheckin: (String) -> Unit = {}, standalonePosition: Boolean = false, requestedBrewery: String? = null, consumeBrewery: () -> Unit = {}, requestedScanner: Boolean = false, consumeScanner: () -> Unit = {}, onVenue: (String) -> Unit = {}, onPeople: () -> Unit = {}) {
     val styles = ru.krapiva.app.experience.LocalTraining.current?.takeIf { it.enabled }?.preferences?.styles.orEmpty()
@@ -76,7 +77,10 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                 backEnabled = !state.busy || state.searching,
             )
             if (state.page in searchSections) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     listOf("Пиво", "Пивоварни", "Заведения", "Список желаний").zip(searchSections).forEach { (label, page) ->
                         FilterChip(state.page == page, { model.browse(page) }, label = { Text(label) }, enabled = !state.busy || state.searching)
                     }

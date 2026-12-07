@@ -180,6 +180,11 @@ class P131EvidenceTest {
         capture("catalog") {
             navigate(AccountScreen.CATALOG)
             wait("Найти")
+            if (arguments.getString("p132Home") == "true") {
+                for (section in listOf("Пиво", "Пивоварни", "Заведения", "Список желаний")) {
+                    compose.onNodeWithText(section).assertIsDisplayed()
+                }
+            }
             shot("catalog")
             if (!before) {
                 tap("Пивоварни")

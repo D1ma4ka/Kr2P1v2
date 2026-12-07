@@ -131,7 +131,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
 }
 @Composable private fun DiaryList(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики · не отправлено" }) }
+        item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики" }) }
         if (state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(state.page == DiaryPage.DIARY, { model.open(DiaryPage.DIARY, state.filters) }, label = { Text("Все") }, enabled = !state.busy)
