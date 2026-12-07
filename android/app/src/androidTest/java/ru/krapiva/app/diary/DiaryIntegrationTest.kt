@@ -304,7 +304,7 @@ class DiaryIntegrationTest {
             compose.runOnIdle { focus.clearFocus() }
             val venueRow = hasText("P7 Synthetic 0") and hasClickAction() and hasAnyAncestor(isDialog())
             compose.waitUntil(20_000) { compose.onAllNodes(venueRow).fetchSemanticsNodes().size == 1 }
-            compose.onNode(venueRow).performScrollTo().assertIsDisplayed()
+            compose.onNode(venueRow).assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
             waitForText("Убрать известное место")
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()

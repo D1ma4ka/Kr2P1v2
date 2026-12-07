@@ -11362,6 +11362,18 @@ paths:
                           type: string
                           maxLength: 2000
                           nullable: true
+                        cardSummary:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            averageRating:
+                              type: number
+                              nullable: true
+                            wished:
+                              type: boolean
+                          required:
+                            - averageRating
+                            - wished
                       required:
                         - id
                         - requestedId
