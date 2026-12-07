@@ -8,7 +8,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,21 @@ private val genderOptions = linkedMapOf(
 )
 private data class SocialDraft(val url: String, val visibility: String)
 
+private val socialDraftSaver = listSaver<SnapshotStateMap<SocialNetwork, SocialDraft>, String>(
+    save = { drafts ->
+        drafts.flatMap { (network, draft) -> listOf(network.key, draft.url, draft.visibility) }
+    },
+    restore = { saved ->
+        val drafts = saved.chunked(3).associateBy { it.first() }
+        mutableStateMapOf<SocialNetwork, SocialDraft>().apply {
+            for (network in SocialNetwork.entries) {
+                val fields = drafts[network.key]
+                put(network, SocialDraft(fields?.getOrNull(1).orEmpty(), fields?.getOrNull(2) ?: "private"))
+            }
+        }
+    },
+)
+
 @Composable
 internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     val profile = state.profile ?: return
@@ -78,7 +95,7 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     var coverUri by rememberSaveable(version) { mutableStateOf<Uri?>(null) }
     var photoNotice by remember { mutableStateOf<String?>(null) }
 
-    val social = remember(version) {
+    val social = rememberSaveable(version, saver = socialDraftSaver) {
         mutableStateMapOf<SocialNetwork, SocialDraft>().apply {
             SocialNetwork.entries.forEach { network ->
                 val existing = oldSocial?.optJSONObject(network.key)

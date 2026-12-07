@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -118,7 +119,8 @@ class AccountIntegrationTest {
         lateinit var model: AccountViewModel
         var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
         var theme by mutableStateOf(ThemeMode.SYSTEM)
-        compose.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; model = viewModel(); KraPivaTheme(theme, { theme = it }) { AccountApp(model) } }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; model = viewModel(); KraPivaTheme(theme, { theme = it }) { AccountApp(model) } }
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Создать аккаунт").fetchSemanticsNodes().isNotEmpty() }
         screenshot("p3-welcome.png")
         compose.onNodeWithText("Создать аккаунт").performScrollTo().performClick()
@@ -169,6 +171,12 @@ class AccountIntegrationTest {
         compose.onNodeWithText("Биография").performScrollTo().performTextReplacement("Крафт 🍻")
         compose.onNodeWithText("Telegram").performScrollTo().performTextReplacement("https://t.me/kra_profile")
         compose.runOnIdle { keyboard?.hide() }
+        val linkVisibility = compose.onNodeWithTag("profile-choice-Видимость · Telegram")
+        linkVisibility.performScrollTo().performClick()
+        compose.onNodeWithText("Друзья").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Telegram").performScrollTo().assertTextContains("https://t.me/kra_profile")
+        linkVisibility.performScrollTo().assertTextContains("Друзья")
         for (mode in ThemeMode.entries) {
             compose.runOnIdle { theme = mode }
             compose.onNodeWithText("Редактирование профиля").performScrollTo().assertIsDisplayed()
@@ -204,6 +212,7 @@ class AccountIntegrationTest {
             assertEquals("Крафт 🍻", profile.getString("bio"))
             assertEquals("Женский", profile.getString("gender"))
             assertEquals("https://t.me/kra_profile", profile.getJSONObject("socialLinks").getJSONObject("telegram").getString("url"))
+            assertEquals("friends", profile.getJSONObject("socialLinks").getJSONObject("telegram").getString("visibility"))
             assertEquals("Moscow", reopened.cached()!!.getString("city"))
             userId = profile.getString("userId")
             assertNull(store.cached(UUID.randomUUID().toString()))
