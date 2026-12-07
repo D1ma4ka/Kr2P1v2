@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -265,6 +266,19 @@ class DiaryIntegrationTest {
                 }
             }
             ready(model)
+            val name = position.getString("name")
+            val selectedPosition = compose.onNodeWithText(name).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            selectedPosition.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            assertFalse(layout.hasVisualOverflow)
+            for (line in 0 until layout.lineCount - 1) {
+                val end = layout.getLineEnd(line, visibleEnd = true)
+                assertFalse("The editor split a word in the chosen beer name",
+                    name[end - 1].isLetter() && name[end].isLetter())
+            }
+            compose.onNodeWithText("Изменить").assertIsEnabled().assertIsDisplayed()
+            shot("p132-editor-choices-layout.png")
             compose.onNodeWithText("+").performScrollTo().performClick()
             compose.onNodeWithText("Без оценки").performScrollTo().performClick()
             chooseBottle()

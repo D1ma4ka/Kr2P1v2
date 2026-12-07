@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -87,14 +88,23 @@ import java.time.OffsetDateTime
             TextButton({ model.saveDraft(data(false)) },enabled = !state.busy) { Text("Черновик") }
         }
         ClubCard {
-            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ClubPhoto(model.api,initial.text("imageAssetId"),"Выбранное пиво",Modifier.size(80.dp),cacheOwn = true,offline = state.offline)
-                Column(Modifier.weight(1f)) {
-                    Text(initial.optString("positionName"),style = MaterialTheme.typography.titleLarge)
-                    initial.text("breweryName")?.let { Text(it,color = KraPivaColors.Muted) }
-                    initial.text("styleName")?.let { Text(it,color = KraPivaColors.Muted) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 300.dp * LocalDensity.current.fontScale
+                val canChangePosition = initial.text("id") == null
+                Column {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ClubPhoto(model.api,initial.text("imageAssetId"),"Выбранное пиво",Modifier.size(80.dp),cacheOwn = true,offline = state.offline)
+                        Column(Modifier.weight(1f)) {
+                            Text(initial.optString("positionName"),style = MaterialTheme.typography.titleLarge)
+                            initial.text("breweryName")?.let { Text(it,color = KraPivaColors.Muted) }
+                            initial.text("styleName")?.let { Text(it,color = KraPivaColors.Muted) }
+                        }
+                        if (canChangePosition && !compact) TextButton(onChangePosition,enabled = !state.busy) { Text("Изменить") }
+                    }
+                    if (canChangePosition && compact) {
+                        TextButton(onChangePosition,Modifier.align(Alignment.End),enabled = !state.busy) { Text("Изменить") }
+                    }
                 }
-                if(initial.text("id") == null) TextButton(onChangePosition,enabled = !state.busy) { Text("Изменить") }
             }
         }
         DiaryTitle("Твоя оценка")
