@@ -30,6 +30,8 @@ data class CatalogFilters(val q: String = "", val sort: String = "newest", val b
         "breweryIds" to breweryIds.sorted().joinToString(","), "tried" to tried, "wishlist" to wishlist)
 
     fun toJson() = JSONObject(values().filterValues(String::isNotBlank))
+    fun hasConstraints(): Boolean = values().any { (key, value) -> key != "sort" && value.isNotBlank() }
+
     fun query(cursor: String? = null): String = (values() + mapOf("cursor" to cursor.orEmpty(), "limit" to "20"))
         .filterValues(String::isNotBlank).entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" }
 

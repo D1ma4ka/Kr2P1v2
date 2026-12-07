@@ -89,7 +89,7 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                     trailingContent = { TextButton(::clearComparison) { Text("Сбросить") } },
                 )
             }
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("catalog-loading"))
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }) }
             if (standalonePosition && state.page in setOf(CatalogPage.POSITION, CatalogPage.BREWERY) &&
                 state.error != null && state.detail == null) {
@@ -236,7 +236,13 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 }
                 if (state.page == CatalogPage.PROPOSALS) TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить") }
                 if (state.items.isEmpty() && !state.busy) {
-                    Text(if (state.error != null) "Список не загружен. Повторите запрос." else "Ничего не найдено", style = MaterialTheme.typography.titleLarge)
+                    val emptyMessage = when {
+                        state.error != null -> "Список не загружен. Повторите запрос."
+                        state.page == CatalogPage.WISHLIST && !state.appliedFilters.hasConstraints() ->
+                            "Список желаний пока пуст"
+                        else -> "Ничего не найдено"
+                    }
+                    Text(emptyMessage, style = MaterialTheme.typography.titleLarge)
                     if (state.page == CatalogPage.POSITIONS && state.error == null) {
                         OutlinedButton({ model.proposal() }, Modifier.heightIn(min = 48.dp)) { Text("Добавить позицию") }
                     }

@@ -188,10 +188,48 @@ class P131EvidenceTest {
                 tap("Найти")
                 wait("ZAGOVOR Brewery")
                 shot("breweries")
-                tap("Список желаний")
-                val wishlist = hasText("Список желаний") and isSelected()
-                compose.waitUntil(15_000) { compose.onAllNodes(wishlist).fetchSemanticsNodes().isNotEmpty() }
-                shot("wishlist")
+                if (arguments.getString("p132Home") == "true") {
+                    val id = credentials.getString("positionId")
+                    val name = runBlocking {
+                        model.api.json("v1/me/wishlist/$id", "DELETE")
+                        model.api.json("v1/positions/$id").getString("name")
+                    }
+                    val list = compose.onNodeWithTag("catalog-results")
+                    val wishlist = hasText("Список желаний") and isSelected()
+                    fun waitForCatalogResults() = compose.waitUntil(20_000) {
+                        compose.onAllNodesWithTag("catalog-loading").fetchSemanticsNodes().isEmpty()
+                    }
+                    tap("Список желаний")
+                    compose.onNode(wishlist).assertIsSelected()
+                    wait("Список желаний пока пуст")
+                    val empty = hasText("Список желаний пока пуст")
+                    list.performScrollToNode(empty)
+                    compose.onNode(empty).assertIsDisplayed()
+                    shot("wishlist-empty", dark = darkWalkthrough)
+                    tap("Пиво")
+                    compose.onNodeWithText("Поиск пива").performTextReplacement(name)
+                    tap("Найти")
+                    waitForCatalogResults()
+                    list.performScrollToNode(hasText(name))
+                    val add = hasContentDescription("Хочу попробовать") and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(add).assertIsDisplayed().performClick()
+                    val remove = hasContentDescription("Убрать из списка желаний") and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(remove).fetchSemanticsNodes().isNotEmpty() }
+                    tap("Список желаний")
+                    compose.onNode(wishlist).assertIsSelected()
+                    waitForCatalogResults()
+                    list.performScrollToNode(hasText(name))
+                    compose.onNodeWithText(name).assertIsDisplayed()
+                    shot("wishlist", dark = darkWalkthrough)
+                    val saved = runBlocking { model.api.json("v1/me/wishlist/$id").getBoolean("wished") }
+                    check(saved) { "The visible Wishlist entry must also be stored by the API" }
+                } else {
+                    tap("Список желаний")
+                    val wishlist = hasText("Список желаний") and isSelected()
+                    compose.waitUntil(15_000) { compose.onAllNodes(wishlist).fetchSemanticsNodes().isNotEmpty() }
+                    shot("wishlist")
+                }
                 tap("Пиво")
                 val searchField = hasText("Поиск пива") and isEnabled()
                 compose.waitUntil(60_000) { compose.onAllNodes(searchField).fetchSemanticsNodes().isNotEmpty() }
