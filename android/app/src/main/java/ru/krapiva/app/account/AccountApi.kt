@@ -137,7 +137,7 @@ class AccountApi(private val store: AccountStore) {
         while (true) {
             try {
                 return if (cancellableRead && body == null && method == "GET") read(path, method, token, requestId)
-                else raw(path, method, body, contentType, token, requestId)
+                else withContext(Dispatchers.IO) { raw(path, method, body, contentType, token, requestId) }
             } catch (error: java.io.IOException) {
                 if (method !in setOf("GET", "HEAD") || attempt >= 2) {
                     if (token != null && !path.startsWith("v1/me/diagnostics")) Diagnostics.record("network")
@@ -158,7 +158,7 @@ class AccountApi(private val store: AccountStore) {
             }
         }
     }
-    suspend fun bytes(path: String, method: String = "GET", body: ByteArray? = null, contentType: String = "application/json", secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun bytes(path: String, method: String = "GET", body: ByteArray? = null, contentType: String = "application/json", secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): ByteArray {
         val initial = if (!secure) null else login ?: throw ApiFailure(401, "Требуется вход")
         val access = initial?.data?.getString("accessToken")
         val response = try {
@@ -167,7 +167,7 @@ class AccountApi(private val store: AccountStore) {
             if (error.status != 401 || initial == null) throw error
             val token = refreshMutex.withLock {
                 val current = requireSameLogin(initial.identity).data
-                if (current.getString("accessToken") != access) current.getString("accessToken") else {
+                if (current.getString("accessToken") != access) current.getString("accessToken") else withContext(Dispatchers.IO) {
                     val response = raw("v1/auth/refresh", "POST", JSONObject().put("refreshToken", current.getString("refreshToken")).toString().toByteArray(), "application/json", null)
                     val next = JSONObject(String(response, Charsets.UTF_8))
                     synchronized(sessionLock) {
@@ -182,7 +182,7 @@ class AccountApi(private val store: AccountStore) {
             rawWithRetry(path, method, body, contentType, token, requestId, cancellableRead)
         }
         if (initial != null) requireSameLogin(initial.identity)
-        response
+        return response
     }
     suspend fun json(path: String, method: String = "GET", body: JSONObject? = null, secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): JSONObject {
         val trace = cancellableRead && path.startsWith("v1/positions?")
