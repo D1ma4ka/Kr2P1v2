@@ -33,8 +33,10 @@ function relay(incoming, outgoing) {
 
 createServer((incoming, outgoing) => {
   const url = new URL(incoming.url, 'http://localhost');
-  if (process.env.P132_DELAY_MEDIA === '1' && incoming.method === 'GET' &&
-      url.pathname.startsWith('/v1/media/') && url.searchParams.get('size') === 'thumbnail') {
+  const delayedHome = process.env.P132_DELAY_HOME === '1' && url.pathname === '/v1/me/home';
+  const delayedThumbnail = process.env.P132_DELAY_MEDIA === '1' &&
+    url.pathname.startsWith('/v1/media/') && url.searchParams.get('size') === 'thumbnail';
+  if (incoming.method === 'GET' && (delayedHome || delayedThumbnail)) {
     const timer = setTimeout(() => relay(incoming, outgoing), 3500);
     outgoing.on('close', () => clearTimeout(timer));
     return;

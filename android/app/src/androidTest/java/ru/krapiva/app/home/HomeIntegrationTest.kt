@@ -31,6 +31,26 @@ class HomeIntegrationTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     }
 
+    @Test fun delayedHomeKeepsActionsAvailableWithSystemAnimationsDisabled() {
+        assertFalse(android.animation.ValueAnimator.areAnimatorsEnabled())
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json"),
+        ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
+        val root = compose.runOnIdle { ViewModelProvider(compose.activity)[AccountViewModel::class.java] }
+        compose.waitUntil(30_000) { !root.state.value.busy }
+        compose.runOnIdle { root.login(fixture.getString("email"), fixture.getString("password")) }
+        awaitNode("home-new-checkin")
+        val loading = compose.onAllNodesWithContentDescription("Загрузка записей")
+        assertTrue("The delayed server response must leave a visible loading card", loading.onFirst().isDisplayed())
+        compose.onNodeWithTag("home-new-checkin").assertIsEnabled().assertIsDisplayed()
+        compose.onNodeWithTag("home-scanner").assertIsEnabled().assertIsDisplayed()
+        TestEvidence.screenshot("p132-home-loading-motion-disabled.png")
+        val empty = compose.onNodeWithText("Здесь появится твоя последняя запись.")
+        compose.waitUntil(20_000) { empty.isDisplayed() && loading.fetchSemanticsNodes().isEmpty() }
+        TestEvidence.screenshot("p132-home-ready-motion-disabled.png")
+    }
+
     @Test fun primaryActionsAndTabsFitTheConfiguredWidthInBothThemes() {
         val arguments = InstrumentationRegistry.getArguments()
         val width = requireNotNull(arguments.getString("p132Width")).toInt()
