@@ -431,6 +431,8 @@ class P7IntegrationTest {
         compose.onNodeWithText("Isolated device acceptance event").assertIsDisplayed()
         compose.onNodeWithText("Закрыть").performClick()
         compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithTag("nav-HOME").performClick()
+        compose.waitUntil(30_000) { home.isDisplayed() }
         openMenu(ordinary, "P7 Synthetic 1")
         val missing = compose.onNodeWithText("У заведения пока нет опубликованного меню.")
         compose.waitUntil(30_000) { missing.isDisplayed() }

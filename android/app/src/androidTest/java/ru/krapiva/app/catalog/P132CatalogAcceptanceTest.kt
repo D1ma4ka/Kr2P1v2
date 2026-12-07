@@ -268,9 +268,13 @@ class P132CatalogAcceptanceTest {
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query }
         list.performScrollToNode(hasText(title))
         tap(title)
-        compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId }
-        compose.onNodeWithText("Источник: Synthetic Android acceptance fixture").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Источник фото: Synthetic catalog acceptance image").assertExists()
+        compose.waitUntil(20_000) {
+            !catalog.state.value.busy && catalog.state.value.detail?.optString("canonicalId") == positionId
+        }
+        val source = compose.onNodeWithText("Источник: Synthetic Android acceptance fixture")
+        val photoSource = compose.onNodeWithText("Источник фото: Synthetic catalog acceptance image")
+        compose.waitUntil(20_000) { source.performScrollTo().isDisplayed() }
+        photoSource.assertExists()
         tap("Открыть мою историю")
         val ownReview = hasText(" · 4,25", substring = true) and hasClickAction()
         compose.waitUntil(20_000) { compose.onAllNodes(ownReview).fetchSemanticsNodes().size == 1 }
