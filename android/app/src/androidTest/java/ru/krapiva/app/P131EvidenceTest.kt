@@ -229,6 +229,13 @@ class P131EvidenceTest {
                     waitForCatalogResults()
                     list.performScrollToNode(hasText(name))
                     compose.onNodeWithText(name).assertIsDisplayed()
+                    val title = compose.onNodeWithText(name, useUnmergedTree = true)
+                    val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    title.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {
+                        check(it(layout))
+                    }
+                    check(!layout.single().hasVisualOverflow) { "A long position title must fit in the compact Wishlist card" }
+                    compose.onNodeWithText("Банка", substring = true, useUnmergedTree = true).assertIsDisplayed()
                     shot("wishlist", dark = darkWalkthrough)
                     val saved = runBlocking { model.api.json("v1/me/wishlist/$id").getBoolean("wished") }
                     check(saved) { "The visible Wishlist entry must also be stored by the API" }

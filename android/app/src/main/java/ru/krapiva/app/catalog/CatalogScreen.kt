@@ -309,15 +309,20 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
 }
 @Composable internal fun BeerPositionCard(data: JSONObject, repository: CatalogRepository, offline: Boolean, enabled: Boolean,rating: @Composable (() -> Unit)? = null,trailing: @Composable (() -> Unit)? = null,onClick: () -> Unit) {
     ClubCard(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CatalogImage(data, repository, offline)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CatalogImage(data, repository, offline)
+                trailing?.invoke()
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(data.getString("name"), style = MaterialTheme.typography.titleLarge,maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(data.getString("name"), style = MaterialTheme.typography.titleMedium, maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(data.getString("breweryName"), color = KraPivaColors.Muted)
-                Text(listOfNotNull(data.text("styleName"), data.text("abv")?.let { "$it%" }, data.text("packaging"), data.text("volumeMl")?.let { "$it мл" }).joinToString(" · "), color = KraPivaColors.Muted)
+                Text(listOfNotNull(data.text("styleName"), data.text("abv")?.let { "$it%" },
+                    data.text("packaging")?.let { servingLabels[it] ?: it },
+                    data.text("volumeMl")?.let { "$it мл" }).joinToString(" · "), color = KraPivaColors.Muted)
                 rating?.invoke()
             }
-            trailing?.invoke()
         }
     }
 }

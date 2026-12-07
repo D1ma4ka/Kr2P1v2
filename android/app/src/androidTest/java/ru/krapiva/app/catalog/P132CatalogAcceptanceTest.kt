@@ -46,9 +46,10 @@ class P132CatalogAcceptanceTest {
         assertEquals(serverSorted.map { it.getString("name") }, names)
 
         val savedName = "P13.2 · Каталог по названию"
+        compose.onNodeWithTag("catalog-results").performScrollToIndex(0)
         tap("Мои фильтры")
         tap("Сохранить текущий фильтр")
-        compose.onNodeWithText("Название").performTextReplacement(savedName)
+        compose.onNode(hasText("Название") and hasSetTextAction()).performTextReplacement(savedName)
         tap("Сохранить")
         compose.waitUntil(20_000) { compose.onAllNodesWithText(savedName).fetchSemanticsNodes().isNotEmpty() }
         val saved = runBlocking {
@@ -57,11 +58,13 @@ class P132CatalogAcceptanceTest {
         }
         assertEquals(query, saved.getString("q"))
         assertEquals("name", saved.getString("sort"))
-        search.performScrollTo().performTextReplacement("p132 no such catalog position 008179")
+        compose.onNodeWithTag("catalog-results").performScrollToIndex(0)
+        search.performTextReplacement("p132 no such catalog position 008179")
         search.performImeAction()
         compose.waitUntil(20_000) {
             !catalog.state.value.busy && catalog.state.value.appliedFilters.q != query && catalog.state.value.items.isEmpty()
         }
+        compose.onNodeWithTag("catalog-results").performScrollToIndex(0)
         tap(savedName)
         compose.waitUntil(20_000) {
             !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query &&
