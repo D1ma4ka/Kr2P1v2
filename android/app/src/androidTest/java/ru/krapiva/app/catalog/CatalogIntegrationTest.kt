@@ -52,7 +52,7 @@ class CatalogIntegrationTest {
     private var activeModel: CatalogViewModel? = null
 
     @Test fun cancelsAnInFlightSearchAndRendersTheNewerQuery() {
-        assumeTrue(instrumentation.getArguments().getString("p132CatalogNetwork") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("p132CatalogNetwork") == "true")
         check(BuildConfig.API_BASE_URL == "http://10.0.2.2:53000/")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val slowQuery = "p132 slow search fixture"
@@ -83,10 +83,12 @@ class CatalogIntegrationTest {
             }
             compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.items.isNotEmpty() }
             val search = compose.onNodeWithText("Поиск пива")
-            search.performTextReplacement(slowQuery).performImeAction()
+            search.performTextReplacement(slowQuery)
+            search.performImeAction()
             compose.waitUntil(5_000) { counters().getInt("started") == 1 }
             compose.onNodeWithTag("catalog-loading").assertIsDisplayed()
-            search.performTextReplacement(latestQuery).performImeAction()
+            search.performTextReplacement(latestQuery)
+            search.performImeAction()
             compose.waitUntil(5_000) { counters().getInt("cancelled") == 1 }
             compose.waitUntil(20_000) {
                 val state = model.state.value
