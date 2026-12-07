@@ -10,8 +10,8 @@ internal fun recentValues(old: List<String>, value: String, limit: Int = 20): Li
 
 class CatalogHistory(private val api: AccountApi) {
     suspend fun read() = api.localDocument("catalog-history-v1")
-    suspend fun search(filters: CatalogFilters) {
-        api.editLocalDocument("catalog-history-v1") { data ->
+    suspend fun search(filters: CatalogFilters, expectedLogin: Any?) {
+        api.editLocalDocument("catalog-history-v1", expectedOwner = null, expectedLogin = expectedLogin) { data ->
             data.put("queries",JSONArray(recentValues(data.optJSONArray("queries")?.strings().orEmpty(),filters.q)))
             data.put("filters",filters.toJson().put("breweryLabel",filters.breweryLabel).put("styleLabel",filters.styleLabel))
         }

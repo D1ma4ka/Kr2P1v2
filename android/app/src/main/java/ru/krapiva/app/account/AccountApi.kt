@@ -28,7 +28,7 @@ private val searchClient = OkHttpClient.Builder()
     .followRedirects(false)
     .followSslRedirects(false)
     .retryOnConnectionFailure(false)
-    .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+    .connectionPool(ConnectionPool(2, 4, TimeUnit.SECONDS))
     .build()
 
 class ApiFailure(val status: Int, override val message: String, val code: String? = null) : Exception(message)
@@ -200,15 +200,12 @@ class AccountApi(private val store: AccountStore) {
             if (ownerId() == owner) store.cacheCatalog(owner, "v1/pets/state", data)
         }
     }
-    suspend fun catalogGet(path: String, cancellableRead: Boolean = false): Pair<JSONObject, Boolean> = withContext(Dispatchers.IO) {
+    suspend fun catalogGet(path: String, cancellableRead: Boolean = false, cacheResponse: Boolean = true): Pair<JSONObject, Boolean> = withContext(Dispatchers.IO) {
         val initial = login ?: throw ApiFailure(401, "Требуется вход")
         val user = initial.data.getString("userId")
         try {
             val data = json(path, cancellableRead = cancellableRead)
-            synchronized(sessionLock) {
-                requireSameLogin(initial.identity)
-                store.cacheCatalog(user, path, data)
-            }
+            if (cacheResponse) cacheCatalog(path, data, initial.identity)
             data to false
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -221,19 +218,34 @@ class AccountApi(private val store: AccountStore) {
             }
         }
     }
+
+    internal suspend fun cacheCatalog(path: String, data: JSONObject, expectedLogin: Any?) = withContext(Dispatchers.IO) {
+        synchronized(sessionLock) {
+            val user = requireSameLogin(expectedLogin).data.getString("userId")
+            store.cacheCatalog(user, path, data)
+        }
+    }
+
     suspend fun localDocument(name: String, expectedOwner: String? = null): JSONObject = withContext(Dispatchers.IO) {
         val user = ownerId() ?: throw ApiFailure(401,"Требуется вход")
         check(expectedOwner == null || expectedOwner == user) { "Аккаунт изменился" }
         store.localDocument(user,name) ?: JSONObject()
     }
-    suspend fun editLocalDocument(name: String, expectedOwner: String? = null, edit: (JSONObject) -> Unit): JSONObject = localMutex.withLock {
+    suspend fun editLocalDocument(name: String, expectedOwner: String? = null, edit: (JSONObject) -> Unit): JSONObject {
+        val initial = login ?: throw ApiFailure(401, "Требуется вход")
+        return editLocalDocument(name, expectedOwner, initial.identity, edit)
+    }
+
+    internal suspend fun editLocalDocument(name: String, expectedOwner: String?, expectedLogin: Any?, edit: (JSONObject) -> Unit): JSONObject = localMutex.withLock {
         withContext(Dispatchers.IO) {
-            val user = ownerId() ?: throw ApiFailure(401,"Требуется вход")
-            check(expectedOwner == null || expectedOwner == user) { "Аккаунт изменился" }
-            val data = store.localDocument(user,name) ?: JSONObject()
-            edit(data)
-            store.saveLocalDocument(user,name,data)
-            data
+            synchronized(sessionLock) {
+                val user = requireSameLogin(expectedLogin).data.getString("userId")
+                check(expectedOwner == null || expectedOwner == user) { "Аккаунт изменился" }
+                val data = store.localDocument(user, name) ?: JSONObject()
+                edit(data)
+                store.saveLocalDocument(user, name, data)
+                data
+            }
         }
     }
     suspend fun availableCache(): List<Pair<String,JSONObject>> = withContext(Dispatchers.IO) {

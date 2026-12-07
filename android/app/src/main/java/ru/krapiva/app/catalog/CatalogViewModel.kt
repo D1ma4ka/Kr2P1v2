@@ -12,6 +12,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import ru.krapiva.app.account.ApiFailure
 import java.io.IOException
@@ -19,7 +21,7 @@ import java.io.IOException
 enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, VENUES, WISHLIST, STYLES, PROPOSAL, PROPOSALS, SCANNER }
 internal val searchSections = listOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST)
 private val searchablePages = searchSections + CatalogPage.STYLES
-private const val searchDebounceMillis = 350L
+private const val searchDebounceMillis = 220L
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
     val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
@@ -58,6 +60,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     private var standaloneBrewery = false
     private var searchJob: Job? = null
     private var searchDelayPending = false
+    private val searchWrites = Mutex()
     val state = mutable.asStateFlow()
     private val history = ArrayDeque<CatalogState>()
     private val uploads = mutableMapOf<String, String>()
@@ -68,7 +71,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         refresh()
     } }
     fun clearHistory() = task {
-        repository.history.clear()
+        searchWrites.withLock { repository.history.clear() }
         val cleared = history.map { previous ->
             val hadQuery = previous.page == CatalogPage.POSITIONS && previous.filters.q.isNotBlank()
             previous.copy(
@@ -223,23 +226,50 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             CatalogPage.BREWERY -> "v1/breweries/${old.detail!!.getString("id")}"
             else -> return
         }
+        val deferWrites = !more && recordQuery && old.page in searchablePages
+        val searchLogin = if (deferWrites) repository.sessionIdentity() else null
         val trace = old.page == CatalogPage.POSITIONS && !more
         if (trace) markSearch("request")
-        val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages)
+        val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages, cacheResponse = !deferWrites)
         if (trace) markSearch("repository_ready")
         currentCoroutineContext().ensureActive()
-        if (old.page == CatalogPage.POSITIONS && !more && recordQuery) {
-            repository.history.search(old.filters)
-            if (trace) markSearch("history_saved")
-            currentCoroutineContext().ensureActive()
-            mutable.value = mutable.value.copy(queries = recentValues(old.queries, old.filters.q))
-        }
+        if (deferWrites && repository.sessionIdentity() !== searchLogin) throw CancellationException("Аккаунт изменился")
+        val historyFilters = old.filters.takeIf { deferWrites && old.page == CatalogPage.POSITIONS }
         if (old.page in setOf(CatalogPage.POSITION, CatalogPage.BREWERY)) mutable.value = mutable.value.copy(detail = data, offline = offline)
         else {
             val array = data.getJSONArray("items"); val items = (0 until array.length()).map { array.getJSONObject(it) }
-            mutable.value = mutable.value.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
+            val current = mutable.value
+            mutable.value = current.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
+                queries = historyFilters?.let { recentValues(current.queries, it.q) } ?: current.queries,
                 next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery, resultsLoaded = true)
             if (trace) markSearch("results_ready")
+        }
+        if (deferWrites && (!offline || historyFilters != null)) {
+            // Persist completed searches in order, even when the next keystroke cancels a read.
+            viewModelScope.launch {
+                searchWrites.withLock {
+                    if (historyFilters != null) {
+                        try {
+                            repository.history.search(historyFilters, searchLogin)
+                            if (trace) markSearch("history_saved")
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            if (mutable.value.appliedFilters == historyFilters) {
+                                mutable.value = mutable.value.copy(notice = "Не удалось сохранить историю поиска.")
+                            }
+                        }
+                    }
+                    if (!offline) {
+                        try {
+                            repository.cacheSearch(path, data, searchLogin)
+                            if (trace) markSearch("cache_saved")
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            if (trace) markSearch("cache_save_failed")
+                        }
+                    }
+                }
+            }
         }
     }
     fun retryStandalone() { standaloneId?.let { detail(it, brewery = standaloneBrewery, standalone = true) } }

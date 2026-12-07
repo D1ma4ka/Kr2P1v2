@@ -146,9 +146,9 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun search() {
         if (state.page == CatalogPage.POSITIONS) markSearch("submit")
+        model.submitSearch()
         keyboard?.hide()
         focus.clearFocus()
-        model.submitSearch()
     }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("catalog-results"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -324,7 +324,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
     var bitmap by remember(id, offline) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(id, offline) { mutableStateOf(false) }
     LaunchedEffect(id, offline, data) {
-        if (id != null) try {
+        if (id != null && (large || bitmap == null)) try {
             val bytes = repository.photo(id, offline)
             bitmap = bytes?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(it, 0, it.size) } }
             failed = bitmap == null
