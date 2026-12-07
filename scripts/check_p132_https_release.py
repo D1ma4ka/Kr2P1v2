@@ -7,6 +7,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 PACKAGE = "ru.krapiva.app"
 ACTIVITY = f"{PACKAGE}/{PACKAGE}.MainActivity"
@@ -49,9 +50,26 @@ def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False):
 
 
 def tap(label, *, password=None):
-    node = wait_node(label, password=password)
+    tap_node(wait_node(label, password=password))
+
+
+def tap_node(node):
     left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def tap_after_scrolling(label, width, height):
+    for attempt in range(7):
+        try:
+            node = wait_node(label, timeout=4)
+        except RuntimeError as error:
+            if not str(error).startswith("Timed out waiting") or attempt == 6:
+                raise
+            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
+                str(width // 2), str(height // 3), "350")
+        else:
+            tap_node(node)
+            return
 
 
 def enter(label, value, *, password):
@@ -146,6 +164,38 @@ def main():
             "same_process": pid == adb("shell", "pidof", PACKAGE),
         })
     print("Release Android 35 x86_64 Activity recreation samples", json.dumps(recreations))
+
+    tap("Поиск")
+    enter("Поиск пива", "Synthetic", password=False)
+    hide_keyboard()
+    tap("Найти")
+    tap_after_scrolling("Synthetic Android Тёмный Ёж", width, height)
+    wait_node("Сделать чекин")
+    capture("catalog-position")
+    print("PASS HTTPS catalog search and position detail")
+    tap("Сделать чекин")
+    tap_after_scrolling("Бутылка", width, height)
+    tap_after_scrolling("Проверить пиво и сохранить", width, height)
+    try:
+        confirm = wait_node("Это другое пиво", timeout=4)
+    except RuntimeError as error:
+        if not str(error).startswith("Timed out waiting"):
+            raise
+        confirm = wait_node("Подтвердить проверку")
+    tap_node(confirm)
+    wait_node("Чекин сохранён!")
+    capture("checkin-confirmation")
+    endpoint = "http://127.0.0.1:53000/v1"
+    credentials = json.dumps({key: fixture[key] for key in ("email", "password")}).encode()
+    with urlopen(Request(f"{endpoint}/auth/login", data=credentials,
+                         headers={"Content-Type": "application/json"}), timeout=10) as response:
+        token = json.load(response)["accessToken"]
+    with urlopen(Request(f"{endpoint}/checkins?limit=2",
+                         headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        items = json.load(response)["items"]
+    if len(items) != 1 or items[0]["positionId"] != fixture["positionId"]:
+        raise RuntimeError("The isolated server does not contain the expected check-in")
+    print("PASS HTTPS check-in stored and confirmed on screen")
 
 
 if __name__ == "__main__":
