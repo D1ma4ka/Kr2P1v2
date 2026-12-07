@@ -22,7 +22,7 @@ def adb(*args, timeout=20):
     return result.stdout
 
 
-def wait_node(label, *, edit=False, prefix=False, timeout=45):
+def wait_node(label, *, password=None, prefix=False, timeout=45):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -35,7 +35,9 @@ def wait_node(label, *, edit=False, prefix=False, timeout=45):
         for node in nodes:
             if node.get("package") != PACKAGE or node.get("enabled") != "true":
                 continue
-            if edit and node.get("class") != "android.widget.EditText":
+            if password is not None:
+                if node.get("class") == "android.widget.EditText" and (node.get("password") == "true") == password:
+                    return node
                 continue
             values = (node.get("text", ""), node.get("content-desc", ""), node.get("hint", ""))
             if any(value.startswith(label) if prefix else value == label for value in values):
@@ -44,14 +46,14 @@ def wait_node(label, *, edit=False, prefix=False, timeout=45):
     raise RuntimeError(f"Timed out waiting for {label!r}")
 
 
-def tap(label, *, edit=False):
-    node = wait_node(label, edit=edit)
+def tap(label, *, password=None):
+    node = wait_node(label, password=password)
     left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
-def enter(label, value):
-    tap(label, edit=True)
+def enter(label, value, *, password):
+    tap(label, password=password)
     adb("shell", "input", "text", shlex.quote(value.replace(" ", "%s")))
 
 
@@ -59,14 +61,16 @@ def capture(name):
     (SCREENSHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def launch():
-    result = adb("shell", "am", "start", "-W", "-n", ACTIVITY).decode()
+def launch(*flags):
+    result = adb("shell", "am", "start", "-W", *flags, "-n", ACTIVITY).decode()
     if "Status: ok" not in result:
         raise RuntimeError("Release did not start")
     match = re.search(r"^TotalTime: (\d+)", result, re.MULTILINE)
-    if match is None:
-        raise RuntimeError("Missing am start startup time")
-    return int(match.group(1))
+    state = re.search(r"^LaunchState: (\w+)", result, re.MULTILINE)
+    return {
+        "state": state.group(1) if state else "unknown",
+        "activity_ms": int(match.group(1)) if match else None,
+    }
 
 
 def main():
@@ -74,9 +78,12 @@ def main():
     fixture = json.loads((WORK / "p4-android.json").read_text())
     launch()
     tap("Войти")
-    enter("Почта или никнейм", fixture["email"])
-    enter("Пароль — от 8 символов", fixture["password"])
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_node("Вход")
+    capture("sign-in-form")
+    enter("Поле входа", fixture["email"], password=False)
+    enter("Поле пароля", fixture["password"], password=True)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method").decode():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
     login_started = time.monotonic()
     tap("Войти")
     wait_node("Привет, ", prefix=True)
@@ -94,11 +101,23 @@ def main():
     for _ in range(5):
         adb("shell", "am", "force-stop", PACKAGE)
         started = time.monotonic()
-        activity_ms = launch()
+        sample = launch()
         wait_node("Привет, ", prefix=True)
         wait_node("Чекин")
-        cold.append({"activity_ms": activity_ms, "observed_home_ms": round((time.monotonic() - started) * 1000)})
+        cold.append({**sample, "observed_home_ms": round((time.monotonic() - started) * 1000)})
     print("Release Android 35 x86_64 cold start samples", json.dumps(cold))
+    recreations = []
+    for _ in range(5):
+        started = time.monotonic()
+        sample = launch("--activity-new-task", "--activity-clear-task")
+        wait_node("Привет, ", prefix=True)
+        wait_node("Чекин")
+        recreations.append({**sample, "observed_home_ms": round((time.monotonic() - started) * 1000)})
+    print("Release Android 35 x86_64 Activity recreation samples", json.dumps(recreations))
+    memory = adb("shell", "dumpsys", "meminfo", PACKAGE).decode()
+    pss = re.search(r"TOTAL PSS:\s+(\d+)", memory)
+    if pss:
+        print(f"Authenticated Home total PSS: {pss.group(1)} KiB")
     tap("Профиль")
     wait_node("Редактировать профиль")
     print("PASS Release restores the authenticated session after force-stop")
