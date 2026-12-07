@@ -212,7 +212,7 @@ class P131EvidenceTest {
                     compose.onNode(empty).assertIsDisplayed()
                     shot("wishlist-empty", dark = darkWalkthrough)
                     tap("Пиво")
-                    compose.onNodeWithText("Поиск пива").performTextReplacement(name)
+                    compose.onNodeWithText("Поиск пива").performTextReplacement("тёмный ёж")
                     tap("Найти")
                     waitForCatalogResults()
                     list.performScrollToNode(hasText(name))

@@ -56,7 +56,8 @@ class CatalogIntegrationTest {
         check(BuildConfig.API_BASE_URL == "http://10.0.2.2:53000/")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val slowQuery = "p132 slow search fixture"
-        val latestQuery = "Synthetic Android Тёмный Ёж"
+        val latestQuery = "тёмный ёж"
+        val positionName = "Synthetic Android Тёмный Ёж"
         fun counters(): JSONObject {
             val connection = java.net.URL(BuildConfig.API_BASE_URL + "__qa__/catalog-delay")
                 .openConnection() as java.net.HttpURLConnection
@@ -89,10 +90,10 @@ class CatalogIntegrationTest {
             compose.waitUntil(5_000) { counters().getInt("cancelled") == 1 }
             compose.waitUntil(20_000) {
                 val state = model.state.value
-                !state.busy && state.appliedFilters.q == latestQuery && state.items.any { it.getString("name") == latestQuery }
+                !state.busy && state.appliedFilters.q == latestQuery && state.items.any { it.getString("name") == positionName }
             }
-            compose.onNodeWithTag("catalog-results").performScrollToNode(hasText(latestQuery))
-            compose.onNodeWithText(latestQuery).assertIsDisplayed()
+            compose.onNodeWithTag("catalog-results").performScrollToNode(hasText(positionName))
+            compose.onNodeWithText(positionName).assertIsDisplayed()
             assertFalse(slowQuery in model.state.value.queries)
             assertEquals(0, counters().getInt("forwarded"))
             screenshot("p132-catalog-after-aborted-request.png")
