@@ -225,19 +225,71 @@ class DiaryIntegrationTest {
             runBlocking { api.json("v1/me/wishlist/${fixture.getString("secondPositionId")}","PUT");api.invalidateDiary() }
             compose.runOnIdle { model.open(DiaryPage.WISHLIST) };ready(model);assertEquals(1,model.state.value.items.size);shot("p5-wishlist.png")
             // Cached diary remains available through a real radio transition.
+            val position = runBlocking { api.json("v1/positions/${fixture.getString("positionId")}") }
             compose.runOnIdle { model.open(DiaryPage.DIARY) };ready(model)
             shell("svc wifi disable");shell("svc data disable");compose.waitUntil(15_000) { !networkReady() }
             compose.runOnIdle { model.refresh() };ready(model);assertTrue(model.state.value.offline);shot("p5-diary-offline.png")
-            val pos = JSONObject().put("id",fixture.getString("positionId")).put("name","Synthetic Android Тёмный Ёж")
-            compose.runOnIdle { model.new(pos) };ready(model)
-            compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic unsent local draft")
+            compose.runOnIdle { model.new(position) };ready(model)
+            val draftNote = "Synthetic unsent local draft"
+            val note = compose.onNodeWithText("Заметка о пиве")
+            note.performTextInput(draftNote)
+            closeKeyboard()
             compose.onNodeWithText("Сохранить черновик на устройстве").performScrollTo().performClick();ready(model)
-            val drafts = runBlocking { AccountApi(AccountStore(context)).also { assertTrue(it.restore()) }.drafts() };assertEquals(1,drafts.length());assertEquals("Synthetic unsent local draft",drafts.getJSONObject(0).getString("body"))
+            val draft = AccountStore(context).use { reopenedStore ->
+                runBlocking {
+                    val reopened = AccountApi(reopenedStore)
+                    assertTrue(reopened.restore())
+                    val drafts = reopened.drafts()
+                    assertEquals(1, drafts.length())
+                    drafts.getJSONObject(0)
+                }
+            }
+            assertEquals(draftNote, draft.getString("body"))
+            val draftRequestId = draft.getString("requestId")
             compose.runOnIdle { model.open(DiaryPage.DRAFTS) };ready(model);shot("p5-unsent-draft.png")
             compose.onNodeWithText("Продолжить черновик").performScrollTo().performClick();ready(model)
-            compose.onNodeWithText("Заметка о пиве").assertTextContains("Synthetic unsent local draft")
+            note.assertTextContains(draftNote)
+            val publish = compose.onNodeWithText("Проверить пиво и сохранить")
+            publish.performScrollTo().performClick()
+            compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.error != null }
+            assertTrue(model.state.value.error.orEmpty().startsWith("Нет связи"))
+            assertNull(model.state.value.publishData)
+            assertEquals(draftRequestId, runBlocking { api.drafts().getJSONObject(0).getString("requestId") })
             shell("svc wifi enable");shell("svc data enable");compose.waitUntil(20_000) { networkReady() }
-            compose.runOnIdle { model.open(DiaryPage.DIARY) };ready(model);assertFalse(model.state.value.offline);assertEquals(4,model.state.value.items.size)
+            assertNull(runBlocking { api.json("v1/me/checkin-requests/$draftRequestId").text("checkinId") })
+            publish.performScrollTo().performClick()
+            ready(model)
+            assertEquals(draftRequestId, model.state.value.publishData?.getString("requestId"))
+            val confirm = compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку"))
+            confirm.performClick()
+            compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
+            val syncedId = checkNotNull(model.state.value.data).getString("id")
+            assertEquals(syncedId, runBlocking { api.json("v1/me/checkin-requests/$draftRequestId").getString("checkinId") })
+            assertEquals(0, runBlocking { api.drafts().length() })
+
+            // Restore the pre-acknowledgement local snapshot to model an interrupted response.
+            runBlocking { api.saveDraft(draft) }
+            compose.runOnIdle { model.open(DiaryPage.DRAFTS) };ready(model)
+            compose.onNodeWithText("Продолжить черновик").performScrollTo().performClick();ready(model)
+            note.performScrollTo().performTextReplacement("Synthetic retry must preserve the server record")
+            closeKeyboard()
+            publish.performScrollTo().performClick();ready(model)
+            confirm.performClick()
+            compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
+            assertEquals(syncedId, model.state.value.data?.getString("id"))
+            assertEquals(draftNote, runBlocking { api.json("v1/checkins/$syncedId").getString("body") })
+            compose.runOnIdle { model.open(DiaryPage.DRAFTS) };ready(model)
+            compose.onNodeWithText("Чекин уже сохранён на сервере").assertIsDisplayed()
+            compose.onNodeWithText("Не отправлено").assertDoesNotExist()
+            shot("p132-recovered-draft.png")
+            compose.onNodeWithText("Удалить черновик").performClick();ready(model)
+            compose.runOnIdle { model.open(DiaryPage.DIARY) };ready(model)
+            assertFalse(model.state.value.offline)
+            assertEquals(5, model.state.value.items.size)
+            assertEquals(1, model.state.value.items.count { it.getString("id") == syncedId })
+            compose.runOnIdle { model.detail(syncedId) };ready(model)
+            compose.onNodeWithText("Удалить чекин").performScrollTo().performClick()
+            compose.onNodeWithText("Удалить", useUnmergedTree = true).performClick();ready(model)
             compose.runOnIdle { model.detail(first.getString("id")) };ready(model)
             compose.onNodeWithText("Удалить чекин").performScrollTo().performClick();compose.onNodeWithText("Удалить",useUnmergedTree = true).performClick();ready(model)
             compose.runOnIdle { model.open(DiaryPage.HOME) };ready(model);assertEquals(3,model.state.value.statistics!!.getInt("totalCheckins"));assertEquals(3,model.state.value.statistics!!.getInt("uniquePositions"))

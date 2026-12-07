@@ -174,7 +174,13 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
                     }
                 }
                 DiaryPage.DRAFTS -> DiaryCard {
-                    Text(item.optString("positionName","Черновик"));Text("Не отправлено",color = KraPivaColors.Amber);Text(item.optString("body"))
+                    Text(item.optString("positionName", "Черновик"))
+                    val published = item.optString("status") == "published"
+                    Text(
+                        if (published) "Чекин уже сохранён на сервере" else "Не отправлено",
+                        color = if (published) MaterialTheme.colorScheme.onSurfaceVariant else KraPivaColors.Amber,
+                    )
+                    Text(item.optString("body"))
                     TextButton({ model.edit(item) },enabled = !state.busy) { Text("Продолжить черновик") };TextButton({ model.removeDraft(item.getString("draftId")) },enabled = !state.busy) { Text("Удалить черновик") }
                 }
                 DiaryPage.DIARY -> ListItem(
