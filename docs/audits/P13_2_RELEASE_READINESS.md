@@ -1,6 +1,6 @@
 # KraPiva P13.2 — готовность к выпуску
 
-**Комплект для внутреннего QA собран. Публичный выпуск — BLOCKED.** Актуальные APK и AAB собраны из `033cae5`. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md)
+**Комплект для внутреннего QA собран. Публичный выпуск — BLOCKED.** Актуальные APK и AAB собраны из `336096c`. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md)
 
 | Условие | Статус |
 | --- | --- |
@@ -129,3 +129,17 @@
 | `KraPiva-P13.2-QA-unsigned.aab` | 60 730 496 | `7ed65b35ec24e57bf3fd3b150152a1c2ffbb6bab84d8e256129edbeabbe1a2b8` |
 
 Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-033cae5.zip`, 208 364 987 байт, SHA-256 `f2d1da3084d6d1e18fe5b7c0a29588d6f711208c74e3abf11b4b706909d05185`. `unzip -tq` и `sha256sum -c SHA256SUMS.txt` прошли. Архив использует `https://example.invalid`. Для сквозного теста CI собирает вариант с теми же основными исходниками, адресом изолированного API и отдельной тестовой цепочкой TLS.
+
+## Комплект `336096c`
+
+Четыре QA APK v2/v3 и AAB без подписи собраны из `336096c6e923fcf8e2a0b7e29fd263de6aa3bc71`. Дерево `android/app` — `c30dafe48718d769865ebd1c935df46904251c04`, дерево `android/app/src/main` — `e888b3241dcfd656e3d1df633dbed2e057255a9f`. Подтверждены `ru.krapiva.app`, код 6, версия `0.1.0-p13.2`, четыре ABI, ZIP, `zipalign -c -P 16 4`, Bundletool 1.18.3, `PAGE_ALIGNMENT_16K` и сегменты загрузки ELF arm64-v8a и x86_64. SHA-256 QA-сертификата `6483d3d8fc242734e8bf035601bf566fb912c6547a48f385be91364d0a008fbe`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 542 627 | `7521f42c614e6a235b52556768b23783b59b4bfac465380bc0326d66af19aa5f` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 022 379 | `73e038588c6ec2262527941e1cd734719397d2f1dbaa17051e2eedba49cd780a` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 819 991 | `a1ee5832dfc60a17ee5ea2533068ee0465c59af47a7205446d6bf3d14d3b07f0` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 245 963 | `08181f7bcffdf71a39ebe709a964dfd4f43c64bb75ca798919d1fdfe7fa6a661` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 732 803 | `3bc148b98d80ea33b444377a43738125fbe054c093616ccfe2886c3540573` |
+
+Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-336096c.zip`, 208 367 294 байта, SHA-256 `12c373db4cdd0f728996eb92861e72273f94665611dd2ac520987b91d140e2ff`. Проверены содержимое ZIP и все файлы по `SHA256SUMS.txt`. Пакеты используют `https://example.invalid`. [Функциональный CI через QA HTTPS](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47881029345)
