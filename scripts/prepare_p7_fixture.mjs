@@ -72,6 +72,11 @@ try {
   }
   const author=await json('/auth/login','POST',{email:owner.email,password:owner.password});
   const friend=await json('/auth/login','POST',{email:result.email,password:result.password});
+  const profile=await json('/me','GET',undefined,friend.accessToken);
+  await json('/me/profile','PATCH',{
+   version:profile.version,profileVisibility:'public',genderVisibility:'private',
+   firstName:null,lastName:null,country:null,city:null,bio:null,gender:null,
+  },friend.accessToken);
   const path='/friend-requests/'+randomUUID();
   await json(path,'PUT',{userId:friend.userId},author.accessToken);
   await json(path+'/decision','PUT',{status:'accepted'},friend.accessToken);
