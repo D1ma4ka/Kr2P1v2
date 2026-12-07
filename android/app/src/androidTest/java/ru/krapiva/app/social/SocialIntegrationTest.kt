@@ -558,6 +558,27 @@ class SocialIntegrationTest {
             compose.onNodeWithText("P6 real shared checkin").assertExists()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото в ленте").fetchSemanticsNodes().isNotEmpty() }
             TestEvidence.screenshot("p6-feed-photo.png")
+            val refreshNote = "Synthetic publication from another account"
+            val newer = request("v1/checkins", tb, "POST", JSONObject()
+                .put("positionId", fixture.getString("positionId"))
+                .put("body", refreshNote)
+                .put("occurredAt", java.time.Instant.now().toString())
+                .put("visibility", "friends"))
+            compose.onNodeWithText(refreshNote).assertDoesNotExist()
+            val feed = compose.onNodeWithTag("social-content")
+            feed.performScrollToIndex(0)
+            feed.performTouchInput { swipeDown() }
+            compose.waitUntil(20_000) {
+                model.state.value.items.any { it.getString("id") == newer.getString("id") }
+            }
+            compose.onNodeWithText(refreshNote).assertIsDisplayed()
+            request("v1/checkins/${newer.getString("id")}", tb, "DELETE",
+                JSONObject().put("version", newer.getInt("version")))
+            feed.performTouchInput { swipeDown() }
+            compose.waitUntil(20_000) {
+                model.state.value.items.none { it.getString("id") == newer.getString("id") }
+            }
+            compose.onNodeWithText(refreshNote).assertDoesNotExist()
             val discussion = compose.onNodeWithText("Обсуждение · 0")
             scrollTo("Обсуждение · 0")
             discussion.performScrollTo().assertIsDisplayed().performClick()

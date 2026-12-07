@@ -155,11 +155,29 @@ class DiaryIntegrationTest {
             val bottle = chooseBottle()
             compose.onNodeWithText("Заметка о пиве").performTextInput("Synthetic diary цитрус")
             closeKeyboard()
-            // Real native photo picker: cancel and select a generated own image.
-            val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME,"p5-synthetic.png");put(MediaStore.Images.Media.MIME_TYPE,"image/png");put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/KraPivaP5");put(MediaStore.Images.Media.IS_PENDING,1) }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)!!
-            context.contentResolver.openOutputStream(uri)!!.use { out -> Bitmap.createBitmap(32,24,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(245,166,35));compress(Bitmap.CompressFormat.PNG,100,out);recycle() } }
-            context.contentResolver.update(uri,ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING,0) },null,null)
+            // Real native photo picker: cancel, then attach two distinct synthetic images.
+            fun insertPhoto(name: String, color: Int) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "p5-$name.png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/KraPivaP5")
+                    put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = checkNotNull(context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+                checkNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
+                    val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(color)
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+                context.contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
             fun openPhotoPicker() {
                 // The photo button is inside a horizontal strip. Move the
                 // outer editor before interacting with the strip.
@@ -169,18 +187,23 @@ class DiaryIntegrationTest {
                 compose.mainClock.advanceTimeByFrame()
                 compose.waitForIdle()
             }
+            insertPhoto("amber", android.graphics.Color.rgb(245, 166, 35))
             openPhotoPicker()
             val device = UiDevice.getInstance(instrumentation)
             val thumbnail = By.res(Pattern.compile(".*:id/icon_thumbnail"))
             assertTrue("The system photo picker did not display the test image", device.wait(Until.hasObject(thumbnail),15_000))
             device.pressBack()
             assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
-            openPhotoPicker()
-            checkNotNull(device.wait(Until.findObject(thumbnail),15_000)) { "The system photo picker did not reopen" }.click()
-            val add = device.wait(Until.findObject(By.text(Pattern.compile("(?i).*(add|добавить).*"))),3000)
-            add?.click()
-            assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)),15_000));compose.waitForIdle()
-            waitForText("1 из 4")
+            fun attachLatestPhoto(expectedCount: Int) {
+                openPhotoPicker()
+                checkNotNull(device.wait(Until.findObject(thumbnail), 15_000)) { "The photo picker did not reopen" }.click()
+                device.wait(Until.findObject(By.text(Pattern.compile("(?i).*(add|добавить).*"))), 3_000)?.click()
+                assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000))
+                waitForText("$expectedCount из 4")
+            }
+            attachLatestPhoto(1)
+            insertPhoto("blue", android.graphics.Color.rgb(58, 112, 200))
+            attachLatestPhoto(2)
             bottle.assertIsSelected()
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick();ready(model)
             assertEquals("Бутылка", model.state.value.publishData?.getString("servingFormat"))
@@ -188,9 +211,16 @@ class DiaryIntegrationTest {
             compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
             compose.onNodeWithTag("checkin-success").assertExists()
             compose.onNodeWithText("Посмотреть чекин").performScrollTo().performClick()
-            val first = model.state.value.data!!;assertEquals(17,first.getInt("ratingQuarters"));assertEquals("Бутылка",first.getString("servingFormat"));assertEquals(1,first.getJSONArray("mediaIds").length());compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото чекина").fetchSemanticsNodes().isNotEmpty() }
+            val first = checkNotNull(model.state.value.data)
+            assertEquals(17, first.getInt("ratingQuarters"))
+            assertEquals("Бутылка", first.getString("servingFormat"))
+            val media = runBlocking { api.json("v1/checkins/${first.getString("id")}").getJSONArray("mediaIds") }
+            assertEquals(2, media.length())
+            assertNotEquals(media.getString(0), media.getString(1))
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото чекина").fetchSemanticsNodes().isNotEmpty() }
             shot("p5-checkin-photo.png")
-            compose.onNodeWithContentDescription("Фото чекина").performScrollTo().performClick();compose.onNodeWithText("Фото чекина").assertExists();shot("p5-photo-view.png");compose.onNodeWithText("Закрыть").performClick()
+            compose.onAllNodesWithContentDescription("Фото чекина")[0].performScrollTo().performClick()
+            compose.onNodeWithText("Фото чекина").assertExists();shot("p5-photo-view.png");compose.onNodeWithText("Закрыть").performClick()
             // A second real client writes A/B/C; refresh on Android must observe the same rows.
             runBlocking {
                 val secondClient = AccountApi(AccountStore(context));assertTrue(secondClient.restore())
@@ -212,7 +242,9 @@ class DiaryIntegrationTest {
             // Scroll the vertical editor first. The remove button's nearest scroll parent
             // is the horizontal photo strip, which cannot move it into the viewport.
             compose.onNodeWithText("Только собственные фото или материалы, на которые у вас есть права.").performScrollTo()
-            compose.onNodeWithText("Убрать фото из чекина").performScrollTo().assertIsDisplayed().performClick()
+            repeat(2) {
+                compose.onAllNodesWithText("Убрать фото из чекина")[0].performScrollTo().assertIsDisplayed().performClick()
+            }
             waitForText("0 из 4")
             compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick();ready(model);assertEquals(first.getString("positionId"),model.state.value.data!!.getString("positionId"));assertEquals(20,model.state.value.data!!.getInt("ratingQuarters"));assertEquals(0,model.state.value.data!!.getJSONArray("mediaIds").length())
             compose.runOnIdle { model.open(DiaryPage.STATISTICS) };ready(model)
