@@ -258,7 +258,7 @@ jobs:
       - name: Verify the optimized Release on the isolated HTTPS API
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'release-https' }}
         run: bash scripts/check_p132_https_release.sh
-      - name: Verify offline venue recovery and earned badges on Android
+      - name: Verify offline venues, earned badges and settings on Android
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'places-badges' }}
         run: |
           mkdir -p work/p7
@@ -268,9 +268,9 @@ jobs:
           adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           tests=ru.krapiva.app.places.P7IntegrationTest
           adb shell am instrument --user 0 -w -r \
-            -e class "$tests#loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers,$tests#serverBadgesPersistThreePinsAndReplaceOneInUi" \
+            -e class "$tests#loadedKeylessVenueListSurvivesOfflineRefreshAndRecovers,$tests#serverBadgesPersistThreePinsAndReplaceOneInUi,$tests#accountSettingsKeepLocalAndServerChoicesAfterActivityRecreation" \
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-places-badges-result.txt
-          grep -Fq 'OK (2 tests)' work/p132-places-badges-result.txt
+          grep -Fq 'OK (3 tests)' work/p132-places-badges-result.txt
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile

@@ -29,6 +29,10 @@ import ru.krapiva.app.MainActivity
 import ru.krapiva.app.TestEvidence
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountViewModel
+import ru.krapiva.app.designsystem.ThemeMode
+import ru.krapiva.app.designsystem.ThemePreference
+import ru.krapiva.app.diary.CheckinVisibility
+import ru.krapiva.app.diary.defaultCheckinVisibility
 import ru.krapiva.app.diary.objects
 
 /** Explicit local synthetic fixture, real HTTP and native GL renderer; never part of P3AcceptanceSuite. */
@@ -319,5 +323,36 @@ class P7IntegrationTest {
             compose.onAllNodesWithText("События заведения").fetchSemanticsNodes().isNotEmpty()
         }
         TestEvidence.screenshot("p132-venue-reconnected.png")
+    }
+
+    @Test fun accountSettingsKeepLocalAndServerChoicesAfterActivityRecreation() {
+        login()
+        compose.onNodeWithTag("home-settings").assertIsEnabled().performClick()
+        compose.onNodeWithText("Настройки").assertIsDisplayed()
+        fun select(label: String) {
+            val option = hasText(label) and isEnabled() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+            compose.waitUntil(20_000) { compose.onAllNodes(option).fetchSemanticsNodes().size == 1 }
+            val row = compose.onNode(option)
+            row.performScrollTo()
+            if (compose.onAllNodes(option and isSelected()).fetchSemanticsNodes().isEmpty()) row.performClick()
+            compose.waitUntil(20_000) { compose.onAllNodes(option and isSelected()).fetchSemanticsNodes().size == 1 }
+        }
+        select("Никто")
+        select("Все")
+        select("Тёмная")
+        assertEquals("none", runBlocking { root.api.json("v1/me/checkin-tagging").getString("allow") })
+        assertEquals(CheckinVisibility.PUBLIC, runBlocking { root.api.defaultCheckinVisibility() })
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Настройки").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ThemeMode.DARK, ThemePreference(compose.activity).mode)
+        for (label in listOf("Никто", "Все", "Тёмная")) {
+            val selected = hasText(label) and isSelected()
+            compose.waitUntil(20_000) { compose.onAllNodes(selected).fetchSemanticsNodes().size == 1 }
+            compose.onNode(selected).performScrollTo().assertIsDisplayed()
+        }
+        TestEvidence.screenshot("p132-settings-restored.png")
+        compose.onNodeWithText("Запросить удаление аккаунта").performScrollTo().performClick()
+        compose.onNodeWithText("Отмена").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Выйти из аккаунта").performScrollTo().assertIsDisplayed()
     }
 }
