@@ -115,6 +115,11 @@ class P132CatalogAcceptanceTest {
         )
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         repeat(11) { iteration ->
+            if (iteration == 6) {
+                // Home and the detail screen share the normal per-account minute budget.
+                // Start the second batch after the current server window, outside timing.
+                SystemClock.sleep(60_000 - System.currentTimeMillis() % 60_000 + 500)
+            }
             val (query, name, id) = queries[iteration % queries.size]
             val toHome = time {
                 compose.onNodeWithTag("nav-HOME").performClick()
@@ -130,10 +135,13 @@ class P132CatalogAcceptanceTest {
                 search.performImeAction()
                 compose.waitUntil(20_000) {
                     catalog.state.value.let { state ->
-                        state.appliedFilters.q == query && !state.busy && !state.offline &&
-                            state.items.any { it.optString("id") == id }
+                        !state.busy && (state.error != null || state.appliedFilters.q == query)
                     }
                 }
+                val state = catalog.state.value
+                assertNull(state.error)
+                assertFalse(state.offline)
+                assertTrue(state.items.any { it.optString("id") == id })
             }
             results.performScrollToNode(hasText(name))
             val result = compose.onNodeWithText(name).assertIsDisplayed()
