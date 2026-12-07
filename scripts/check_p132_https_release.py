@@ -22,7 +22,7 @@ def adb(*args, timeout=20):
     return result.stdout
 
 
-def wait_node(label, *, password=None, prefix=False, timeout=45):
+def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -34,6 +34,8 @@ def wait_node(label, *, password=None, prefix=False, timeout=45):
             raise RuntimeError("Android displayed an application error dialog")
         for node in nodes:
             if node.get("package") != PACKAGE or node.get("enabled") != "true":
+                continue
+            if focused and node.get("focused") != "true":
                 continue
             if password is not None:
                 if node.get("class") == "android.widget.EditText" and (node.get("password") == "true") == password:
@@ -54,7 +56,13 @@ def tap(label, *, password=None):
 
 def enter(label, value, *, password):
     tap(label, password=password)
+    wait_node(label, password=password, focused=True)
     adb("shell", "input", "text", shlex.quote(value.replace(" ", "%s")))
+
+
+def hide_keyboard():
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method").decode():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def capture(name):
@@ -81,9 +89,19 @@ def main():
     wait_node("Вход")
     capture("sign-in-form")
     enter("Поле входа", fixture["email"], password=False)
+    email = wait_node("Поле входа", password=False, focused=True)
+    if email.get("text") != fixture["email"]:
+        raise RuntimeError("The Android input command did not populate the fixture email")
+    hide_keyboard()
     enter("Поле пароля", fixture["password"], password=True)
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method").decode():
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    password = wait_node("Поле пароля", password=True, focused=True)
+    if len(password.get("text", "")) < len(fixture["password"]):
+        raise RuntimeError("The Android input command did not populate the full fixture password")
+    hide_keyboard()
+    bounds = adb("shell", "wm", "size").decode()
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", bounds)[-1])
+    adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
+        str(width // 2), str(height // 3), "300")
     login_started = time.monotonic()
     tap("Войти")
     wait_node("Привет, ", prefix=True)
