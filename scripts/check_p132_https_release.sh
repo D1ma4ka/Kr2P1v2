@@ -49,7 +49,7 @@ cat > "$overlay/res/xml/qa_https.xml" <<'EOF'
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="false">
-        <domain>api.krapiva.test</domain>
+        <domain includeSubdomains="false">api.krapiva.test</domain>
         <trust-anchors><certificates src="@raw/qa_ca" /></trust-anchors>
     </domain-config>
 </network-security-config>
