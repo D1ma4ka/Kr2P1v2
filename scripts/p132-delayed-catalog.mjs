@@ -1,9 +1,12 @@
 import { createServer, request } from 'node:http';
 
 const slowQuery = 'p132 slow search fixture';
+const recoveringQuery = 'synthetic android второе';
 let started = 0;
 let cancelled = 0;
 let forwarded = 0;
+let recoveringStarted = 0;
+let recoveringForwarded = 0;
 
 function relay(incoming, outgoing) {
   const upstream = request({
@@ -32,10 +35,20 @@ createServer((incoming, outgoing) => {
   const url = new URL(incoming.url, 'http://localhost');
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
-    outgoing.end(JSON.stringify({ started, cancelled, forwarded }));
+    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded }));
     return;
   }
-  if (incoming.method !== 'GET' || url.pathname !== '/v1/positions' || url.searchParams.get('q') !== slowQuery) {
+  const query = url.searchParams.get('q');
+  if (incoming.method === 'GET' && url.pathname === '/v1/positions' && query === recoveringQuery) {
+    recoveringStarted++;
+    const timer = setTimeout(() => {
+      recoveringForwarded++;
+      relay(incoming, outgoing);
+    }, 3_000);
+    outgoing.on('close', () => clearTimeout(timer));
+    return;
+  }
+  if (incoming.method !== 'GET' || url.pathname !== '/v1/positions' || query !== slowQuery) {
     relay(incoming, outgoing);
     return;
   }

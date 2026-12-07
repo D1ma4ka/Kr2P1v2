@@ -99,6 +99,25 @@ class CatalogIntegrationTest {
             assertFalse(slowQuery in model.state.value.queries)
             assertEquals(0, counters().getInt("forwarded"))
             screenshot("p132-catalog-after-aborted-request.png")
+
+            val recoveredQuery = "synthetic android второе"
+            val recoveredPosition = fixture.getString("secondPositionId")
+            compose.onNodeWithTag("catalog-results").performScrollToIndex(0)
+            search.performTextReplacement(recoveredQuery)
+            search.performImeAction()
+            compose.waitUntil(5_000) { counters().getInt("recoveringStarted") == 1 }
+            compose.onNodeWithTag("catalog-loading").assertIsDisplayed()
+            assertNotEquals(recoveredQuery, model.state.value.appliedFilters.q)
+            compose.waitUntil(20_000) {
+                model.state.value.let { state ->
+                    !state.busy && !state.offline && state.appliedFilters.q == recoveredQuery &&
+                        state.items.any { it.getString("id") == recoveredPosition }
+                }
+            }
+            compose.onNodeWithTag("catalog-loading").assertDoesNotExist()
+            assertEquals(1, counters().getInt("recoveringForwarded"))
+            compose.onNodeWithTag("catalog-results").performScrollToNode(hasText("Synthetic Android Второе"))
+            compose.onNodeWithText("Synthetic Android Второе").assertIsDisplayed()
         }
     }
 
