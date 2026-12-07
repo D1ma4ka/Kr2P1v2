@@ -261,6 +261,24 @@ class P132CatalogAcceptanceTest {
         compose.onNodeWithContentDescription("Фотография отсутствует", useUnmergedTree = true).assertIsDisplayed()
         compose.waitUntil(20_000) { compose.onNodeWithText("Нет оценок", useUnmergedTree = true).isDisplayed() }
         TestEvidence.screenshot("p132-catalog-no-photo-or-rating.png")
+
+        list.performScrollToIndex(0)
+        search.performTextReplacement(query)
+        search.performImeAction()
+        compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query }
+        list.performScrollToNode(hasText(title))
+        tap(title)
+        compose.waitUntil(20_000) { catalog.state.value.detail?.optString("canonicalId") == positionId }
+        compose.onNodeWithText("Источник: Synthetic Android acceptance fixture").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Источник фото: Synthetic catalog acceptance image").assertExists()
+        tap("Открыть мою историю")
+        val ownReview = hasText(" · 4,25", substring = true) and hasClickAction()
+        compose.waitUntil(20_000) { compose.onAllNodes(ownReview).fetchSemanticsNodes().size == 1 }
+        compose.onNode(ownReview).performScrollTo().performClick()
+        val personalNote = compose.onNodeWithText("Synthetic catalog rating")
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Synthetic catalog rating").fetchSemanticsNodes().isNotEmpty() }
+        personalNote.performScrollTo().assertIsDisplayed()
+        TestEvidence.screenshot("p132-position-personal-review.png")
     }
 
     private fun time(action: () -> Unit): Long {
