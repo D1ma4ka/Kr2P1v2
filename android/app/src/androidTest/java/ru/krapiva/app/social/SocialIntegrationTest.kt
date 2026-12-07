@@ -560,7 +560,20 @@ class SocialIntegrationTest {
             ready(model)
             compose.onNodeWithText("Лента").performClick();ready(model)
             compose.onNodeWithText("P6 real shared checkin").assertExists()
+            val slowPhoto = InstrumentationRegistry.getArguments().getString("p132SlowPhoto") == "true"
+            val placeholder = if (slowPhoto) {
+                val loading = compose.onNodeWithText("Загрузка фото").assertIsDisplayed()
+                loading.fetchSemanticsNode().boundsInRoot.also { TestEvidence.screenshot("p132-feed-photo-loading.png") }
+            } else null
+            val feedPhoto = compose.onNodeWithContentDescription("Фото в ленте")
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Фото в ленте").fetchSemanticsNodes().isNotEmpty() }
+            if (placeholder != null) {
+                val loaded = feedPhoto.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals(placeholder.top, loaded.top, 1f)
+                assertEquals(placeholder.bottom, loaded.bottom, 1f)
+                assertEquals(placeholder.width, loaded.width, 1f)
+                TestEvidence.screenshot("p132-feed-photo-loaded.png")
+            }
             TestEvidence.screenshot("p6-feed-photo.png")
             val refreshNote = "Synthetic publication from another account"
             val newer = request("v1/checkins", tb, "POST", JSONObject()

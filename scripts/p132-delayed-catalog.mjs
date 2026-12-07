@@ -33,6 +33,12 @@ function relay(incoming, outgoing) {
 
 createServer((incoming, outgoing) => {
   const url = new URL(incoming.url, 'http://localhost');
+  if (process.env.P132_DELAY_MEDIA === '1' && incoming.method === 'GET' &&
+      url.pathname.startsWith('/v1/media/') && url.searchParams.get('size') === 'thumbnail') {
+    const timer = setTimeout(() => relay(incoming, outgoing), 3500);
+    outgoing.on('close', () => clearTimeout(timer));
+    return;
+  }
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
     outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded }));
