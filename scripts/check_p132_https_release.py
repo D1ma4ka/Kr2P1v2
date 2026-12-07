@@ -98,6 +98,23 @@ def launch(*flags):
         "activity_ms": int(match.group(1)) if match else None,
     }
 
+def catalog_frame_sample(width, height):
+    pss_samples = []
+    adb("shell", "dumpsys", "gfxinfo", PACKAGE, "reset")
+    for iteration in range(3):
+        for start, end in [(3 * height // 4, height // 4), (height // 4, 3 * height // 4)]:
+            adb("shell", "input", "swipe", str(width // 2), str(start), str(width // 2), str(end), "320")
+        memory = adb("shell", "dumpsys", "meminfo", PACKAGE).decode()
+        pss = re.search(r"TOTAL PSS:\s+(\d+)", memory)
+        pss_samples.append(int(pss.group(1)) if pss else None)
+    stats = adb("shell", "dumpsys", "gfxinfo", PACKAGE).decode()
+    fields = ("Total frames rendered:", "Janky frames:", "50th percentile:", "95th percentile:")
+    print("Release Android 35 catalog scroll", json.dumps({
+        "swipes": 6,
+        "pss_kib": pss_samples,
+        "gfxinfo": [line.strip() for line in stats.splitlines() if line.strip().startswith(fields)],
+    }))
+
 
 def main():
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
@@ -196,6 +213,11 @@ def main():
     if len(items) != 1 or items[0]["positionId"] != fixture["positionId"]:
         raise RuntimeError("The isolated server does not contain the expected check-in")
     print("PASS HTTPS check-in stored and confirmed on screen")
+    tap("Посмотреть чекин")
+    tap("Поиск")
+    tap_after_scrolling("Synthetic Android Тёмный Ёж", width, height)
+    wait_node("Сделать чекин")
+    catalog_frame_sample(width, height)
 
 
 if __name__ == "__main__":

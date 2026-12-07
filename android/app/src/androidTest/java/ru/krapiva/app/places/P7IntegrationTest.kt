@@ -317,7 +317,7 @@ class P7IntegrationTest {
         val leftEdges = titles.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
         assertTrue("Pinned badges must follow the saved order in the profile", leftEdges.zipWithNext().all { (left, right) -> left < right })
         if (verifyStates) {
-            val image = compose.onNodeWithContentDescription("Изображение медали")
+            val image = compose.onNodeWithContentDescription("Изображение медали", useUnmergedTree = true)
             compose.waitUntil(20_000) { image.isDisplayed() }
             image.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
         }
@@ -421,6 +421,9 @@ class P7IntegrationTest {
         published.performScrollTo().assertIsDisplayed()
         TestEvidence.screenshot("p132-places-content-published-menu.png")
         compose.onNodeWithText("К заведению").performScrollTo().performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("События заведения").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("События заведения").performScrollTo().performClick()
         val venueEvent = hasText(eventName, substring = true) and hasClickAction()
         compose.waitUntil(30_000) { compose.onAllNodes(venueEvent).fetchSemanticsNodes().isNotEmpty() }
