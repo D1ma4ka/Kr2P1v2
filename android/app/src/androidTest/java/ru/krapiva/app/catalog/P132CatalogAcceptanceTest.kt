@@ -87,6 +87,7 @@ class P132CatalogAcceptanceTest {
         tap("Готово")
         compose.onNodeWithTag("nav-COLLECTION").performClick()
         compose.waitUntil(20_000) { account.state.value.screen == AccountScreen.DIARY }
+        tap("Списки")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Подборки"))
         tap("Подборки")
         tap("$collection · 1")

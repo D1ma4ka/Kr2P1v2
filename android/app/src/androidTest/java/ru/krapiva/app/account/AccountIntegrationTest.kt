@@ -315,7 +315,12 @@ class AccountIntegrationTest {
 
     private fun activate(label: String, keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?) {
         compose.runOnIdle { keyboard?.hide() }
-        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        val target = compose.onNodeWithText(label)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().size == 1 &&
+                target.performScrollTo().isDisplayed()
+        }
+        target.assertIsEnabled()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
     }
 
@@ -326,6 +331,7 @@ class AccountIntegrationTest {
     ) {
         compose.onNodeWithTag("nav-HOME").performClick()
         compose.onNodeWithTag("home-settings").assertIsDisplayed().performClick()
+        waitForScreen(model, AccountScreen.SETTINGS, 20_000)
         activate("Выйти из аккаунта", keyboard)
         waitForScreen(model, AccountScreen.LOGIN, 30_000)
         afterLogout()
