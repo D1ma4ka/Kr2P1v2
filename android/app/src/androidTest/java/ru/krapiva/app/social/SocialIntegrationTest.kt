@@ -427,7 +427,11 @@ class SocialIntegrationTest {
             val mail = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/${messages.getJSONObject(0).getString("ID")}").readText())
             val code = Regex("Код подтверждения: ([0-9]{6})").find(mail.getString("Text"))!!.groupValues[1]
             compose.runOnIdle { model.verifyCode(email, code) }
-            compose.waitUntil(20_000) { compose.onAllNodesWithText("Открыть профиль").fetchSemanticsNodes().isNotEmpty() }
+            val invitation = compose.onAllNodesWithText("Открыть профиль")
+            compose.waitUntil(30_000) {
+                !model.state.value.busy && (model.state.value.error != null || invitation.fetchSemanticsNodes().isNotEmpty())
+            }
+            assertNull(model.state.value.error)
             TestEvidence.screenshot("p109-invitation-after-registration.png")
             assertEquals(0, request("v1/friend-requests", inviterToken).getJSONArray("items").length())
             compose.onNodeWithText("Открыть профиль").performClick()

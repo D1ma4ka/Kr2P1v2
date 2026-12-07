@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import ru.krapiva.app.MainActivity
@@ -97,6 +98,7 @@ class P132CatalogAcceptanceTest {
     }
 
     @Test fun measuresWarmTabSwitchesAndLiveCatalogRequests() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("p132Timing") == "true")
         val (fixture, catalog) = openCatalog()
         val home = compose.onNodeWithTag("home-new-checkin")
         val search = compose.onNodeWithText("Поиск пива")

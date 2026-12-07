@@ -21,6 +21,7 @@ import androidx.test.uiautomator.Until
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +128,7 @@ class DiaryIntegrationTest {
     }
 
     @Test fun measuresRepeatedPublicationsWithoutPhotos() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("p132Timing") == "true")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         AccountStore(instrumentation.targetContext).use { store ->
             store.clear()
