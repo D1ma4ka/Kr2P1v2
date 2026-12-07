@@ -1,0 +1,932 @@
+{
+  "candidate": {
+    "run": 47870042954,
+    "revision": "f578d8d862349db20c7e047573a7afe49f1b4ab9",
+    "samples": [
+      [
+        1,
+        440,
+        176,
+        675,
+        214
+      ],
+      [
+        2,
+        277,
+        167,
+        743,
+        115
+      ],
+      [
+        3,
+        342,
+        192,
+        676,
+        220
+      ],
+      [
+        4,
+        259,
+        98,
+        712,
+        118
+      ],
+      [
+        5,
+        289,
+        153,
+        646,
+        222
+      ],
+      [
+        6,
+        160,
+        170,
+        717,
+        126
+      ],
+      [
+        7,
+        207,
+        181,
+        349,
+        212
+      ],
+      [
+        8,
+        307,
+        150,
+        725,
+        238
+      ],
+      [
+        9,
+        245,
+        99,
+        722,
+        202
+      ],
+      [
+        10,
+        327,
+        160,
+        712,
+        230
+      ]
+    ],
+    "diary": [
+      [
+        1,
+        793
+      ],
+      [
+        2,
+        780
+      ],
+      [
+        3,
+        748
+      ],
+      [
+        4,
+        690
+      ],
+      [
+        5,
+        649
+      ],
+      [
+        6,
+        838
+      ],
+      [
+        7,
+        704
+      ],
+      [
+        8,
+        793
+      ],
+      [
+        9,
+        757
+      ],
+      [
+        10,
+        681
+      ]
+    ],
+    "diaryStats": {
+      "p50": 752.5,
+      "p95": 838
+    },
+    "search": {
+      "p50": 712,
+      "p95": 743
+    },
+    "detail": {
+      "p50": 213,
+      "p95": 238
+    },
+    "phases": [
+      {
+        "i": 1,
+        "debounceToRequest": 372,
+        "network": 39,
+        "parse": 1,
+        "repositoryAfterDecode": 71,
+        "model": 485,
+        "firstCardAfterModel": 389,
+        "visible": 1291,
+        "savedHistoryAfterModel": 118,
+        "cacheSavedAfterModel": 140
+      },
+      {
+        "i": 2,
+        "debounceToRequest": 317,
+        "network": 43,
+        "parse": 0,
+        "repositoryAfterDecode": 77,
+        "model": 437,
+        "firstCardAfterModel": 516,
+        "visible": 1342,
+        "savedHistoryAfterModel": 91,
+        "cacheSavedAfterModel": 150
+      },
+      {
+        "i": 3,
+        "debounceToRequest": 384,
+        "network": 56,
+        "parse": 0,
+        "repositoryAfterDecode": 43,
+        "model": 484,
+        "firstCardAfterModel": 492,
+        "visible": 1357,
+        "savedHistoryAfterModel": 108,
+        "cacheSavedAfterModel": 115
+      },
+      {
+        "i": 4,
+        "debounceToRequest": 358,
+        "network": 148,
+        "parse": 3,
+        "repositoryAfterDecode": 10,
+        "model": 519,
+        "firstCardAfterModel": 429,
+        "visible": 1325,
+        "savedHistoryAfterModel": 102,
+        "cacheSavedAfterModel": 138
+      },
+      {
+        "i": 5,
+        "debounceToRequest": 342,
+        "network": 97,
+        "parse": 1,
+        "repositoryAfterDecode": 1,
+        "model": 441,
+        "firstCardAfterModel": 437,
+        "visible": 1260,
+        "savedHistoryAfterModel": 100,
+        "cacheSavedAfterModel": 162
+      },
+      {
+        "i": 6,
+        "debounceToRequest": 119,
+        "network": 525,
+        "parse": 1,
+        "repositoryAfterDecode": 58,
+        "model": 708,
+        "firstCardAfterModel": 150,
+        "visible": 1165,
+        "savedHistoryAfterModel": 307,
+        "cacheSavedAfterModel": 337
+      },
+      {
+        "i": 7,
+        "debounceToRequest": 138,
+        "network": 91,
+        "parse": 0,
+        "repositoryAfterDecode": 10,
+        "model": 239,
+        "firstCardAfterModel": 85,
+        "visible": 686,
+        "savedHistoryAfterModel": 355,
+        "cacheSavedAfterModel": 473
+      },
+      {
+        "i": 8,
+        "debounceToRequest": 429,
+        "network": 71,
+        "parse": 11,
+        "repositoryAfterDecode": 30,
+        "model": 542,
+        "firstCardAfterModel": 371,
+        "visible": 1252,
+        "savedHistoryAfterModel": 57,
+        "cacheSavedAfterModel": 99
+      },
+      {
+        "i": 9,
+        "debounceToRequest": 372,
+        "network": 128,
+        "parse": 3,
+        "repositoryAfterDecode": 31,
+        "model": 535,
+        "firstCardAfterModel": 355,
+        "visible": 1356,
+        "savedHistoryAfterModel": 90,
+        "cacheSavedAfterModel": 122
+      },
+      {
+        "i": 10,
+        "debounceToRequest": 338,
+        "network": 32,
+        "parse": 0,
+        "repositoryAfterDecode": 102,
+        "model": 473,
+        "firstCardAfterModel": 429,
+        "visible": 1276,
+        "savedHistoryAfterModel": 108,
+        "cacheSavedAfterModel": 131
+      }
+    ],
+    "phaseStats": {
+      "debounceToRequest": {
+        "p50": 350,
+        "p95": 429
+      },
+      "network": {
+        "p50": 81,
+        "p95": 525
+      },
+      "parse": {
+        "p50": 1,
+        "p95": 11
+      },
+      "repositoryAfterDecode": {
+        "p50": 37,
+        "p95": 102
+      },
+      "model": {
+        "p50": 484.5,
+        "p95": 708
+      },
+      "firstCardAfterModel": {
+        "p50": 409,
+        "p95": 516
+      },
+      "visible": {
+        "p50": 1283.5,
+        "p95": 1357
+      },
+      "savedHistoryAfterModel": {
+        "p50": 105,
+        "p95": 355
+      },
+      "cacheSavedAfterModel": {
+        "p50": 139,
+        "p95": 473
+      }
+    }
+  },
+  "search300": {
+    "run": 47868534066,
+    "revision": "6fca888f558ba09538541e8fa7ae589f3d917b80",
+    "samples": [
+      [
+        1,
+        381,
+        150,
+        663,
+        134
+      ],
+      [
+        2,
+        252,
+        114,
+        698,
+        335
+      ],
+      [
+        3,
+        198,
+        112,
+        659,
+        179
+      ],
+      [
+        4,
+        277,
+        123,
+        460,
+        128
+      ],
+      [
+        5,
+        281,
+        105,
+        690,
+        84
+      ],
+      [
+        6,
+        183,
+        94,
+        1044,
+        277
+      ],
+      [
+        7,
+        288,
+        95,
+        562,
+        136
+      ],
+      [
+        8,
+        196,
+        167,
+        593,
+        84
+      ],
+      [
+        9,
+        248,
+        133,
+        731,
+        167
+      ],
+      [
+        10,
+        246,
+        86,
+        613,
+        215
+      ]
+    ],
+    "diary": [
+      [
+        1,
+        766
+      ],
+      [
+        2,
+        623
+      ],
+      [
+        3,
+        731
+      ],
+      [
+        4,
+        716
+      ],
+      [
+        5,
+        547
+      ],
+      [
+        6,
+        515
+      ],
+      [
+        7,
+        629
+      ],
+      [
+        8,
+        772
+      ],
+      [
+        9,
+        641
+      ],
+      [
+        10,
+        478
+      ]
+    ],
+    "diaryStats": {
+      "p50": 635,
+      "p95": 772
+    },
+    "search": {
+      "p50": 661,
+      "p95": 1044
+    },
+    "detail": {
+      "p50": 151.5,
+      "p95": 335
+    },
+    "phases": [
+      {
+        "i": 1,
+        "debounceToRequest": 336,
+        "network": 109,
+        "parse": 0,
+        "repositoryAfterDecode": 41,
+        "model": 486,
+        "firstCardAfterModel": 454,
+        "visible": 1283,
+        "savedHistoryAfterModel": 87,
+        "cacheSavedAfterModel": 103
+      },
+      {
+        "i": 2,
+        "debounceToRequest": 368,
+        "network": 19,
+        "parse": 0,
+        "repositoryAfterDecode": 75,
+        "model": 471,
+        "firstCardAfterModel": 440,
+        "visible": 1260,
+        "savedHistoryAfterModel": 130,
+        "cacheSavedAfterModel": 160
+      },
+      {
+        "i": 3,
+        "debounceToRequest": 381,
+        "network": 42,
+        "parse": 5,
+        "repositoryAfterDecode": 46,
+        "model": 476,
+        "firstCardAfterModel": 398,
+        "visible": 1190,
+        "savedHistoryAfterModel": 83,
+        "cacheSavedAfterModel": 102
+      },
+      {
+        "i": 4,
+        "debounceToRequest": 231,
+        "network": 75,
+        "parse": 17,
+        "repositoryAfterDecode": 127,
+        "model": 450,
+        "firstCardAfterModel": 206,
+        "visible": 947,
+        "savedHistoryAfterModel": 265,
+        "cacheSavedAfterModel": 394
+      },
+      {
+        "i": 5,
+        "debounceToRequest": 337,
+        "network": 76,
+        "parse": 0,
+        "repositoryAfterDecode": 78,
+        "model": 498,
+        "firstCardAfterModel": 396,
+        "visible": 1355,
+        "savedHistoryAfterModel": 128,
+        "cacheSavedAfterModel": 150
+      },
+      {
+        "i": 6,
+        "debounceToRequest": 372,
+        "network": 562,
+        "parse": 26,
+        "repositoryAfterDecode": 36,
+        "model": 996,
+        "firstCardAfterModel": 26,
+        "visible": 1262,
+        "savedHistoryAfterModel": 133,
+        "cacheSavedAfterModel": 180
+      },
+      {
+        "i": 7,
+        "debounceToRequest": 300,
+        "network": 17,
+        "parse": 0,
+        "repositoryAfterDecode": 60,
+        "model": 378,
+        "firstCardAfterModel": 418,
+        "visible": 1183,
+        "savedHistoryAfterModel": 87,
+        "cacheSavedAfterModel": 108
+      },
+      {
+        "i": 8,
+        "debounceToRequest": 381,
+        "network": 25,
+        "parse": 0,
+        "repositoryAfterDecode": 58,
+        "model": 467,
+        "firstCardAfterModel": 296,
+        "visible": 1189,
+        "savedHistoryAfterModel": 123,
+        "cacheSavedAfterModel": 185
+      },
+      {
+        "i": 9,
+        "debounceToRequest": 365,
+        "network": 48,
+        "parse": 0,
+        "repositoryAfterDecode": 72,
+        "model": 485,
+        "firstCardAfterModel": 542,
+        "visible": 1382,
+        "savedHistoryAfterModel": 134,
+        "cacheSavedAfterModel": 201
+      },
+      {
+        "i": 10,
+        "debounceToRequest": 359,
+        "network": 23,
+        "parse": 0,
+        "repositoryAfterDecode": 59,
+        "model": 441,
+        "firstCardAfterModel": 402,
+        "visible": 1130,
+        "savedHistoryAfterModel": 134,
+        "cacheSavedAfterModel": 158
+      }
+    ],
+    "phaseStats": {
+      "debounceToRequest": {
+        "p50": 362,
+        "p95": 381
+      },
+      "network": {
+        "p50": 45,
+        "p95": 562
+      },
+      "parse": {
+        "p50": 0,
+        "p95": 26
+      },
+      "repositoryAfterDecode": {
+        "p50": 59.5,
+        "p95": 127
+      },
+      "model": {
+        "p50": 473.5,
+        "p95": 996
+      },
+      "firstCardAfterModel": {
+        "p50": 400,
+        "p95": 542
+      },
+      "visible": {
+        "p50": 1225,
+        "p95": 1382
+      },
+      "savedHistoryAfterModel": {
+        "p50": 129,
+        "p95": 265
+      },
+      "cacheSavedAfterModel": {
+        "p50": 159,
+        "p95": 394
+      }
+    }
+  },
+  "android_with_optimized_backend": {
+    "revision": "494c819",
+    "run": 47873546354,
+    "job": 146819242543,
+    "columns": [
+      "sample",
+      "catalog_to_home_ms",
+      "home_to_catalog_ms",
+      "ime_to_results_ms",
+      "position_to_cta_ms"
+    ],
+    "samples": [
+      [
+        1,
+        354,
+        167,
+        709,
+        114
+      ],
+      [
+        2,
+        279,
+        129,
+        562,
+        379
+      ],
+      [
+        3,
+        295,
+        154,
+        628,
+        233
+      ],
+      [
+        4,
+        269,
+        242,
+        717,
+        289
+      ],
+      [
+        5,
+        271,
+        143,
+        631,
+        173
+      ],
+      [
+        6,
+        191,
+        164,
+        977,
+        164
+      ],
+      [
+        7,
+        298,
+        113,
+        625,
+        147
+      ],
+      [
+        8,
+        184,
+        117,
+        584,
+        101
+      ],
+      [
+        9,
+        300,
+        132,
+        659,
+        100
+      ],
+      [
+        10,
+        209,
+        164,
+        678,
+        110
+      ]
+    ],
+    "diary": [
+      [
+        1,
+        693
+      ],
+      [
+        2,
+        843
+      ],
+      [
+        3,
+        736
+      ],
+      [
+        4,
+        707
+      ],
+      [
+        5,
+        780
+      ],
+      [
+        6,
+        643
+      ],
+      [
+        7,
+        735
+      ],
+      [
+        8,
+        727
+      ],
+      [
+        9,
+        627
+      ],
+      [
+        10,
+        843
+      ]
+    ],
+    "perSample": [
+      {
+        "id": 1,
+        "start_ms": 51037,
+        "markers": {
+          "test_ime_start_1": 0,
+          "request": 388,
+          "response_bytes": 424,
+          "decoded": 425,
+          "repository_ready": 456,
+          "results_ready": 456,
+          "history_saved": 605,
+          "cache_saved": 640,
+          "submit": 707,
+          "test_ime_end_1": 709,
+          "test_result_visible_1": 1360
+        },
+        "first_placement_after_result_ms": 1010
+      },
+      {
+        "id": 2,
+        "start_ms": 53285,
+        "markers": {
+          "test_ime_start_2": 0,
+          "request": 370,
+          "response_bytes": 396,
+          "decoded": 397,
+          "repository_ready": 400,
+          "results_ready": 400,
+          "history_saved": 447,
+          "cache_saved": 529,
+          "submit": 560,
+          "test_ime_end_2": 562,
+          "test_result_visible_2": 1171
+        },
+        "first_placement_after_result_ms": 760
+      },
+      {
+        "id": 3,
+        "start_ms": 55539,
+        "markers": {
+          "test_ime_start_3": 0,
+          "request": 381,
+          "response_bytes": 434,
+          "decoded": 435,
+          "repository_ready": 468,
+          "results_ready": 469,
+          "submit": 626,
+          "test_ime_end_3": 628,
+          "history_saved": 799,
+          "cache_saved": 871,
+          "test_result_visible_3": 1338
+        },
+        "first_placement_after_result_ms": 920
+      },
+      {
+        "id": 4,
+        "start_ms": 57964,
+        "markers": {
+          "test_ime_start_4": 0,
+          "request": 364,
+          "response_bytes": 402,
+          "decoded": 402,
+          "repository_ready": 486,
+          "results_ready": 486,
+          "history_saved": 633,
+          "cache_saved": 657,
+          "submit": 716,
+          "test_ime_end_4": 717,
+          "test_result_visible_4": 1278
+        },
+        "first_placement_after_result_ms": 994
+      },
+      {
+        "id": 5,
+        "start_ms": 60208,
+        "markers": {
+          "test_ime_start_5": 0,
+          "request": 361,
+          "response_bytes": 383,
+          "decoded": 383,
+          "repository_ready": 490,
+          "results_ready": 495,
+          "history_saved": 590,
+          "cache_saved": 599,
+          "submit": 629,
+          "test_ime_end_5": 631,
+          "test_result_visible_5": 1237
+        },
+        "first_placement_after_result_ms": 854
+      },
+      {
+        "id": 6,
+        "start_ms": 79134,
+        "markers": {
+          "test_ime_start_6": 0,
+          "request": 343,
+          "submit": 620,
+          "test_ime_end_6": 622,
+          "response_bytes": 784,
+          "decoded": 785,
+          "repository_ready": 862,
+          "results_ready": 862,
+          "history_saved": 1108,
+          "cache_saved": 1134,
+          "test_result_visible_6": 1243
+        },
+        "first_placement_after_result_ms": 967
+      },
+      {
+        "id": 7,
+        "start_ms": 81244,
+        "markers": {
+          "test_ime_start_7": 0,
+          "request": 368,
+          "response_bytes": 403,
+          "decoded": 403,
+          "repository_ready": 440,
+          "results_ready": 441,
+          "history_saved": 581,
+          "cache_saved": 589,
+          "submit": 623,
+          "test_ime_end_7": 625,
+          "test_result_visible_7": 1169
+        },
+        "first_placement_after_result_ms": 832
+      },
+      {
+        "id": 8,
+        "start_ms": 83146,
+        "markers": {
+          "test_ime_start_8": 0,
+          "request": 318,
+          "response_bytes": 342,
+          "decoded": 342,
+          "repository_ready": 358,
+          "results_ready": 358,
+          "history_saved": 505,
+          "submit": 579,
+          "test_ime_end_8": 584,
+          "cache_saved": 588,
+          "test_result_visible_8": 1181
+        },
+        "first_placement_after_result_ms": 804
+      },
+      {
+        "id": 9,
+        "start_ms": 85170,
+        "markers": {
+          "test_ime_start_9": 0,
+          "request": 360,
+          "response_bytes": 462,
+          "decoded": 463,
+          "repository_ready": 493,
+          "results_ready": 494,
+          "history_saved": 584,
+          "cache_saved": 592,
+          "submit": 657,
+          "test_ime_end_9": 659,
+          "test_result_visible_9": 1257
+        },
+        "first_placement_after_result_ms": 907
+      },
+      {
+        "id": 10,
+        "start_ms": 87134,
+        "markers": {
+          "test_ime_start_10": 0,
+          "request": 368,
+          "response_bytes": 499,
+          "decoded": 499,
+          "repository_ready": 501,
+          "results_ready": 502,
+          "history_saved": 603,
+          "cache_saved": 613,
+          "submit": 676,
+          "test_ime_end_10": 678,
+          "test_result_visible_10": 1250
+        },
+        "first_placement_after_result_ms": 833
+      }
+    ],
+    "summary": {
+      "home_to_catalog_ms": {
+        "n": 10,
+        "median": 148.5,
+        "p95": 242
+      },
+      "catalog_to_home_ms": {
+        "n": 10,
+        "median": 275,
+        "p95": 354
+      },
+      "ime_to_model_check_ms": {
+        "n": 10,
+        "median": 645,
+        "p95": 977
+      },
+      "ime_to_results_ready_mark_ms": {
+        "n": 10,
+        "median": 477.5,
+        "p95": 862
+      },
+      "ime_to_result_component_placed_ms": {
+        "n": 10,
+        "median": 880.5,
+        "p95": 1010
+      },
+      "ime_to_result_visible_after_test_scroll_ms": {
+        "n": 10,
+        "median": 1246.5,
+        "p95": 1360
+      },
+      "position_to_cta_ms": {
+        "n": 10,
+        "median": 155.5,
+        "p95": 379
+      },
+      "checkin_confirmation_to_screen_ms": {
+        "n": 10,
+        "median": 731,
+        "p95": 843
+      }
+    }
+  }
+}

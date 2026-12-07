@@ -1,0 +1,18 @@
+[
+  {
+    "path": "KraPivaP3/p132-home-loading-motion-disabled.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "7d1085e2ab701e84eb59c4bf7e306becc0f4083c721c92e65f5e71e8f04e74a3"
+  },
+  {
+    "path": "KraPivaP3/p132-home-ready-motion-disabled.png",
+    "dimensions": [
+      1080,
+      1920
+    ],
+    "sha256": "8bfec0021c6d9a02e7eda4c51339fd968ad5f1b87f63d582334183911e107fc8"
+  }
+]

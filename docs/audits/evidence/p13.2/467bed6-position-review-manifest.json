@@ -1,0 +1,26 @@
+[
+  {
+    "path": "KraPivaP3/p132-position-personal-review.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "f78f1d776815d9529d53e65da57a8c3ec006206362d0d2b79f9322136dbd475e"
+  },
+  {
+    "path": "KraPivaP3/p132-position-rated-dark.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "d09e8197157df9a9208f015c05de66fbf7eaeeb84694fe1cd1143d9af54f2284"
+  },
+  {
+    "path": "KraPivaP3/p132-position-rated-light.png",
+    "dimensions": [
+      640,
+      1280
+    ],
+    "sha256": "adad1ddfb89b5e644ec15136fdfb88f542ea746eebea4f4a64e488bc39670b66"
+  }
+]

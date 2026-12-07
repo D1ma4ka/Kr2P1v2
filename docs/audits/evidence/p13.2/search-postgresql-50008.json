@@ -1,0 +1,1216 @@
+{
+  "selectiveBefore": {
+    "node": "v24.22.1",
+    "postgres": "17.7 (Debian 17.7-3.pgdg12+1)",
+    "positions": 50008,
+    "query": "тёмный ёж",
+    "warmup": 5,
+    "intervalMs": 550,
+    "samples": [
+      {
+        "httpMs": 362.1076889999995,
+        "fastifyMs": 355.61096200000065,
+        "sqlMs": 348.85286300000007,
+        "jsonAndHooksMs": 0.28870499999993626
+      },
+      {
+        "httpMs": 346.8303589999996,
+        "fastifyMs": 344.675123,
+        "sqlMs": 340.39614100000017,
+        "jsonAndHooksMs": 0.1535410000005868
+      },
+      {
+        "httpMs": 345.07856600000014,
+        "fastifyMs": 338.9226540000009,
+        "sqlMs": 333.46688500000073,
+        "jsonAndHooksMs": 0.3382500000006985
+      },
+      {
+        "httpMs": 340.11941600000137,
+        "fastifyMs": 337.27899700000125,
+        "sqlMs": 332.7625530000005,
+        "jsonAndHooksMs": 0.6371390000003885
+      },
+      {
+        "httpMs": 332.0106199999991,
+        "fastifyMs": 330.5832389999996,
+        "sqlMs": 326.8070609999995,
+        "jsonAndHooksMs": 0.21560500000123284
+      },
+      {
+        "httpMs": 346.02722299999914,
+        "fastifyMs": 344.65203199999996,
+        "sqlMs": 338.26415700000143,
+        "jsonAndHooksMs": 0.15105799999946612
+      },
+      {
+        "httpMs": 370.3369220000004,
+        "fastifyMs": 367.72014800000034,
+        "sqlMs": 362.4657329999991,
+        "jsonAndHooksMs": 0.8960800000004383
+      },
+      {
+        "httpMs": 344.9108300000007,
+        "fastifyMs": 343.05189900000005,
+        "sqlMs": 338.6877050000003,
+        "jsonAndHooksMs": 0.15466299999934563
+      },
+      {
+        "httpMs": 344.58779499999946,
+        "fastifyMs": 343.0576199999996,
+        "sqlMs": 339.5479629999991,
+        "jsonAndHooksMs": 0.1911679999993794
+      },
+      {
+        "httpMs": 391.30417900000066,
+        "fastifyMs": 373.73629299999993,
+        "sqlMs": 357.285989,
+        "jsonAndHooksMs": 1.8005520000006072
+      },
+      {
+        "httpMs": 340.1670319999994,
+        "fastifyMs": 338.77146900000116,
+        "sqlMs": 333.84259399999974,
+        "jsonAndHooksMs": 0.15040699999917706
+      },
+      {
+        "httpMs": 391.1576609999993,
+        "fastifyMs": 372.23654499999975,
+        "sqlMs": 356.0801270000011,
+        "jsonAndHooksMs": 1.222101000003022
+      },
+      {
+        "httpMs": 357.08997199999794,
+        "fastifyMs": 355.6891429999996,
+        "sqlMs": 351.1750720000018,
+        "jsonAndHooksMs": 0.18483799999739858
+      },
+      {
+        "httpMs": 346.71355100000073,
+        "fastifyMs": 345.22397700000147,
+        "sqlMs": 341.4819900000002,
+        "jsonAndHooksMs": 0.1731099999997241
+      },
+      {
+        "httpMs": 344.6770780000006,
+        "fastifyMs": 343.4394339999999,
+        "sqlMs": 339.7763049999994,
+        "jsonAndHooksMs": 0.12839299999905052
+      },
+      {
+        "httpMs": 344.4203610000004,
+        "fastifyMs": 343.2163870000004,
+        "sqlMs": 338.9955990000017,
+        "jsonAndHooksMs": 0.12470699999903445
+      },
+      {
+        "httpMs": 332.60705999999846,
+        "fastifyMs": 331.2053080000005,
+        "sqlMs": 327.28913900000043,
+        "jsonAndHooksMs": 0.2317799999982526
+      },
+      {
+        "httpMs": 377.6286340000006,
+        "fastifyMs": 372.56858099999954,
+        "sqlMs": 362.5462129999978,
+        "jsonAndHooksMs": 3.193460000002233
+      },
+      {
+        "httpMs": 350.67765099999815,
+        "fastifyMs": 347.42667300000176,
+        "sqlMs": 339.9044020000001,
+        "jsonAndHooksMs": 0.2501169999995909
+      },
+      {
+        "httpMs": 330.7057859999986,
+        "fastifyMs": 329.4350720000002,
+        "sqlMs": 326.15653199999724,
+        "jsonAndHooksMs": 0.10732199999984005
+      },
+      {
+        "httpMs": 381.846290999998,
+        "fastifyMs": 363.99208499999804,
+        "sqlMs": 340.78824800000075,
+        "jsonAndHooksMs": 0.9873879999977362
+      },
+      {
+        "httpMs": 329.8242500000015,
+        "fastifyMs": 328.59135199999946,
+        "sqlMs": 325.031339000001,
+        "jsonAndHooksMs": 0.11367100000279606
+      },
+      {
+        "httpMs": 337.82573200000115,
+        "fastifyMs": 336.5006450000001,
+        "sqlMs": 331.5393409999997,
+        "jsonAndHooksMs": 0.10816300000078627
+      },
+      {
+        "httpMs": 394.09565000000293,
+        "fastifyMs": 373.89743400000225,
+        "sqlMs": 355.6613529999995,
+        "jsonAndHooksMs": 1.1458559999991849
+      },
+      {
+        "httpMs": 334.99773500000083,
+        "fastifyMs": 333.57505200000014,
+        "sqlMs": 328.4884699999966,
+        "jsonAndHooksMs": 0.17413200000009965
+      },
+      {
+        "httpMs": 341.68148900000233,
+        "fastifyMs": 334.65718800000104,
+        "sqlMs": 327.3076170000022,
+        "jsonAndHooksMs": 0.17438299999776063
+      },
+      {
+        "httpMs": 331.07185000000027,
+        "fastifyMs": 329.83503700000074,
+        "sqlMs": 325.5334320000002,
+        "jsonAndHooksMs": 0.11235899999883259
+      },
+      {
+        "httpMs": 340.5685270000031,
+        "fastifyMs": 338.82060400000046,
+        "sqlMs": 334.5648930000025,
+        "jsonAndHooksMs": 0.32464899999831687
+      },
+      {
+        "httpMs": 335.83294600000227,
+        "fastifyMs": 334.3156999999992,
+        "sqlMs": 331.13898399999744,
+        "jsonAndHooksMs": 0.1581980000009935
+      },
+      {
+        "httpMs": 333.03307499999937,
+        "fastifyMs": 331.731703999998,
+        "sqlMs": 327.69717700000183,
+        "jsonAndHooksMs": 0.10468799999944167
+      }
+    ],
+    "plan": {
+      "planningMs": 1.843,
+      "executionMs": 327.609,
+      "nodes": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.508
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.505
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.497
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.48
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.474
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.467
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.458
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "catalog_search",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 327.445,
+          "Rows Removed by Filter": 50007
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_positions",
+          "Index Name": "beer_positions_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.009
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_releases",
+          "Index Name": "beer_releases_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.007
+        },
+        {
+          "Node Type": "Materialize",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.005
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "breweries",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.002
+        },
+        {
+          "Node Type": "Materialize",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.004
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "styles",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.003
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "media_assets",
+          "Actual Rows": 0,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.001
+        }
+      ]
+    }
+  },
+  "selectiveAfter": {
+    "node": "v24.22.1",
+    "postgres": "17.7 (Debian 17.7-3.pgdg12+1)",
+    "positions": 50008,
+    "query": "тёмный ёж",
+    "warmup": 5,
+    "intervalMs": 550,
+    "samples": [
+      {
+        "httpMs": 8.7149500000005,
+        "fastifyMs": 5.910595000000285,
+        "sqlMs": 2.2068749999998545,
+        "jsonAndHooksMs": 0.13205900000048132
+      },
+      {
+        "httpMs": 7.753772000000026,
+        "fastifyMs": 6.144197000000531,
+        "sqlMs": 2.280826000000161,
+        "jsonAndHooksMs": 0.13438200000018696
+      },
+      {
+        "httpMs": 36.96856200000002,
+        "fastifyMs": 19.64289600000029,
+        "sqlMs": 5.005380999999943,
+        "jsonAndHooksMs": 2.5670280000003913
+      },
+      {
+        "httpMs": 10.813873000000058,
+        "fastifyMs": 8.506295000000136,
+        "sqlMs": 2.3640320000004067,
+        "jsonAndHooksMs": 2.1906699999999546
+      },
+      {
+        "httpMs": 7.663180000000466,
+        "fastifyMs": 6.19896400000016,
+        "sqlMs": 2.1920829999999114,
+        "jsonAndHooksMs": 0.16681200000039098
+      },
+      {
+        "httpMs": 7.558804000000237,
+        "fastifyMs": 6.170162000000346,
+        "sqlMs": 2.4129549999997835,
+        "jsonAndHooksMs": 0.15044599999964703
+      },
+      {
+        "httpMs": 39.62029299999995,
+        "fastifyMs": 22.719951000000037,
+        "sqlMs": 5.483431000000564,
+        "jsonAndHooksMs": 1.7505369999998948
+      },
+      {
+        "httpMs": 11.424031999999897,
+        "fastifyMs": 10.065515000000232,
+        "sqlMs": 2.5617389999997613,
+        "jsonAndHooksMs": 0.1296650000003865
+      },
+      {
+        "httpMs": 9.546293000001242,
+        "fastifyMs": 7.99815099999978,
+        "sqlMs": 2.5148099999987608,
+        "jsonAndHooksMs": 0.13769700000011653
+      },
+      {
+        "httpMs": 41.95756500000061,
+        "fastifyMs": 21.143416000000798,
+        "sqlMs": 5.33398600000146,
+        "jsonAndHooksMs": 1.7038269999993645
+      },
+      {
+        "httpMs": 8.323640999999043,
+        "fastifyMs": 6.625862999999299,
+        "sqlMs": 2.401759000000311,
+        "jsonAndHooksMs": 0.13230900000053225
+      },
+      {
+        "httpMs": 7.562003000000914,
+        "fastifyMs": 6.293342000000848,
+        "sqlMs": 2.498875000001135,
+        "jsonAndHooksMs": 0.23256000000037602
+      },
+      {
+        "httpMs": 7.416352999998708,
+        "fastifyMs": 6.250706999999238,
+        "sqlMs": 2.339734999999564,
+        "jsonAndHooksMs": 0.2517490000009275
+      },
+      {
+        "httpMs": 9.462636000000202,
+        "fastifyMs": 6.583979999999428,
+        "sqlMs": 2.6006280000001425,
+        "jsonAndHooksMs": 0.2603529999996681
+      },
+      {
+        "httpMs": 16.248451000001296,
+        "fastifyMs": 14.82507699999951,
+        "sqlMs": 11.531984999999622,
+        "jsonAndHooksMs": 0.12821299999995972
+      },
+      {
+        "httpMs": 6.557869999998729,
+        "fastifyMs": 5.389320000000225,
+        "sqlMs": 2.144680999999764,
+        "jsonAndHooksMs": 0.1623650000001362
+      },
+      {
+        "httpMs": 6.777540999999474,
+        "fastifyMs": 5.477652999999918,
+        "sqlMs": 2.121526000000813,
+        "jsonAndHooksMs": 0.21585500000037428
+      },
+      {
+        "httpMs": 14.524723999998969,
+        "fastifyMs": 9.410547999999835,
+        "sqlMs": 3.6502089999994496,
+        "jsonAndHooksMs": 0.39088899999842397
+      },
+      {
+        "httpMs": 7.053718000001027,
+        "fastifyMs": 5.863503999999011,
+        "sqlMs": 2.652145999998538,
+        "jsonAndHooksMs": 0.11222900000029767
+      },
+      {
+        "httpMs": 6.896280000000843,
+        "fastifyMs": 5.666006999999809,
+        "sqlMs": 2.533437000000049,
+        "jsonAndHooksMs": 0.09718599999905564
+      },
+      {
+        "httpMs": 6.133170000000973,
+        "fastifyMs": 4.946472999999969,
+        "sqlMs": 2.082287000001088,
+        "jsonAndHooksMs": 0.0937210000010964
+      },
+      {
+        "httpMs": 6.575317999999243,
+        "fastifyMs": 5.33614099999977,
+        "sqlMs": 2.1330440000001545,
+        "jsonAndHooksMs": 0.0954939999992348
+      },
+      {
+        "httpMs": 19.15480000000025,
+        "fastifyMs": 10.380950999999186,
+        "sqlMs": 3.5351970000010624,
+        "jsonAndHooksMs": 0.4791320000003907
+      },
+      {
+        "httpMs": 7.8216839999986405,
+        "fastifyMs": 6.460433999996894,
+        "sqlMs": 2.3143869999985327,
+        "jsonAndHooksMs": 0.10022100000060163
+      },
+      {
+        "httpMs": 8.376690000000963,
+        "fastifyMs": 6.945284000001266,
+        "sqlMs": 2.7475699999995413,
+        "jsonAndHooksMs": 0.1018739999999525
+      },
+      {
+        "httpMs": 6.551239999997051,
+        "fastifyMs": 5.470042000000831,
+        "sqlMs": 2.4981640000005427,
+        "jsonAndHooksMs": 0.10301500000059605
+      },
+      {
+        "httpMs": 24.40257600000041,
+        "fastifyMs": 15.320251999997708,
+        "sqlMs": 3.89531899999929,
+        "jsonAndHooksMs": 0.7896500000024389
+      },
+      {
+        "httpMs": 6.407403000001068,
+        "fastifyMs": 5.216229000001476,
+        "sqlMs": 2.1675949999989825,
+        "jsonAndHooksMs": 0.1007820000013453
+      },
+      {
+        "httpMs": 7.716415999999299,
+        "fastifyMs": 5.92472700000144,
+        "sqlMs": 2.1956280000013066,
+        "jsonAndHooksMs": 0.2919590000019525
+      },
+      {
+        "httpMs": 40.93622700000196,
+        "fastifyMs": 34.60156300000017,
+        "sqlMs": 6.1749239999990095,
+        "jsonAndHooksMs": 1.9304379999994126
+      }
+    ],
+    "plan": {
+      "planningMs": 3.708,
+      "executionMs": 0.585,
+      "nodes": [
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.398
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.378
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.332
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.292
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.21
+        },
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.197
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.196
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "catalog_search",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.154,
+          "Rows Removed by Filter": 0
+        },
+        {
+          "Node Type": "BitmapOr",
+          "Actual Rows": 0,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.14
+        },
+        {
+          "Node Type": "BitmapOr",
+          "Actual Rows": 0,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.136
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "catalog_search_words",
+          "Actual Rows": 2,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.076
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "catalog_search_words",
+          "Actual Rows": 2,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.035
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "catalog_search_words",
+          "Actual Rows": 0,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.003
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_positions",
+          "Index Name": "beer_positions_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.011
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_releases",
+          "Index Name": "beer_releases_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.08
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.039
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "breweries",
+          "Index Name": "breweries_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.037
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.045
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "styles",
+          "Index Name": "styles_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.044
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "media_assets",
+          "Actual Rows": 0,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.003
+        }
+      ]
+    }
+  },
+  "broadBefore": {
+    "node": "v24.22.1",
+    "postgres": "17.7 (Debian 17.7-3.pgdg12+1)",
+    "positions": 50008,
+    "query": "P13.2 Synthetic Stout",
+    "warmup": 5,
+    "intervalMs": 550,
+    "samples": [
+      {
+        "httpMs": 12.942305999999917,
+        "fastifyMs": 9.477867000000515,
+        "sqlMs": 5.168044999999438,
+        "jsonAndHooksMs": 0.48611299999993207
+      },
+      {
+        "httpMs": 11.356105999999272,
+        "fastifyMs": 9.160557999999583,
+        "sqlMs": 5.318301000000247,
+        "jsonAndHooksMs": 0.2760760000001028
+      },
+      {
+        "httpMs": 29.22276199999942,
+        "fastifyMs": 16.919417000000067,
+        "sqlMs": 6.773143999999775,
+        "jsonAndHooksMs": 1.5293330000004062
+      },
+      {
+        "httpMs": 12.238761000000522,
+        "fastifyMs": 9.955942999999934,
+        "sqlMs": 5.5676170000006096,
+        "jsonAndHooksMs": 0.409987000000001
+      },
+      {
+        "httpMs": 12.162697000000662,
+        "fastifyMs": 10.486611999999695,
+        "sqlMs": 6.213644999999815,
+        "jsonAndHooksMs": 0.37840999999934866
+      },
+      {
+        "httpMs": 18.380043000000114,
+        "fastifyMs": 12.992787000000135,
+        "sqlMs": 6.440411999999924,
+        "jsonAndHooksMs": 0.5242800000005445
+      },
+      {
+        "httpMs": 11.596226999999999,
+        "fastifyMs": 10.294996999999967,
+        "sqlMs": 5.827849000000242,
+        "jsonAndHooksMs": 0.2946940000001632
+      },
+      {
+        "httpMs": 11.444999999999709,
+        "fastifyMs": 10.129648000000088,
+        "sqlMs": 5.460715999999593,
+        "jsonAndHooksMs": 0.24896500000068045
+      },
+      {
+        "httpMs": 10.050420000001395,
+        "fastifyMs": 8.67890399999851,
+        "sqlMs": 5.161375000001499,
+        "jsonAndHooksMs": 0.2910780000001978
+      },
+      {
+        "httpMs": 14.921839000000546,
+        "fastifyMs": 11.18806399999994,
+        "sqlMs": 5.526325000000725,
+        "jsonAndHooksMs": 0.4358360000005632
+      },
+      {
+        "httpMs": 10.540618000000904,
+        "fastifyMs": 9.19535199999882,
+        "sqlMs": 5.146463000000949,
+        "jsonAndHooksMs": 0.25209999999970023
+      },
+      {
+        "httpMs": 11.718972999999096,
+        "fastifyMs": 10.295489000000089,
+        "sqlMs": 5.935069999999541,
+        "jsonAndHooksMs": 0.4211649999997462
+      },
+      {
+        "httpMs": 19.455035000000862,
+        "fastifyMs": 16.328314999998838,
+        "sqlMs": 11.302976000000854,
+        "jsonAndHooksMs": 0.49287200000071607
+      },
+      {
+        "httpMs": 12.019814999999653,
+        "fastifyMs": 9.429552999999942,
+        "sqlMs": 5.018458999998984,
+        "jsonAndHooksMs": 0.43187099999886414
+      },
+      {
+        "httpMs": 10.348798999999417,
+        "fastifyMs": 8.996060999999827,
+        "sqlMs": 5.143036999999822,
+        "jsonAndHooksMs": 0.23725699999886274
+      },
+      {
+        "httpMs": 10.82760000000053,
+        "fastifyMs": 9.47468200000003,
+        "sqlMs": 5.895559999999023,
+        "jsonAndHooksMs": 0.3015140000006795
+      },
+      {
+        "httpMs": 48.57543000000078,
+        "fastifyMs": 28.977629999999408,
+        "sqlMs": 10.26919799999996,
+        "jsonAndHooksMs": 1.8598320000000967
+      },
+      {
+        "httpMs": 11.844568999998955,
+        "fastifyMs": 9.471788999999262,
+        "sqlMs": 4.974184000000605,
+        "jsonAndHooksMs": 1.0567520000004151
+      },
+      {
+        "httpMs": 11.96489400000064,
+        "fastifyMs": 10.628561999999874,
+        "sqlMs": 5.418281999998726,
+        "jsonAndHooksMs": 2.2157179999994696
+      },
+      {
+        "httpMs": 10.321834999998828,
+        "fastifyMs": 8.871781000001647,
+        "sqlMs": 4.937999000001582,
+        "jsonAndHooksMs": 0.2936919999992824
+      },
+      {
+        "httpMs": 14.835426999999981,
+        "fastifyMs": 11.936741000001348,
+        "sqlMs": 6.011795999998867,
+        "jsonAndHooksMs": 1.359548000000359
+      },
+      {
+        "httpMs": 9.713252999999895,
+        "fastifyMs": 8.60027699999955,
+        "sqlMs": 5.156076999999641,
+        "jsonAndHooksMs": 0.2287240000005113
+      },
+      {
+        "httpMs": 11.828740000000835,
+        "fastifyMs": 10.665877999999793,
+        "sqlMs": 7.180486999997811,
+        "jsonAndHooksMs": 0.23071700000218698
+      },
+      {
+        "httpMs": 20.64153400000214,
+        "fastifyMs": 15.528943000001163,
+        "sqlMs": 7.602703000000474,
+        "jsonAndHooksMs": 0.3706579999998212
+      },
+      {
+        "httpMs": 11.176075999999739,
+        "fastifyMs": 9.900195000001986,
+        "sqlMs": 5.047402000000147,
+        "jsonAndHooksMs": 0.29751799999939976
+      },
+      {
+        "httpMs": 9.5357010000007,
+        "fastifyMs": 8.352469000001292,
+        "sqlMs": 4.978006999997888,
+        "jsonAndHooksMs": 0.28736299999945913
+      },
+      {
+        "httpMs": 10.093001000001095,
+        "fastifyMs": 8.912682999998651,
+        "sqlMs": 4.811786999998731,
+        "jsonAndHooksMs": 0.2942829999992682
+      },
+      {
+        "httpMs": 46.81435799999963,
+        "fastifyMs": 28.061435999999958,
+        "sqlMs": 11.600730999998632,
+        "jsonAndHooksMs": 1.7272510000002512
+      },
+      {
+        "httpMs": 10.883410000002186,
+        "fastifyMs": 9.326144999999087,
+        "sqlMs": 5.477229000000079,
+        "jsonAndHooksMs": 0.41211099999782164
+      },
+      {
+        "httpMs": 10.427684000002046,
+        "fastifyMs": 8.877198999998654,
+        "sqlMs": 5.440873999999894,
+        "jsonAndHooksMs": 0.24556999999913387
+      }
+    ],
+    "plan": {
+      "planningMs": 2.79,
+      "executionMs": 1.876,
+      "nodes": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.739
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.736
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.686
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.673
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.642
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.58
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "catalog_search",
+          "Index Name": "catalog_search_newest",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.532,
+          "Rows Removed by Filter": 118
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_positions",
+          "Index Name": "beer_positions_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0.002
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_releases",
+          "Index Name": "beer_releases_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0.003
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0.001
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "breweries",
+          "Index Name": "breweries_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.011
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "styles",
+          "Index Name": "styles_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.005
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "media_assets",
+          "Actual Rows": 0,
+          "Actual Loops": 21,
+          "Actual Total Time": 0
+        }
+      ]
+    }
+  },
+  "broadAfter": {
+    "node": "v24.22.1",
+    "postgres": "17.7 (Debian 17.7-3.pgdg12+1)",
+    "positions": 50008,
+    "query": "P13.2 Synthetic Stout",
+    "warmup": 5,
+    "intervalMs": 550,
+    "samples": [
+      {
+        "httpMs": 9.772493999999824,
+        "fastifyMs": 7.674082000000453,
+        "sqlMs": 4.184753999999884,
+        "jsonAndHooksMs": 0.274703000000045
+      },
+      {
+        "httpMs": 10.684664000000339,
+        "fastifyMs": 8.567183000000114,
+        "sqlMs": 4.474416000000019,
+        "jsonAndHooksMs": 0.37019799999961833
+      },
+      {
+        "httpMs": 11.052932999999939,
+        "fastifyMs": 9.01235799999995,
+        "sqlMs": 4.905961000000389,
+        "jsonAndHooksMs": 0.3208730000005744
+      },
+      {
+        "httpMs": 9.966757000000143,
+        "fastifyMs": 8.080536000000393,
+        "sqlMs": 4.243123000000196,
+        "jsonAndHooksMs": 0.30742300000019895
+      },
+      {
+        "httpMs": 36.618352000000414,
+        "fastifyMs": 20.35368699999981,
+        "sqlMs": 8.204542000000401,
+        "jsonAndHooksMs": 1.3838540000006105
+      },
+      {
+        "httpMs": 15.893705999999838,
+        "fastifyMs": 14.456992000000355,
+        "sqlMs": 4.853843000000779,
+        "jsonAndHooksMs": 0.33954199999971024
+      },
+      {
+        "httpMs": 10.111485999999786,
+        "fastifyMs": 8.673448999999891,
+        "sqlMs": 4.58024099999966,
+        "jsonAndHooksMs": 0.41058799999973417
+      },
+      {
+        "httpMs": 10.786191999999573,
+        "fastifyMs": 9.422647000000325,
+        "sqlMs": 4.439548999999715,
+        "jsonAndHooksMs": 0.46394899999995687
+      },
+      {
+        "httpMs": 18.182394999999815,
+        "fastifyMs": 11.60092799999984,
+        "sqlMs": 5.722311000001355,
+        "jsonAndHooksMs": 0.6798039999994216
+      },
+      {
+        "httpMs": 10.105267000000822,
+        "fastifyMs": 8.562722000000576,
+        "sqlMs": 4.573029999999562,
+        "jsonAndHooksMs": 0.4472840000016731
+      },
+      {
+        "httpMs": 9.562448999999106,
+        "fastifyMs": 8.307647999999972,
+        "sqlMs": 4.714434000001347,
+        "jsonAndHooksMs": 0.26822399999946356
+      },
+      {
+        "httpMs": 42.088056999999026,
+        "fastifyMs": 23.76888399999916,
+        "sqlMs": 8.714589999999589,
+        "jsonAndHooksMs": 1.6863610000000335
+      },
+      {
+        "httpMs": 12.466635000000679,
+        "fastifyMs": 11.309069999999338,
+        "sqlMs": 5.052912999999535,
+        "jsonAndHooksMs": 0.4935840000016469
+      },
+      {
+        "httpMs": 9.184268999999404,
+        "fastifyMs": 7.913653999999951,
+        "sqlMs": 4.472067999999126,
+        "jsonAndHooksMs": 0.36367800000152783
+      },
+      {
+        "httpMs": 11.41008200000033,
+        "fastifyMs": 9.943303000000014,
+        "sqlMs": 4.108150000000023,
+        "jsonAndHooksMs": 0.2408930000001419
+      },
+      {
+        "httpMs": 14.350868999999875,
+        "fastifyMs": 10.132212999998956,
+        "sqlMs": 5.262323999999353,
+        "jsonAndHooksMs": 0.3702480000010837
+      },
+      {
+        "httpMs": 15.695669999999154,
+        "fastifyMs": 12.948280000000523,
+        "sqlMs": 5.29843400000027,
+        "jsonAndHooksMs": 0.3461409999999887
+      },
+      {
+        "httpMs": 10.969959000000017,
+        "fastifyMs": 8.807231000000684,
+        "sqlMs": 4.820552999999563,
+        "jsonAndHooksMs": 0.518872000000556
+      },
+      {
+        "httpMs": 9.279101000000082,
+        "fastifyMs": 7.717216999999437,
+        "sqlMs": 4.271966000000248,
+        "jsonAndHooksMs": 0.3400320000000647
+      },
+      {
+        "httpMs": 39.20665100000042,
+        "fastifyMs": 22.476982999998654,
+        "sqlMs": 8.217262000000119,
+        "jsonAndHooksMs": 1.3885620000000927
+      },
+      {
+        "httpMs": 13.336113999999725,
+        "fastifyMs": 11.989846000000398,
+        "sqlMs": 4.911439999999857,
+        "jsonAndHooksMs": 3.9573330000002898
+      },
+      {
+        "httpMs": 9.237147999998342,
+        "fastifyMs": 7.955566999999064,
+        "sqlMs": 4.1884810000010475,
+        "jsonAndHooksMs": 0.2923799999989569
+      },
+      {
+        "httpMs": 20.552748999998585,
+        "fastifyMs": 12.679665999999997,
+        "sqlMs": 5.443672999997943,
+        "jsonAndHooksMs": 0.6611970000012661
+      },
+      {
+        "httpMs": 8.992048000000068,
+        "fastifyMs": 7.735525000000052,
+        "sqlMs": 4.032815999999002,
+        "jsonAndHooksMs": 0.2527909999989788
+      },
+      {
+        "httpMs": 9.73764200000005,
+        "fastifyMs": 8.197541999998066,
+        "sqlMs": 4.394351000002644,
+        "jsonAndHooksMs": 0.18720200000097975
+      },
+      {
+        "httpMs": 9.399051000000327,
+        "fastifyMs": 7.9745549999970535,
+        "sqlMs": 4.327639999999519,
+        "jsonAndHooksMs": 0.24912599999879603
+      },
+      {
+        "httpMs": 9.084195999999793,
+        "fastifyMs": 7.750326000001223,
+        "sqlMs": 4.122239999996964,
+        "jsonAndHooksMs": 0.23531499999808148
+      },
+      {
+        "httpMs": 8.84657000000152,
+        "fastifyMs": 7.527862999999343,
+        "sqlMs": 4.043381999999838,
+        "jsonAndHooksMs": 0.3212339999990945
+      },
+      {
+        "httpMs": 8.838356000000203,
+        "fastifyMs": 7.440300000002026,
+        "sqlMs": 4.2191469999997935,
+        "jsonAndHooksMs": 0.23092800000085845
+      },
+      {
+        "httpMs": 9.071617999998125,
+        "fastifyMs": 7.581142000002728,
+        "sqlMs": 4.080558000001474,
+        "jsonAndHooksMs": 0.2412030000014056
+      }
+    ],
+    "plan": {
+      "planningMs": 1.962,
+      "executionMs": 1.198,
+      "nodes": [
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.138
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.094
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.082
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.068
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 1.002
+        },
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.96
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "catalog_search",
+          "Index Name": "catalog_search_newest",
+          "Actual Rows": 21,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.958,
+          "Rows Removed by Filter": 118
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_positions",
+          "Index Name": "beer_positions_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0.002
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "beer_releases",
+          "Index Name": "beer_releases_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0.003
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "breweries",
+          "Index Name": "breweries_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.003
+        },
+        {
+          "Node Type": "Memoize",
+          "Actual Rows": 1,
+          "Actual Loops": 21,
+          "Actual Total Time": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Relation Name": "styles",
+          "Index Name": "styles_pkey",
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Actual Total Time": 0.004
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "media_assets",
+          "Actual Rows": 0,
+          "Actual Loops": 21,
+          "Actual Total Time": 0
+        }
+      ]
+    }
+  },
+  "resultEquality": {
+    "firstPages": 28,
+    "secondPages": 12,
+    "includesOrderAndCursor": true
+  }
+}
