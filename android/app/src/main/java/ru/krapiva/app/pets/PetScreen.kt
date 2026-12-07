@@ -15,8 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +71,7 @@ internal fun PetScreen(
 ) {
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var snapshot by remember(owner) { mutableStateOf<JSONObject?>(null) }
     var definitions by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var items by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -153,6 +156,15 @@ internal fun PetScreen(
             try { api.editLocalDocument("pet-phrases-v1", owner) { it.put("recent", JSONArray(seen)) } }
             catch (error: Exception) { if (error is CancellationException) throw error }
         }
+    }
+    fun touchPet() {
+        val config = personality
+        if (config != null && !config.enables(PetAction.TOUCH)) return
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        if (config == null) {
+            tapped = !tapped
+            act(if (tapped) "react" else "alternate", 2)
+        } else express(PetAction.TOUCH)
     }
     LaunchedEffect(personality, activePetId) {
         if (personality != null && activePetId != null) express(PetAction.GREET)
@@ -415,12 +427,7 @@ internal fun PetScreen(
                             maxSceneWidth = if (interactive) maxSceneWidth else 188.dp,
                             interactive = interactive,
                             automaticIdle = personality == null,
-                            onPet = {
-                                if (personality == null) {
-                                    tapped = !tapped
-                                    act(if (tapped) "react" else "alternate", 2)
-                                } else express(PetAction.TOUCH)
-                            },
+                            onPet = ::touchPet,
                             onWardrobe = { drill(PetPage.WARDROBE) },
                             onShelf = { drill(PetPage.COLLECTION) },
                             onFood = { drill(PetPage.FOOD) },
@@ -437,7 +444,7 @@ internal fun PetScreen(
                     }
                     val roomActions: @Composable () -> Unit = {
                         if (personality?.enables(PetAction.TOUCH) == true) {
-                            TextButton({ express(PetAction.TOUCH) }, enabled = rig != null && !busy) {
+                            TextButton(::touchPet, enabled = rig != null && !busy) {
                                 Text("Погладить питомца")
                             }
                         }

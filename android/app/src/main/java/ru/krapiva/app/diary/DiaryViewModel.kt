@@ -56,7 +56,8 @@ data class DiaryFilters(
 enum class StatisticsPeriod(val key: String, val label: String) { MONTH("month", "Месяц"), YEAR("year", "Год"), ALL("all", "Всё время") }
 
 data class DiaryState(val page: DiaryPage = DiaryPage.HOME,val items: List<JSONObject> = emptyList(),val next: String? = null,val data: JSONObject? = null,val statistics: JSONObject? = null,val tags: List<JSONObject> = emptyList(),val filters: DiaryFilters = DiaryFilters(),val busy: Boolean = false,val offline: Boolean = false,val error: String? = null,val notice: String? = null,val editor: JSONObject? = null,val pickerQuery: String = "",val success: Boolean = false,val publishData: JSONObject? = null,val publishCandidates: List<JSONObject>? = null,
-    val period: StatisticsPeriod = StatisticsPeriod.ALL, val appliedFilters: DiaryFilters = filters)
+    val period: StatisticsPeriod = StatisticsPeriod.ALL, val appliedFilters: DiaryFilters = filters,
+    val saveConfirmed: Boolean = false)
 class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> String,private val expired: () -> Unit): ViewModel() {
     private val mutable = MutableStateFlow(DiaryState())
     val state = mutable.asStateFlow()
@@ -284,7 +285,7 @@ class DiaryViewModel(val api: AccountApi,private val upload: suspend (Uri) -> St
         } else body.put("version", data.getInt("version"))
         val result = api.json(if(id == null)"v1/checkins" else "v1/checkins/$id",if(id == null)"POST" else "PATCH",body,requestId = if(id == null)data.getString("requestId") else null)
         api.invalidateDiary(); api.removeDraft(data.getString("draftId"), draftLogin); uploads.clear()
-        mutable.value = DiaryState(page = DiaryPage.DETAIL,data = result,success = id == null,notice = "Чекин сохранён на сервере")
+        mutable.value = DiaryState(page = DiaryPage.DETAIL,data = result,success = id == null,notice = "Чекин сохранён на сервере",saveConfirmed = true)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             data.put("status","error")

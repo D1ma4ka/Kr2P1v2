@@ -7,7 +7,11 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
@@ -69,9 +73,17 @@ class DiaryIntegrationTest {
             try {
                 lateinit var focus: FocusManager
                 val theme = mutableStateOf(ThemeMode.SYSTEM)
+                val hapticEvents = mutableListOf<HapticFeedbackType>()
+                val hapticRecorder = object : HapticFeedback {
+                    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                        hapticEvents.add(hapticFeedbackType)
+                    }
+                }
                 compose.setContent {
                     focus = LocalFocusManager.current
-                    KraPivaTheme(theme.value) { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
+                    CompositionLocalProvider(LocalHapticFeedback provides hapticRecorder) {
+                        KraPivaTheme(theme.value) { DiaryApp(api, owner, 1, "HOME", null, { error("Supplied model") }, {}, {}, {}, {}, model) }
+                    }
                 }
                 ready(model)
                 compose.onNodeWithText("Чекин").performClick()
@@ -81,6 +93,8 @@ class DiaryIntegrationTest {
                 val selectionStarted = android.os.SystemClock.elapsedRealtime()
                 compose.onNodeWithText(position).performClick()
                 ready(model)
+                compose.onNodeWithText("+").performScrollTo().performClick()
+                compose.runOnIdle { assertEquals(listOf(HapticFeedbackType.SegmentTick), hapticEvents) }
                 val rating = compose.onNodeWithText("Оценка 0,25–5 · пусто = без оценки")
                 rating.performScrollTo().performTextReplacement("4,25")
                 compose.runOnIdle { focus.clearFocus() }
@@ -88,6 +102,7 @@ class DiaryIntegrationTest {
                 compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
                 ready(model)
                 val pending = checkNotNull(model.state.value.publishData)
+                compose.runOnIdle { assertEquals(0, hapticEvents.count { it == HapticFeedbackType.Confirm }) }
                 requestId = pending.getString("requestId")
                 assertEquals("Бутылка", pending.getString("servingFormat"))
                 val publicationStarted = android.os.SystemClock.elapsedRealtime()
@@ -95,6 +110,7 @@ class DiaryIntegrationTest {
                 compose.waitUntil(20_000) { model.state.value.page == DiaryPage.DETAIL && !model.state.value.busy }
                 compose.onNodeWithText("Посмотреть чекин").assertExists()
                 val confirmed = android.os.SystemClock.elapsedRealtime()
+                compose.runOnIdle { assertEquals(1, hapticEvents.count { it == HapticFeedbackType.Confirm }) }
                 instrumentation.sendStatus(2, android.os.Bundle().apply {
                     putString("p132CheckinNoPhoto", "selection_to_confirmation_ms=${confirmed - selectionStarted} confirmation_to_screen_ms=${confirmed - publicationStarted}")
                 })
@@ -109,6 +125,7 @@ class DiaryIntegrationTest {
                 compose.runOnIdle { focus.clearFocus() }
                 compose.onNodeWithText("Сохранить изменения").performScrollTo().performClick()
                 ready(model)
+                compose.runOnIdle { assertEquals(2, hapticEvents.count { it == HapticFeedbackType.Confirm }) }
                 assertEquals(20, runBlocking { api.json("v1/checkins/$id").getInt("ratingQuarters") })
                 compose.runOnIdle { model.open(DiaryPage.STATISTICS) }
                 ready(model)

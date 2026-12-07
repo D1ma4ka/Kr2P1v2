@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -23,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,6 +58,13 @@ import java.time.OffsetDateTime
     var local by rememberSaveable(id) { mutableStateOf(initial.optJSONArray("localPhotos")?.strings()?.toTypedArray() ?: emptyArray<String>()) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    fun selectRating(value: String) {
+        if (rating != value) {
+            rating = value
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
         for(uri in uris) runCatching { context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         if(media.size + (local.toList() + uris.map { it.toString() }).distinct().size > 4) error = "В чекине не более четырёх фото. Удалите лишние."
@@ -95,11 +104,11 @@ import java.time.OffsetDateTime
         }
         val quarters = runCatching { DiaryNumbers.quarters(rating) }.getOrNull()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton({ rating = DiaryNumbers.rating(((quarters ?: 2)-1).coerceIn(1,20)) },enabled = !state.busy,contentPadding = PaddingValues(8.dp),modifier = Modifier.sizeIn(minWidth = 48.dp,minHeight = 48.dp)) { Text("−") }
-            Slider((quarters ?: 1).toFloat(),{ rating = DiaryNumbers.rating(it.toInt().coerceIn(1,20)) },valueRange = 1f..20f,steps = 18,enabled = !state.busy,modifier = Modifier.weight(1f).testTag("checkin-rating"))
-            OutlinedButton({ rating = DiaryNumbers.rating(((quarters ?: 0)+1).coerceIn(1,20)) },enabled = !state.busy,contentPadding = PaddingValues(8.dp),modifier = Modifier.sizeIn(minWidth = 48.dp,minHeight = 48.dp)) { Text("+") }
+            OutlinedButton({ selectRating(DiaryNumbers.rating(((quarters ?: 2)-1).coerceIn(1,20))) },enabled = !state.busy,contentPadding = PaddingValues(8.dp),modifier = Modifier.sizeIn(minWidth = 48.dp,minHeight = 48.dp)) { Text("−") }
+            Slider((quarters ?: 1).toFloat(),{ selectRating(DiaryNumbers.rating(it.toInt().coerceIn(1,20))) },valueRange = 1f..20f,steps = 18,enabled = !state.busy,modifier = Modifier.weight(1f).testTag("checkin-rating"))
+            OutlinedButton({ selectRating(DiaryNumbers.rating(((quarters ?: 0)+1).coerceIn(1,20))) },enabled = !state.busy,contentPadding = PaddingValues(8.dp),modifier = Modifier.sizeIn(minWidth = 48.dp,minHeight = 48.dp)) { Text("+") }
         }
-        TextButton({ rating = "" },enabled = !state.busy,modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Без оценки") }
+        TextButton({ selectRating("") },enabled = !state.busy,modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Без оценки") }
         ru.krapiva.app.experience.TrainingHint("editor", "Оценка необязательна. Для незаконченной записи доступна кнопка «Сохранить черновик на устройстве».")
         OutlinedTextField(rating,{ rating = it },enabled = !state.busy,label = { Text("Оценка 0,25–5 · пусто = без оценки") },modifier = Modifier.fillMaxWidth(),singleLine = true)
         DiaryTitle("Как подали пиво")

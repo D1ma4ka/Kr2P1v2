@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -225,24 +226,54 @@ class P7IntegrationTest {
 
     @Test fun serverBadgesPersistThreePinsAndReplaceOneInUi() {
         val fixture=login()
-        runBlocking {
-            val positions=fixture.getJSONArray("positionIds")
-            for(i in 0 until positions.length())root.api.json("v1/checkins","POST",JSONObject()
+        val positions = fixture.getJSONArray("positionIds")
+        val illustratedBadge = "70000000-0000-4000-8000-000000000005"
+        val verifyStates = InstrumentationRegistry.getArguments().getString("p132BadgeStates") == "true"
+        val list = compose.onNodeWithTag("badges-list")
+        fun checkin(i: Int) = runBlocking {
+            root.api.json("v1/checkins","POST",JSONObject()
                 .put("positionId",positions.getString(i)).put("body","Synthetic P7 note").put("ratingQuarters",17)
                 .put("occurredAt",fixture.getString("occurredAt")).put("visibility","private")
                 .put("venueId",fixture.getJSONArray("venueIds").getString(i%2)),requestId=fixture.getJSONArray("requestIds").getString(i))
-            root.api.json("v1/me/badge-pins","PUT",JSONObject().put("ids",JSONArray()))
         }
-        val earned=runBlocking {root.api.json("v1/me/badges").getJSONArray("items").objects().filter {!it.isNull("earnedAt")}}
-        assertTrue(earned.size>=4)
-        compose.runOnIdle {root.navigate(AccountScreen.BADGES)}
-        compose.waitUntil(30_000){compose.onAllNodesWithTag("badges-list").fetchSemanticsNodes().isNotEmpty()}
-        val list = compose.onNodeWithTag("badges-list")
         val loading = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
             !hasAnyAncestor(hasTestTag("badges-list"))
         fun loaded() = compose.waitUntil(30_000) {
             compose.onAllNodes(loading).fetchSemanticsNodes().isEmpty()
         }
+        fun assertBadge(status: String) {
+            val row = hasTestTag("badge-$illustratedBadge")
+            list.performScrollToNode(row)
+            compose.onNode(hasText(status) and hasAnyAncestor(row)).assertIsDisplayed()
+            val image = hasContentDescription("Изображение медали") and hasAnyAncestor(row)
+            compose.waitUntil(20_000) { compose.onAllNodes(image).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(image).assertWidthIsEqualTo(60.dp).assertHeightIsEqualTo(60.dp)
+        }
+        fun openBadges() {
+            compose.runOnIdle { root.navigate(AccountScreen.BADGES) }
+            compose.waitUntil(30_000) { list.isDisplayed() }
+            loaded()
+        }
+        fun refreshBadges() {
+            list.performScrollToIndex(0)
+            compose.onNodeWithText("Обновить").performClick()
+            loaded()
+        }
+        if (verifyStates) {
+            openBadges()
+            assertBadge("0 / 5 · Не начат")
+            checkin(0)
+            refreshBadges()
+            assertBadge("1 / 5 · В процессе")
+        }
+        for (i in (if (verifyStates) 1 else 0) until positions.length()) checkin(i)
+        runBlocking { root.api.json("v1/me/badge-pins", "PUT", JSONObject().put("ids", JSONArray())) }
+        val earned = runBlocking { root.api.json("v1/me/badges").getJSONArray("items").objects().filter { !it.isNull("earnedAt") } }
+        assertTrue(earned.size >= 4)
+        if (verifyStates) {
+            refreshBadges()
+            assertBadge("5 / 5 · Получен")
+        } else openBadges()
         loaded()
         for ((slot, badge) in earned.take(3).withIndex()) {
             val tag = "badge-pin-${badge.getString("id")}"
@@ -285,6 +316,11 @@ class P7IntegrationTest {
         compose.waitUntil(20_000) { titles.all { compose.onNodeWithText(it).isDisplayed() } }
         val leftEdges = titles.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
         assertTrue("Pinned badges must follow the saved order in the profile", leftEdges.zipWithNext().all { (left, right) -> left < right })
+        if (verifyStates) {
+            val image = compose.onNodeWithContentDescription("Изображение медали")
+            compose.waitUntil(20_000) { image.isDisplayed() }
+            image.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+        }
         TestEvidence.screenshot("p132-profile-badges.png")
         val invite = "Пригласить друзей"
         profile.performScrollToNode(hasText(invite))

@@ -1,5 +1,5 @@
 // Explicit local-only fixture. Never called by startup/migrations, no real company seed.
-import {access,writeFile} from 'node:fs/promises';
+import {access,readFile,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {createPool} from '../backend/dist/src/db/pool.js';
 import {transaction} from '../backend/dist/src/db/pool.js';
@@ -44,6 +44,23 @@ try {
   }
   return {email,password,userId:uid,venueIds:places,craftExampleId:craft,positionId:positions[0],positionIds:positions,requestIds:positions.map(()=>randomUUID()),occurredAt:new Date().toISOString()};
  });
+ if(process.env.P132_BADGE_ICON==='1') {
+  const api='http://127.0.0.1:53000/v1';
+  const login=await fetch(api+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:result.email,password:result.password})});
+  if(!login.ok) throw Error('Synthetic badge fixture could not sign in');
+  const authorization='Bearer '+(await login.json()).accessToken;
+  const upload=await fetch(api+'/media',{method:'POST',headers:{Authorization:authorization,'Content-Type':'image/png'},
+   body:await readFile('assets/brand/avatar.png')});
+  if(!upload.ok) throw Error('Synthetic badge image could not be uploaded');
+  const {id:asset}=await upload.json();
+  await transaction(db,async client=>{
+   const approved=await client.query("UPDATE media_assets SET moderation_status='approved' WHERE id=$1 AND owner_id=$2",[asset,result.userId]);
+   if(approved.rowCount!==1) throw Error('Synthetic badge image could not be approved');
+   const badge=await client.query("UPDATE badge_rules SET image_asset_id=$1 WHERE id='70000000-0000-4000-8000-000000000005'",[asset]);
+   if(badge.rowCount!==1) throw Error('Synthetic badge image could not be linked');
+  });
+ }
  await writeFile('work/p7/android-fixture.json',JSON.stringify(result),{flag:'wx',mode:0o600});
  console.log('Local synthetic fixture saved to ignored work/p7/android-fixture.json; credentials not printed');
 }finally {await db.end();}

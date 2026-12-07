@@ -112,7 +112,7 @@ import ru.krapiva.app.offline.*
             }
             items(items.filter {(tab=="all"||(it.text("earnedAt")!=null)==(tab=="earned"))&&(category=="Все категории"||shownCategory(it)==category)},key={it.getString("id")}) {badge->
                 val id=badge.getString("id");val slot=pins.indexOf(id);val earned=badge.text("earnedAt")!=null
-                ClubCard {
+                ClubCard(Modifier.testTag("badge-$id")) {
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         BadgePicture(api,badge,earned,offline=offline)
                         Column {
@@ -120,8 +120,16 @@ import ru.krapiva.app.offline.*
                             Text(badge.getString("title"),style=MaterialTheme.typography.titleLarge)
                         }
                     }
-                    Text(badge.getString("description"));Text("${badge.getInt("progress")} / ${badge.getInt("target")} · ${if(earned)"Получен" else "В процессе"}")
-                    LinearProgressIndicator(progress={badgeFraction(badge.getInt("progress"),badge.getInt("target"))},modifier=Modifier.fillMaxWidth())
+                    val progress = badge.getInt("progress")
+                    val target = badge.getInt("target")
+                    val status = when {
+                        earned -> "Получен"
+                        progress > 0 -> "В процессе"
+                        else -> "Не начат"
+                    }
+                    Text(badge.getString("description"))
+                    Text("$progress / $target · $status")
+                    LinearProgressIndicator(progress = { badgeFraction(progress, target) }, modifier = Modifier.fillMaxWidth())
                     if (ru.krapiva.app.BuildConfig.DEBUG) Text("Правило v${badge.getInt("version")}",style=MaterialTheme.typography.labelSmall,color=KraPivaColors.Muted)
                     if(earned) {
                         TextButton({ sharedBadge = badge }) { Text("Поделиться достижением") }
@@ -221,5 +229,5 @@ private fun shownRarity(badge: JSONObject): String? = when (badge.text("rarity")
 private fun BadgePicture(api: AccountApi,badge: JSONObject,earned: Boolean,pinned: Boolean=false,offline: Boolean=false) {
     val assetId=badge.text("imageAssetId")
     if(assetId==null) BadgeMedallion(earned,pinned=pinned)
-    else ClubPhoto(api,assetId,"Изображение медали",Modifier.size(if(pinned) 44.dp else 58.dp),offline=offline)
+    else ClubPhoto(api,assetId,"Изображение медали",Modifier.size(if(pinned) 40.dp else 60.dp),offline=offline)
 }

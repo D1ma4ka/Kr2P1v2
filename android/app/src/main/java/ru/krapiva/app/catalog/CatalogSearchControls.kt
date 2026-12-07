@@ -22,12 +22,19 @@ import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, api: AccountApi) {
+internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, api: AccountApi, onSearch: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var facet by rememberSaveable { mutableStateOf<String?>(null) }
     val filters = state.filters
     val enabled = !state.busy
-    OutlinedButton({ expanded = !expanded }, Modifier.fillMaxWidth()) { Text(if (expanded) "Скрыть фильтры" else "Фильтры") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onSearch, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !state.busy || state.searching) {
+            Text("Найти")
+        }
+        OutlinedButton({ expanded = !expanded }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(if (expanded) "Скрыть фильтры" else "Фильтры")
+        }
+    }
     if (expanded) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val selectedStyles = filters.styleIds + listOf(filters.styleId).filter(String::isNotBlank)
         val selectedBreweries = filters.breweryIds + listOf(filters.breweryId).filter(String::isNotBlank)

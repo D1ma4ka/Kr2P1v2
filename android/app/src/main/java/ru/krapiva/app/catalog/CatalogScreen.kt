@@ -186,10 +186,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                             }
                         },
                     )
-                    Button({ search() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy || state.searching) {
-                        Text("Найти")
-                    }
-                    CatalogFilterPanel(state, model, api)
+                    CatalogFilterPanel(state, model, api, ::search)
                     if (state.page == CatalogPage.POSITIONS) {
                         CatalogPresets(api, state.filters, state.busy, state.offline) {
                             model.filters(it)

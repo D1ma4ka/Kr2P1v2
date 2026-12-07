@@ -14,10 +14,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -48,6 +51,15 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     val state by model.state.collectAsStateWithLifecycle()
     val savedLists = rememberSaveableStateHolder()
     LaunchedEffect(request) { model.entry(request,entry,position,venue,initialFilters) }
+    val haptics = LocalHapticFeedback.current
+    var acknowledgedSave by rememberSaveable(userId) { mutableStateOf<String?>(null) }
+    val saved = state.data?.takeIf { state.saveConfirmed }?.let { "${it.getString("id")}:${it.getInt("version")}" }
+    LaunchedEffect(saved) {
+        if (saved != null && saved != acknowledgedSave) {
+            acknowledgedSave = saved
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
     if(state.success && state.data != null) {
         BackHandler { model.dismissSuccess(); returnFromMenu?.invoke() }
         CheckinSuccess(state.data!!,api,model::dismissSuccess,{ model.new() },{ model.dismissSuccess();onSocial(null) })
