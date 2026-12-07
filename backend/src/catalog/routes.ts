@@ -22,7 +22,10 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
   const result=await repo.positions(pool,request.query,request.userId);
   if(request.query.q?.trim()&&!request.query.cursor)
    request.usageEvent=result.items.length?'search_found':'search_empty';
-  const summaries=await catalogCardSummaries(pool,request.userId,result.items.map(item=>item.id as string));
+  // First-screen controls should be ready immediately. Later cards can fetch
+  // their own controls when scrolled into view.
+  const firstCards=result.items.slice(0,4);
+  const summaries=await catalogCardSummaries(pool,request.userId,firstCards.map(item=>item.id as string));
   return {...result,items:result.items.map(item=>({...item,cardSummary:summaries.get(item.id as string)}))};
  });
  app.get<{Querystring:{name:string;breweryName:string;gtin?:string;abv?:string;packaging?:string|null;volumeMl?:string}}>('/v1/positions/similar',{schema:{...schema(s.object({items:{type:'array',maxItems:20,items:c.similarCandidate}})),querystring:c.similarQuery}},async request=>({items:await p.similarPositions(pool,request.query)}));
