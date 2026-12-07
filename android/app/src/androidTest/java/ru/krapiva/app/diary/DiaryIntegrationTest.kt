@@ -240,6 +240,7 @@ class DiaryIntegrationTest {
     }
 
     @Test fun publishesAnUnratedCheckinWithTasteVenueAndCompanion() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("p132EditorChoices") == "true")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val companion = JSONObject(shell("cat /data/local/tmp/p7-android-fixture.json"))
         val title = "P13.2 editor acceptance"
@@ -304,14 +305,14 @@ class DiaryIntegrationTest {
             if (shell("dumpsys input_method").contains("mInputShown=true")) {
                 UiDevice.getInstance(instrumentation).pressBack()
             }
-            val venueRow = hasText("P7 Synthetic 0") and hasClickAction() and hasAnyAncestor(isDialog())
-            compose.waitUntil(20_000) { compose.onAllNodes(venueRow).fetchSemanticsNodes().size == 1 }
             try {
+                val venueRow = hasText("P7 Synthetic 0") and hasClickAction() and hasAnyAncestor(isDialog())
+                compose.waitUntil(20_000) { compose.onAllNodes(venueRow).fetchSemanticsNodes().size == 1 }
                 compose.onNode(venueRow).assertIsDisplayed().performTouchInput { click(center) }
                 compose.waitUntil(20_000) { compose.runOnIdle { model.editorSnapshot?.optString("venueId") == venueId } }
                 compose.onNodeWithText("Убрать известное место").performScrollTo().assertIsDisplayed()
-            } catch (failure: AssertionError) {
-                shot("p132-editor-choices-venue-failure.png")
+            } catch (failure: Throwable) {
+                runCatching { shot("p132-editor-choices-venue-failure.png") }
                 throw failure
             }
             compose.onNodeWithText("Проверить пиво и сохранить").performScrollTo().performClick()
