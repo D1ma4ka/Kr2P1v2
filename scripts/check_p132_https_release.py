@@ -124,14 +124,6 @@ def main():
         wait_node("Чекин")
         cold.append({**sample, "observed_home_ms": round((time.monotonic() - started) * 1000)})
     print("Release Android 35 x86_64 cold start samples", json.dumps(cold))
-    recreations = []
-    for _ in range(5):
-        started = time.monotonic()
-        sample = launch("--activity-new-task", "--activity-clear-task")
-        wait_node("Привет, ", prefix=True)
-        wait_node("Чекин")
-        recreations.append({**sample, "observed_home_ms": round((time.monotonic() - started) * 1000)})
-    print("Release Android 35 x86_64 Activity recreation samples", json.dumps(recreations))
     memory = adb("shell", "dumpsys", "meminfo", PACKAGE).decode()
     pss = re.search(r"TOTAL PSS:\s+(\d+)", memory)
     if pss:
@@ -139,6 +131,21 @@ def main():
     tap("Профиль")
     wait_node("Редактировать профиль")
     print("PASS Release restores the authenticated session after force-stop")
+
+    recreations = []
+    for _ in range(5):
+        pid = adb("shell", "pidof", PACKAGE)
+        started = time.monotonic()
+        # FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK creates a new Activity.
+        sample = launch("-f", "0x10008000")
+        wait_node("Привет, ", prefix=True)
+        wait_node("Чекин")
+        recreations.append({
+            **sample,
+            "observed_home_ms": round((time.monotonic() - started) * 1000),
+            "same_process": pid == adb("shell", "pidof", PACKAGE),
+        })
+    print("Release Android 35 x86_64 Activity recreation samples", json.dumps(recreations))
 
 
 if __name__ == "__main__":
