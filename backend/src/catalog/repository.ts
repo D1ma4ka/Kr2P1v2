@@ -102,8 +102,16 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
   WHERE x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND x.visibility='public' AND profile.profile_visibility='public'
    AND u.status='active' AND (${viewer}::uuid IS NULL OR NOT users_blocked(u.id,${viewer}))) public_stats`:'';
  const direction=desc?'DESC':'ASC';
- const result=await db.query(`SELECT ${positionColumns},${key} AS _key FROM catalog_search c JOIN beer_positions p ON p.id=c.position_id ${joins}
- ${publicJoin} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY ${col} ${direction},c.position_id ${direction} LIMIT ${bind(Number(query.limit??20)+1)}`,values);
+ const order=`ORDER BY ${col} ${direction},c.position_id ${direction}`;
+ const criteria=where.length?'WHERE '+where.join(' AND '):'';
+ const limit=bind(Number(query.limit??20)+1);
+ // Joined filters and viewer statistics have to run before the limit. Other
+ // searches can page the indexed projection before fetching their card fields.
+ const projectedPage=searchMatches.length>0&&!query.country&&!personal&&!publicStats;
+ const source=projectedPage?`(SELECT c.* FROM catalog_search c ${criteria} ${order} LIMIT ${limit}) c`:'catalog_search c';
+ const tail=projectedPage?order:`${criteria} ${order} LIMIT ${limit}`;
+ const result=await db.query(`SELECT ${positionColumns},${key} AS _key FROM ${source}
+ JOIN beer_positions p ON p.id=c.position_id ${joins} ${publicJoin} ${tail}`,values);
  return catalogPage(result.rows,query,personal||publicStats?`positions:${user??'none'}`:'positions');
 }
 export async function position(db:Db,id:string) {

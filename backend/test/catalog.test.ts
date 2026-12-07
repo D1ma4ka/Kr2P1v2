@@ -94,6 +94,18 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
    }
    await call(q+'&q=changed&cursor='+page.nextCursor,'GET',undefined,a,400);
   }
+  for (const sort of ['newest','name','abv','relevance']) {
+   const search=`/v1/positions?limit=1&sort=${sort}&q=${encodeURIComponent('темный еж')}`;
+   const projected=await call(search),joined=await call(search+'&wishlist=no');
+   assert.deepEqual(projected.items,joined.items);
+   assert.ok(projected.nextCursor);
+   assert.ok(joined.nextCursor);
+   const projectedNext=await call(search+'&cursor='+projected.nextCursor);
+   const joinedNext=await call(search+'&wishlist=no&cursor='+joined.nextCursor);
+   assert.deepEqual(projectedNext.items,joinedNext.items);
+   assert.equal(projectedNext.nextCursor,null);
+   assert.deepEqual(new Set([projected.items[0].id,projectedNext.items[0].id]),all);
+  }
   // No stale projection after edits to referenced names/style or verified visibility.
   await db.pool.query("UPDATE breweries SET name='Synthetic Новая' WHERE id=$1",[card.breweryId]);
   assert.equal((await call('/v1/positions?q='+encodeURIComponent('новая'))).items.length,2);
