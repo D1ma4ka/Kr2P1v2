@@ -325,7 +325,11 @@ class DiaryIntegrationTest {
             assertEquals(taste.getString("id"), draft.getJSONArray("tagIds").getString(0))
             assertEquals(companion.getString("userId"), draft.getJSONArray("companionIds").getString(0))
             compose.onNode(hasText("Это другое пиво") or hasText("Подтвердить проверку")).performClick()
-            compose.waitUntil(20_000) { model.state.value.success && !model.state.value.busy }
+            compose.waitUntil(20_000) {
+                val state = model.state.value
+                !state.busy && (state.success || state.error != null)
+            }
+            assertNull("The API rejected the editor's check-in", model.state.value.error)
             compose.onNodeWithTag("checkin-success").assertIsDisplayed()
             shot("p132-editor-choices-confirmed.png")
             val id = checkNotNull(model.state.value.data).getString("id")
