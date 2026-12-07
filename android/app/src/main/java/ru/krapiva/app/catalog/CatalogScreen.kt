@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.testTag
@@ -142,7 +144,12 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
 private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: AccountApi, onCheckin: ((JSONObject?) -> Unit)?, onVenue: (String) -> Unit, onPeople: () -> Unit) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    fun search() { keyboard?.hide();focus.clearFocus();model.submitSearch() }
+    fun search() {
+        if (state.page == CatalogPage.POSITIONS) markSearch("submit")
+        keyboard?.hide()
+        focus.clearFocus()
+        model.submitSearch()
+    }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("catalog-results"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -255,7 +262,30 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         }
         items(state.items, key = { it.getString("id") }) { item ->
             when (state.page) {
-                CatalogPage.POSITIONS, CatalogPage.WISHLIST -> BeerPositionCard(item, model.repository, state.offline, !state.busy,rating = {CatalogRating(api,item.getString("id"),state.offline)},trailing = { WishlistMark(api,item.getString("id"),state.offline) { if (state.page == CatalogPage.WISHLIST || state.filters.wishlist.isNotBlank()) model.refresh() } },onClick = { model.detail(item.getString("id")) })
+                CatalogPage.POSITIONS, CatalogPage.WISHLIST -> {
+                    val modifier = if (ru.krapiva.app.BuildConfig.DEBUG && state.page == CatalogPage.POSITIONS &&
+                        item === state.items.firstOrNull() && !state.busy &&
+                        android.util.Log.isLoggable(SEARCH_LOG_TAG, android.util.Log.DEBUG)) {
+                        val onPlaced = remember(item) {
+                            var logged = false
+                            val callback: (LayoutCoordinates) -> Unit = {
+                                if (!logged) {
+                                    logged = true
+                                    markSearch("first_result_placed")
+                                }
+                            }
+                            callback
+                        }
+                        Modifier.onGloballyPositioned(onPlaced)
+                    } else Modifier
+                    BeerPositionCard(item, model.repository, state.offline, !state.busy, modifier = modifier,
+                        rating = { CatalogRating(api, item.getString("id"), state.offline) },
+                        trailing = {
+                            WishlistMark(api, item.getString("id"), state.offline) {
+                                if (state.page == CatalogPage.WISHLIST || state.filters.wishlist.isNotBlank()) model.refresh()
+                            }
+                        }, onClick = { model.detail(item.getString("id")) })
+                }
                 CatalogPage.VENUES -> ListItem(
                     headlineContent = { Text(item.getString("name")) },
                     supportingContent = { Text(listOfNotNull(item.text("city"), item.text("address")).joinToString(" · ")) },
@@ -307,8 +337,8 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         if (failed && large) Text("Не удалось загрузить фото. Обновите карточку.", color = KraPivaColors.Muted)
     }
 }
-@Composable internal fun BeerPositionCard(data: JSONObject, repository: CatalogRepository, offline: Boolean, enabled: Boolean,rating: @Composable (() -> Unit)? = null,trailing: @Composable (() -> Unit)? = null,onClick: () -> Unit) {
-    ClubCard(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)) {
+@Composable internal fun BeerPositionCard(data: JSONObject, repository: CatalogRepository, offline: Boolean, enabled: Boolean,rating: @Composable (() -> Unit)? = null,trailing: @Composable (() -> Unit)? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    ClubCard(modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CatalogImage(data, repository, offline)

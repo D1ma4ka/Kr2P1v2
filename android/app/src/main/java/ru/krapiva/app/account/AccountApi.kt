@@ -183,8 +183,12 @@ class AccountApi(private val store: AccountStore) {
         response
     }
     suspend fun json(path: String, method: String = "GET", body: JSONObject? = null, secure: Boolean = true, requestId: String? = null, cancellableRead: Boolean = false): JSONObject {
+        val trace = cancellableRead && path.startsWith("v1/positions?")
         val data = bytes(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), secure = secure, requestId = requestId, cancellableRead = cancellableRead)
-        return if (data.isEmpty()) JSONObject() else JSONObject(String(data, Charsets.UTF_8))
+        if (trace) ru.krapiva.app.catalog.markSearch("response_bytes")
+        val json = if (data.isEmpty()) JSONObject() else JSONObject(String(data, Charsets.UTF_8))
+        if (trace) ru.krapiva.app.catalog.markSearch("decoded")
+        return json
     }
     suspend fun cachedCatalog(path: String, expectedOwner: String): JSONObject? = withContext(Dispatchers.IO) {
         synchronized(sessionLock) {

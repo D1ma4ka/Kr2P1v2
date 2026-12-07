@@ -123,6 +123,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         searchDelayPending = debounce
         searchJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
+                if (debounce && mutable.value.page == CatalogPage.POSITIONS) markSearch("debounce_start")
                 if (debounce) delay(searchDebounceMillis)
                 searchDelayPending = false
                 load(more = false)
@@ -222,10 +223,14 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             CatalogPage.BREWERY -> "v1/breweries/${old.detail!!.getString("id")}"
             else -> return
         }
+        val trace = old.page == CatalogPage.POSITIONS && !more
+        if (trace) markSearch("request")
         val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages)
+        if (trace) markSearch("repository_ready")
         currentCoroutineContext().ensureActive()
         if (old.page == CatalogPage.POSITIONS && !more && recordQuery) {
             repository.history.search(old.filters)
+            if (trace) markSearch("history_saved")
             currentCoroutineContext().ensureActive()
             mutable.value = mutable.value.copy(queries = recentValues(old.queries, old.filters.q))
         }
@@ -234,6 +239,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
             val array = data.getJSONArray("items"); val items = (0 until array.length()).map { array.getJSONObject(it) }
             mutable.value = mutable.value.copy(items = ((if (more) old.items else emptyList()) + items).distinctBy { it.getString("id") },
                 next = data.text("nextCursor"), offline = offline, appliedFilters = old.filters, appliedPickerQuery = old.pickerQuery, resultsLoaded = true)
+            if (trace) markSearch("results_ready")
         }
     }
     fun retryStandalone() { standaloneId?.let { detail(it, brewery = standaloneBrewery, standalone = true) } }

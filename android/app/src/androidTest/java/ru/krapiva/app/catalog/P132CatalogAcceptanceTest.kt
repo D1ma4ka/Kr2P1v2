@@ -132,7 +132,9 @@ class P132CatalogAcceptanceTest {
             results.performScrollToIndex(0)
             search.performTextReplacement(query)
             val toResults = time {
+                markSearch("test_ime_start_$iteration")
                 search.performImeAction()
+                markSearch("test_ime_end_$iteration")
                 compose.waitUntil(20_000) {
                     catalog.state.value.let { state ->
                         !state.busy && (state.error != null || state.appliedFilters.q == query)
@@ -145,6 +147,7 @@ class P132CatalogAcceptanceTest {
             }
             results.performScrollToNode(hasText(name))
             val result = compose.onNodeWithText(name).assertIsDisplayed()
+            markSearch("test_result_visible_$iteration")
             val toDetail = time {
                 result.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
                 compose.waitUntil(20_000) {
