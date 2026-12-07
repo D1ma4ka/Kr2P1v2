@@ -306,7 +306,8 @@ class DiaryIntegrationTest {
                 UiDevice.getInstance(instrumentation).pressBack()
             }
             try {
-                val venueRow = hasText("P7 Synthetic 0") and hasClickAction() and hasAnyAncestor(isDialog())
+                val venueRow = hasText("P7 Synthetic 0") and hasText("Только тестовая запись") and
+                    hasClickAction() and hasAnyAncestor(isDialog())
                 compose.waitUntil(20_000) { compose.onAllNodes(venueRow).fetchSemanticsNodes().size == 1 }
                 compose.onNode(venueRow).assertIsDisplayed().performTouchInput { click(center) }
                 compose.waitUntil(20_000) { compose.runOnIdle { model.editorSnapshot?.optString("venueId") == venueId } }
