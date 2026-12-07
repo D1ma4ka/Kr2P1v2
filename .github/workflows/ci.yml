@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience]
+        options: [all, regression, device, experience, profile, release-https]
         default: all
 permissions:
   contents: read
@@ -255,6 +255,24 @@ jobs:
       - name: Transfer protected synthetic catalog fixture to the isolated emulator
         id: fixture
         run: adb push work/p4-android.json /data/local/tmp/p4-android.json
+      - name: Verify the optimized Release on the isolated HTTPS API
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'release-https' }}
+        run: bash scripts/check_p132_https_release.sh
+      - name: Repeat the real profile editor independently of the regression suite
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
+        id: profile
+        run: |
+          set -o pipefail
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          result=0
+          for pass in 1 2 3; do
+            log="work/p132-profile-pass-$pass.txt"
+            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.account.AccountIntegrationTest \
+              ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || result=1
+            grep -Fq 'OK (1 test)' "$log" || result=1
+          done
+          exit "$result"
       - name: Publish and edit a check-in in the real Android diary
         if: ${{ (matrix.focus == 'all' || matrix.focus == 'regression') && (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') }}
         working-directory: android
@@ -295,10 +313,12 @@ jobs:
             ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
           fi
       - name: Preserve profile transition and crash diagnostics
-        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && steps.ui.outcome != 'skipped' && matrix.focus == 'regression' }}
+        if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && (steps.ui.outcome != 'skipped' && matrix.focus == 'regression' || steps.profile.outcome != 'skipped' && matrix.focus == 'profile') }}
         run: |
           adb logcat -d -v threadtime -s KP132Profile:I > work/p132-profile-transitions.txt
           adb logcat -b crash -d -v threadtime -s AndroidRuntime:E > work/p132-profile-crashes.txt
+          adb logcat -b events -d -v threadtime -s am_crash:I am_kill:I am_proc_died:I |
+            awk '/ru\.krapiva\.app/' > work/p132-profile-process-events.txt
       - name: P12.7 widget and pet acceptance
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' && needs.changed-components.outputs.p12_diagnostics_only != 'true' }}
         run: |
@@ -651,6 +671,7 @@ jobs:
             work/p132-update-notice-result.txt
             work/p132-experience-result.txt
             work/p132-profile-*.txt
+            work/p132-https-release-result.txt
             work/p132-release-sizes.txt
             work/p132-release-sha256.txt
             work/p12-7-*.txt
