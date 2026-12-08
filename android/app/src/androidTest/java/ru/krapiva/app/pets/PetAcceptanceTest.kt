@@ -11,12 +11,16 @@ import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -121,15 +125,33 @@ class PetAcceptanceTest {
             if (state.optJSONObject("pet") != null) state else model.api.json("v1/pets/adopt","POST",
                 JSONObject().put("definitionId","starter_nettle").put("name","Синтетическая Крапивка"))
         }
-        compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.PETS) }
+        val hapticEvents = mutableListOf<HapticFeedbackType>()
+        val hapticRecorder = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                hapticEvents.add(hapticFeedbackType)
+            }
+        }
+        val owner = checkNotNull(model.api.ownerId())
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                KraPivaTheme {
+                    CompositionLocalProvider(LocalHapticFeedback provides hapticRecorder) {
+                        PetScreen(model.api, owner, expired = { error("Session expired") }) {}
+                    }
+                }
+            }
+        }
         awaitTag("pet-phrase")
+        compose.runOnIdle { assertTrue(hapticEvents.isEmpty()) }
         clickText("Погладить питомца")
         awaitText("Любопытство")
+        compose.runOnIdle { assertEquals(listOf(HapticFeedbackType.ContextClick), hapticEvents) }
         val first = tag("pet-phrase").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
         clickText("Погладить питомца")
         compose.waitUntil(10_000) {
             tag("pet-phrase").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString() != first
         }
+        compose.runOnIdle { assertEquals(List(2) { HapticFeedbackType.ContextClick }, hapticEvents) }
         reveal(tag("pet-phrase"))
         TestEvidence.screenshot("p12-7-pet-personality.png")
         val after=runBlocking { model.api.json("v1/pets/state") }

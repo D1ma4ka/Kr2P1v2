@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, profile-process, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, feed-photo, home-loading, baseline-dark]
+        options: [all, regression, device, experience, profile, profile-process, pet-haptics, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, feed-photo, home-loading, baseline-dark]
         default: all
 permissions:
   contents: read
@@ -480,6 +480,18 @@ jobs:
             ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-profile-photo-fixture.txt
           grep -Fq 'OK (1 test)' work/p132-profile-photo-fixture.txt
           python scripts/check_p132_profile_process.py | tee work/p132-profile-process-result.txt
+      - name: Check that the pet reaction requests one haptic event per touch
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'pet-haptics' }}
+        run: |
+          set -o pipefail
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva \
+            -c 'UPDATE platform_settings SET pet_expressions=true WHERE version=1'
+          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument --user 0 -w -r -e petExpressionsAcceptance true \
+            -e class 'ru.krapiva.app.pets.PetAcceptanceTest#personalityReactingToTouchUsesDifferentPhrasesWithoutChangingWallet' \
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-pet-haptics-result.txt
+          grep -Fq 'OK (1 test)' work/p132-pet-haptics-result.txt
       - name: Verify the populated diary charts, periods and style drill-down
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'statistics' }}
         run: |
@@ -910,6 +922,7 @@ jobs:
             work/p132-dark-*-result.txt
             work/p132-pet-rooms-result.txt
             work/p132-pet-frames.txt
+            work/p132-pet-haptics-result.txt
             work/p132-system-*.txt
             work/p132-update-notice-result.txt
             work/p132-experience-result.txt
