@@ -1,6 +1,8 @@
 """Exercise native picker result delivery after killing the background QA process."""
 
 import json
+import re
+import sys
 import time
 
 import check_p132_https_release as ui
@@ -10,16 +12,17 @@ def mark(phase, **detail):
     print(json.dumps({"phase": phase, "host_monotonic_ms": round(time.monotonic() * 1000), **detail}), flush=True)
 
 
-def window():
-    state = ui.adb("shell", "dumpsys", "window", "windows").decode()
-    return next((line.strip() for line in state.splitlines() if "mCurrentFocus=" in line), "focus unavailable")
+def foreground_task():
+    state = ui.adb("shell", "dumpsys", "activity", "activities").decode()
+    match = re.search(r"topResumedActivity=ActivityRecord\{[^\n]*? ([\w.]+)/\S+ t(\d+)\}", state)
+    return {"package": match[1], "task": int(match[2])} if match else None
 
 
 def app_pids():
     return ui.adb("shell", f"pidof {ui.PACKAGE} || true").decode().split()
 
 
-def main():
+def main(background_task):
     ui.PACKAGE = "ru.krapiva.app.debug"
     ui.ACTIVITY = f"{ui.PACKAGE}/ru.krapiva.app.MainActivity"
     ui.DUMP = "/sdcard/p132-profile-process.xml"
@@ -47,15 +50,29 @@ def main():
     pid = ui.adb("shell", "pidof", ui.PACKAGE).decode().strip()
     if not pid.isdecimal():
         raise RuntimeError("Expected one background app process while the system picker is open")
-    mark("picker_open", pid=int(pid), window=window())
-    # Kill only this disposable debug process, preserving its task and pending ActivityResult.
-    ui.adb("shell", "run-as", ui.PACKAGE, "kill", "-9", pid)
-    deadline = time.monotonic() + 10
+    task = foreground_task()
+    mark("picker_open", pid=int(pid), foreground=task)
+    if background_task:
+        if task is None or task["package"] == ui.PACKAGE:
+            raise RuntimeError("The external picker task could not be identified")
+        ui.adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        deadline = time.monotonic() + 10
+        while (foreground_task() or {}).get("package") != "com.android.launcher3":
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Launcher never took focus after moving the picker task to the background")
+            time.sleep(0.1)
+        ui.adb("shell", "am", "kill", "--user", "0", ui.PACKAGE)
+    else:
+        ui.adb("shell", "run-as", ui.PACKAGE, "kill", "-9", pid)
+    deadline = time.monotonic() + 12
     while pid in app_pids():
         if time.monotonic() >= deadline:
             raise RuntimeError("The background process did not exit")
         time.sleep(0.1)
-    mark("process_killed", pid=int(pid))
+    mark("process_killed", pid=int(pid), background_task=background_task)
+    if background_task:
+        ui.adb("shell", "am", "task", "focus", str(task["task"]))
+        mark("task_refocused", foreground=foreground_task(), pids=app_pids())
     thumbnail = ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail")
     ui.tap_node(thumbnail)
     mark("picker_thumbnail_tapped", bounds=thumbnail.get("bounds"))
@@ -63,7 +80,7 @@ def main():
     try:
         ui.wait_node("Редактирование профиля", timeout=25)
     except RuntimeError as error:
-        mark("editor_unavailable", pids=app_pids(), window=window())
+        mark("editor_unavailable", pids=app_pids(), foreground=foreground_task())
         ui.capture("editor-unavailable")
         if not str(error).startswith("Timed out waiting"):
             raise
@@ -83,4 +100,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(background_task="--background-task" in sys.argv[1:])
