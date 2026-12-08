@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,8 +29,12 @@ data class AccountState(
     val avatar: Bitmap? = null, val cover: Bitmap? = null, val offline: Boolean = false, val fullPhoto: Bitmap? = null, val catalogPosition: String? = null,
 )
 internal const val verificationResendDelayMillis = 60_000L
+private const val pendingProfilePhotoEditor = "pendingProfilePhotoEditor"
 
-class AccountViewModel(application: Application) : AndroidViewModel(application) {
+class AccountViewModel(
+    application: Application,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+) : AndroidViewModel(application) {
     private val store = AccountStore(application)
     val api = AccountApi(store)
     // Retained with the account across Activity recreation, cleared on every session change.
@@ -178,6 +183,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     fun consumeCatalogBrewery() { catalogBrewery = null }
     fun consumeCatalogPosition() { mutable.value = mutable.value.copy(catalogPosition = null) }
     private suspend fun clearSession(preserveDrafts: Boolean = true) {
+        finishProfilePhotoPicker()
         catalogOwner.viewModelStore.clear()
         discoveryCity = null
         menuPositionVenue = null
@@ -207,8 +213,21 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     private var verifiedCredentials: Pair<String, String>? = null
     internal fun takeVerifiedCredentials() = verifiedCredentials.also { verifiedCredentials = null }
     init { restore() }
+
+    private fun profileEditSnapshot(profile: JSONObject) = "${profile.getString("userId")}:${profile.getInt("version")}"
+
+    internal fun startProfilePhotoPicker() {
+        val profile = mutable.value.profile ?: return
+        savedState[pendingProfilePhotoEditor] = profileEditSnapshot(profile)
+    }
+
+    internal fun finishProfilePhotoPicker() {
+        savedState.remove<String>(pendingProfilePhotoEditor)
+    }
+
     fun navigate(screen: AccountScreen, authEmail: String = mutable.value.authEmail) {
         if (mutable.value.busy) return
+        if (screen != AccountScreen.EDIT) finishProfilePhotoPicker()
         if (screen != AccountScreen.VERIFY || !authEmail.equals(mutable.value.authEmail, ignoreCase = true)) registrationCredentials = null
         menuPositionVenue = null
         if (screen == AccountScreen.CATALOG) catalogReturn = null
@@ -245,26 +264,33 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
             return@task
         }
         if (!restored) {
+            finishProfilePhotoPicker()
             mutable.value = AccountState(screen = AccountScreen.WELCOME)
             return@task
         }
         try {
-            loadProfile(AccountScreen.HOME)
+            loadProfile(AccountScreen.HOME, restorePhotoPicker = true)
         } catch (error: ApiFailure) {
             if (error.status == 401) { clearSession(); mutable.value = AccountState(screen = AccountScreen.LOGIN) } else throw error
         }
     }
-    private suspend fun loadProfile(destination: AccountScreen = AccountScreen.PROFILE) {
+    private suspend fun loadProfile(destination: AccountScreen = AccountScreen.PROFILE, restorePhotoPicker: Boolean = false) {
+        fun restoredDestination(profile: JSONObject): AccountScreen {
+            if (!restorePhotoPicker) return destination
+            if (savedState.get<String>(pendingProfilePhotoEditor) == profileEditSnapshot(profile)) return AccountScreen.EDIT
+            finishProfilePhotoPicker()
+            return destination
+        }
         val profile = try { api.json("v1/me") } catch (error: Exception) {
             if (error !is IOException && !(error is ApiFailure && error.status >= 500)) throw error
             val cached = api.cached() ?: throw error
-            mutable.value = AccountState(screen = destination, profile = cached, offline = true,
+            mutable.value = AccountState(screen = restoredDestination(cached), profile = cached, offline = true,
                 error = "Нет связи. Показана сохранённая копия профиля.")
             loadPhotos(cached)
             return
         }
         api.cache(profile)
-        mutable.value = AccountState(screen = destination, profile = profile, busy = true)
+        mutable.value = AccountState(screen = restoredDestination(profile), profile = profile, busy = true)
         loadPhotos(profile)
     }
     private suspend fun loadPhotos(profile: JSONObject) {

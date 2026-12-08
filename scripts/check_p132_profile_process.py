@@ -109,6 +109,12 @@ def main(background_task):
     ui.find_after_scrolling("Другой аватар · фото выбрано", width, height)
     ui.capture("restored-editor")
     mark("draft_and_selection_restored")
+    ui.tap_after_scrolling("Сохранить", width, height)
+    ui.find_after_scrolling("Редактировать профиль", width, height)
+    saved = ui.read_fixture_api(fixture, "me")
+    if saved.get("firstName") != marker or not saved.get("avatarAssetId"):
+        raise RuntimeError("The isolated API did not return the saved draft and avatar")
+    mark("saved_profile_confirmed_by_api")
 
 
 if __name__ == "__main__":

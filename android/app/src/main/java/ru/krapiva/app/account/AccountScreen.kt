@@ -434,7 +434,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                         AccountScreen.FORGOT, AccountScreen.RESET -> AuthForm(state, model,
                             profileLink?.let { ProfileLink(it, invitationId) })
                         AccountScreen.PROFILE -> Profile(state, model)
-                        AccountScreen.EDIT -> ProfileEditor(state, model)
+                        AccountScreen.EDIT -> key(owner, state.profile?.optInt("version")) { ProfileEditor(state, model) }
                         AccountScreen.SETTINGS -> Settings(state, model, helpAvailable) {
                             savedScreens.removeState("pets-${state.profile?.optString("userId")}-true")
                             model.navigate(AccountScreen.PET_GUIDE)

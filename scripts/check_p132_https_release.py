@@ -175,6 +175,16 @@ def screen_size():
     return tuple(map(int, re.findall(r"(\d+)x(\d+)", bounds)[-1]))
 
 
+def read_fixture_api(fixture, path):
+    endpoint = "http://127.0.0.1:53000/v1"
+    credentials = json.dumps({key: fixture[key] for key in ("email", "password")}).encode()
+    with urlopen(Request(f"{endpoint}/auth/login", data=credentials,
+                         headers={"Content-Type": "application/json"}), timeout=10) as response:
+        token = json.load(response)["accessToken"]
+    with urlopen(Request(f"{endpoint}/{path}", headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
+        return json.load(response)
+
+
 def main():
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     fixture = json.loads((WORK / "p4-android.json").read_text())
@@ -242,14 +252,7 @@ def main():
     tap_node(confirm)
     wait_node("Чекин сохранён!")
     capture("checkin-confirmation")
-    endpoint = "http://127.0.0.1:53000/v1"
-    credentials = json.dumps({key: fixture[key] for key in ("email", "password")}).encode()
-    with urlopen(Request(f"{endpoint}/auth/login", data=credentials,
-                         headers={"Content-Type": "application/json"}), timeout=10) as response:
-        token = json.load(response)["accessToken"]
-    with urlopen(Request(f"{endpoint}/checkins?limit=2",
-                         headers={"Authorization": f"Bearer {token}"}), timeout=10) as response:
-        items = json.load(response)["items"]
+    items = read_fixture_api(fixture, "checkins?limit=2")["items"]
     if len(items) != 1 or items[0]["positionId"] != fixture["positionId"]:
         raise RuntimeError("The isolated server does not contain the expected check-in")
     print("PASS HTTPS check-in stored and confirmed on screen")

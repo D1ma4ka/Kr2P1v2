@@ -104,10 +104,12 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
         }
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        model.finishProfilePhotoPicker()
         if (it != null) avatarUri = it
         photoNotice = if (it == null) "Фото не выбрано. Профиль не изменён." else null
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        model.finishProfilePhotoPicker()
         if (it != null) coverUri = it
         photoNotice = if (it == null) "Обложка не выбрана. Профиль не изменён." else null
     }
@@ -169,13 +171,21 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     ProfileChoice("Видимость профиля и фото", visibility, profileVisibilityOptions, enabled) { visibility = it }
     photoNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Link(if (avatarUri != null) "Другой аватар · фото выбрано" else "Выбрать аватар", enabled) {
+        model.startProfilePhotoPicker()
         runCatching { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            .onFailure { photoNotice = "Выбор фото недоступен" }
+            .onFailure {
+                model.finishProfilePhotoPicker()
+                photoNotice = "Выбор фото недоступен"
+            }
     }
     Link("Удалить аватар", enabled && (avatarUri != null || avatarId != null)) { avatarUri = null; avatarId = null }
     Link(if (coverUri != null) "Другая обложка · фото выбрано" else "Выбрать обложку", enabled) {
+        model.startProfilePhotoPicker()
         runCatching { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            .onFailure { photoNotice = "Выбор фото недоступен" }
+            .onFailure {
+                model.finishProfilePhotoPicker()
+                photoNotice = "Выбор фото недоступен"
+            }
     }
     Link("Удалить обложку", enabled && (coverUri != null || coverId != null)) { coverUri = null; coverId = null }
 
