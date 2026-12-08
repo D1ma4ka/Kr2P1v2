@@ -1,0 +1,158 @@
+{
+  "revision": "fb05d19f7b5f7e4802cbacd635c27f4d9f6602fb",
+  "run": 48119752420,
+  "job": 147666918524,
+  "environment": "Android 35 x86_64, isolated HTTPS Release",
+  "cold": [
+    {
+      "state": "COLD",
+      "activity_ms": 1252,
+      "observed_home_ms": 6631
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1794,
+      "observed_home_ms": 6722
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1769,
+      "observed_home_ms": 6701
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1282,
+      "observed_home_ms": 6440
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1933,
+      "observed_home_ms": 6648
+    }
+  ],
+  "warm": [
+    {
+      "state": "WARM",
+      "activity_ms": 203,
+      "observed_home_ms": 4829,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 145,
+      "observed_home_ms": 5068,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 161,
+      "observed_home_ms": 4914,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 130,
+      "observed_home_ms": 4706,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 208,
+      "observed_home_ms": 5072,
+      "same_process": true
+    }
+  ],
+  "home_pss_kib": 31736,
+  "scroll": {
+    "swipes": 6,
+    "pss_kib": [
+      43564,
+      41808,
+      41768
+    ],
+    "gfxinfo": [
+      "Total frames rendered: 80",
+      "Janky frames: 60 (75.00%)",
+      "50th percentile: 61ms",
+      "95th percentile: 105ms"
+    ]
+  },
+  "frame_stats": {
+    "reported_rows": 85,
+    "valid_frames": 84,
+    "phases_ms": {
+      "frame": {
+        "n": 84,
+        "p50": 83.925,
+        "p95": 143.988
+      },
+      "vsync_delay": {
+        "n": 84,
+        "p50": 16.667,
+        "p95": 33.333
+      },
+      "input_animation_layout": {
+        "n": 84,
+        "p50": 0.325,
+        "p95": 1.86
+      },
+      "record_draw": {
+        "n": 84,
+        "p50": 0.1,
+        "p95": 0.19
+      },
+      "render_queue": {
+        "n": 84,
+        "p50": 28.129,
+        "p95": 49.298
+      },
+      "render_to_complete": {
+        "n": 84,
+        "p50": 39.446,
+        "p95": 57.869
+      }
+    },
+    "slowest_frames_ms": [
+      {
+        "frame": 168.35,
+        "vsync_delay": 83.333,
+        "input_animation_layout": 0.024,
+        "record_draw": 0.123,
+        "render_queue": 40.444,
+        "render_to_complete": 43.248
+      },
+      {
+        "frame": 151.739,
+        "vsync_delay": 33.333,
+        "input_animation_layout": 0.812,
+        "record_draw": 0.098,
+        "render_queue": 49.298,
+        "render_to_complete": 57.721
+      },
+      {
+        "frame": 151.294,
+        "vsync_delay": 0,
+        "input_animation_layout": 0.02,
+        "record_draw": 0.184,
+        "render_queue": 91.872,
+        "render_to_complete": 50.764
+      },
+      {
+        "frame": 150.232,
+        "vsync_delay": 33.333,
+        "input_animation_layout": 0.023,
+        "record_draw": 0.134,
+        "render_queue": 46.049,
+        "render_to_complete": 55.586
+      },
+      {
+        "frame": 143.988,
+        "vsync_delay": 33.333,
+        "input_animation_layout": 41.664,
+        "record_draw": 0.101,
+        "render_queue": 2.01,
+        "render_to_complete": 50.603
+      }
+    ]
+  }
+}
