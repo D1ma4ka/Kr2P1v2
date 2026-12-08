@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, profile-process, profile-process-background, pet-haptics, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, search-timing-https, search-visible, feed-photo, home-loading, baseline-dark]
+        options: [all, regression, device, experience, profile, profile-process, profile-process-background, pet-haptics, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, search-timing-https, search-visible, search-visible-direct, feed-photo, home-loading, baseline-dark]
         default: all
 permissions:
   contents: read
@@ -443,14 +443,17 @@ jobs:
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'search-timing-https' }}
         run: bash scripts/check_p132_https_release.sh --search-timing
       - name: Observe the first catalog result without automated scrolling
-        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'search-visible' }}
+        if: ${{ github.ref_name == 'p13.2/final-polish' && (matrix.focus == 'search-visible' || matrix.focus == 'search-visible-direct') }}
         env:
           P132_OBSERVE_WITHOUT_SCROLLING: 'true'
+          P132_SEARCH_FOCUS: ${{ matrix.focus }}
         run: |
           adb shell wm density 420
           adb shell wm size 1080x2400
           trap 'adb shell wm size reset; adb shell wm density reset' EXIT
-          bash scripts/check_p132_https_release.sh --search-timing
+          mode=--search-timing
+          if [[ "$P132_SEARCH_FOCUS" == search-visible-direct ]]; then mode=--search-timing-direct; fi
+          bash scripts/check_p132_https_release.sh "$mode"
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile
