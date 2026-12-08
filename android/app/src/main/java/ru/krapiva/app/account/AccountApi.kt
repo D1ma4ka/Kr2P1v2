@@ -22,7 +22,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
-private val catalogReadClient = OkHttpClient.Builder()
+private val cancellableReadClient = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(15, TimeUnit.SECONDS)
     .followRedirects(false)
@@ -113,7 +113,7 @@ class AccountApi(private val store: AccountStore) {
                     if (requestId != null) header("Idempotency-Key", requestId)
                 }
                 .build()
-            val call = catalogReadClient.newCall(request)
+            val call = cancellableReadClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

@@ -1,6 +1,8 @@
 """Verify an installed, minified QA Release with the stock Android UI."""
 
+import csv
 import json
+import math
 import re
 import shlex
 import subprocess
@@ -122,6 +124,47 @@ def launch(*flags):
         "activity_ms": int(match.group(1)) if match else None,
     }
 
+def summarize_frame_phases(stats):
+    fields = {
+        "frame": ("IntendedVsync", "FrameCompleted"),
+        "vsync_delay": ("IntendedVsync", "Vsync"),
+        "input_animation_layout": ("HandleInputStart", "DrawStart"),
+        "record_draw": ("DrawStart", "SyncQueued"),
+        "render_queue": ("SyncQueued", "SyncStart"),
+        "render_to_complete": ("SyncStart", "FrameCompleted"),
+    }
+    rows = []
+    for block in re.findall(r"---PROFILEDATA---(.*?)---PROFILEDATA---", stats, re.DOTALL):
+        lines = block.strip().splitlines()
+        rows.extend(csv.DictReader(lines))
+
+    samples = []
+    for row in rows:
+        if row.get("Flags") != "0":
+            continue
+        frame = {}
+        for phase, (start, end) in fields.items():
+            try:
+                before, after = int(row[start]), int(row[end])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 < before <= after < (1 << 63) - 1:
+                frame[phase] = round((after - before) / 1_000_000, 3)
+        if "frame" in frame:
+            samples.append(frame)
+
+    def percentile(values, fraction):
+        return sorted(values)[math.ceil(len(values) * fraction) - 1]
+
+    summary = {}
+    for phase in fields:
+        values = [sample[phase] for sample in samples if phase in sample]
+        if values:
+            summary[phase] = {"n": len(values), "p50": percentile(values, .5), "p95": percentile(values, .95)}
+    return {"reported_rows": len(rows), "valid_frames": len(samples), "phases_ms": summary,
+            "slowest_frames_ms": sorted(samples, key=lambda frame: frame["frame"], reverse=True)[:5]}
+
+
 def catalog_frame_sample(width, height):
     pss_samples = []
     adb("shell", "dumpsys", "gfxinfo", PACKAGE, "reset")
@@ -138,6 +181,9 @@ def catalog_frame_sample(width, height):
         "pss_kib": pss_samples,
         "gfxinfo": [line.strip() for line in stats.splitlines() if line.strip().startswith(fields)],
     }))
+    frame_stats = adb("shell", "dumpsys", "gfxinfo", PACKAGE, "framestats").decode()
+    (WORK / "p132-catalog-framestats.txt").write_text(frame_stats)
+    print("Release Android 35 catalog frame phases", json.dumps(summarize_frame_phases(frame_stats)))
 
 
 def sign_in(fixture, width, height, *, record=False):

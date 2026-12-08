@@ -41,7 +41,7 @@ class HomeViewModel(private val api: AccountApi, private val expired: () -> Unit
         refreshJob = viewModelScope.launch {
             supervisorScope {
                 val personal = if (loadLatest) async { runCatching {
-                    val (home, offline) = api.catalogGet("v1/me/home")
+                    val (home, offline) = api.catalogGet("v1/me/home", cancellableRead = true)
                     if (epoch == generation) {
                         latestFetchedAt = SystemClock.elapsedRealtime().takeUnless { offline }
                         latestDiaryRevision = diaryRevision
@@ -54,7 +54,7 @@ class HomeViewModel(private val api: AccountApi, private val expired: () -> Unit
                 }.onFailure { fail(it,false,epoch) } }
                 else null
                 val social = async { runCatching {
-                    val feed = api.json("v1/feed?limit=1").getJSONArray("items").optJSONObject(0)
+                    val feed = api.json("v1/feed?limit=1", cancellableRead = true).getJSONArray("items").optJSONObject(0)
                     if(epoch == generation) mutable.value = mutable.value.copy(feed = feed)
                 }.onFailure { fail(it,true,epoch) } }
                 personal?.await()

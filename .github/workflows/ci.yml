@@ -939,6 +939,7 @@ jobs:
             work/p132-editor-result.txt
             work/p132-feed-photo-result.txt
             work/p132-https-release-result.txt
+            work/p132-catalog-framestats.txt
             work/p132-places-badges-result.txt
             work/p132-places-content-result.txt
             work/p132-settings-cold-result.txt
