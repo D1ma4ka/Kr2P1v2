@@ -1,6 +1,6 @@
 # KraPiva P13.2 — готовность к выпуску
 
-**Комплект для внутреннего QA собран. Публичный выпуск — BLOCKED.** Актуальные APK и AAB собраны из `336096c`. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md)
+**Комплект для внутреннего QA собран. Публичный выпуск — BLOCKED.** Актуальные APK и AAB собраны из `f4186d1`. Для публичного выпуска остаются открытый P1 в профиле, подпись выпуска и проверка обновления рабочего пакета, MapKit и аппаратные сценарии Android. [Матрица требований](P13_2_REQUIREMENTS_MATRIX.md)
 
 | Условие | Статус |
 | --- | --- |
@@ -189,6 +189,22 @@
 | `KraPiva-P13.2-QA-unsigned.aab` | 60 732 571 | `65c0f448d58ab78fe49221611a3221d6720aa01d6db132f3b5ec6267a7b6f0b0` |
 
 Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-5c8e018.zip` занимает 208 366 479 байт. SHA-256 `790f9100c4fde3a7cdd4c831414688e66e658649a8a0827163fa72156ea636bf`. Размеры APK совпали с `f533eee`, AAB вырос на 209 байт. `SHA256SUMS.txt` подтверждает пакеты и метаданные. Функциональный подписанный x86_64 QA Release из того же SHA подтвердил профиль, вход, восстановление сессии, поиск и публикацию с независимым чтением API через изолированный стенд. [Функциональный Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/48008042714/job/147279043096)
+
+## Комплект QA `f4186d1`
+
+Из одного checkout `f4186d10f1cf4724a227957628f81c98cff03a76` собраны четыре QA APK v2/v3 и AAB без подписи. Дерево `android/app` — `5b5b447aa9e4c51f4e6ee031cdfcc85e555a05ca`, дерево `android/app/src/main` — `569e361e82f9a844058ea7e4d0b4b421fd4b6a6f`. Temurin 21.0.13.1, Gradle 8.11.1, SDK Platform 36, Build Tools 35.0.0. Пакет `ru.krapiva.app`, код 6, версия `0.1.0-p13.2`, адрес `https://example.invalid`. Проверены все ABI, подписи APK, ZIP и `zipalign -c -P 16 4`. Bundletool 1.18.3 подтвердил `PAGE_ALIGNMENT_16K`, проверены сегменты ELF для `arm64-v8a` и `x86_64`. SHA-256 тестового сертификата `a56d4f9b05dd8f966385a0dd60c8cca0d753503685078c8033eb4863c92c0b81`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 587 880 | `eb01e719ea0850f1569e51bbc21119b00fb5931ccbee90d1294efe2403d6c28a` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 067 632 | `42d9553b64da7780329245d1a1ffb8e29ebf8e67caff554602600c250b05478d` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 291 216 | `404a01d4671bf20286b86a15033b31f4c8a95c3aee84503afd0caa7187750008` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 865 244 | `458dfe24411922fb64760683979b452d8f3a5b55ffe76e5c7ff9cc873e775d90` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 733 967 | `72cf529fc2aa229dc40fdda1b550869e4a6f4cd26b98642a1a086d165b23f352` |
+
+Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-f4186d1.zip` занимает 208 589 585 байт. SHA-256 `e3bd5cf1eee3c03d5e5a83ebd7da61f1ec38fe3ea734f56e2696615cc3f00d37`. Внутри `SOURCE_COMMIT.txt`, `SIZES.txt`, `SHA256SUMS.txt`, сведения о подписи и метаданные. Проверены ZIP, `sha256sum -c SHA256SUMS.txt` и совпадение суммы копии в общем каталоге Cloud.
+
+Функциональный x86_64 QA Release из того же дерева Android проверен с изолированным HTTPS и временным QA CA. Подтверждены вход, профиль, холодное восстановление сессии, каталог и чекин с независимым чтением API. [Release CI](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/48115109378/job/147651935373) · [Основная регрессия](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/48115114699/job/147652924239)
 
 ## Ресурсы для оставшейся приёмки
 

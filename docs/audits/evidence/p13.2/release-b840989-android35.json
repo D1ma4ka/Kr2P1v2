@@ -1,0 +1,80 @@
+{
+  "revision": "b840989e30135ecd91ae115b14a24b8e408ac6d7",
+  "run": 48113084458,
+  "job": 147643241836,
+  "environment": "Android 35 x86_64, isolated HTTPS Release",
+  "cold": [
+    {
+      "state": "COLD",
+      "activity_ms": 1683,
+      "observed_home_ms": 6640
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1332,
+      "observed_home_ms": 6562
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1723,
+      "observed_home_ms": 6484
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1873,
+      "observed_home_ms": 6834
+    },
+    {
+      "state": "COLD",
+      "activity_ms": 1286,
+      "observed_home_ms": 6392
+    }
+  ],
+  "warm": [
+    {
+      "state": "WARM",
+      "activity_ms": 230,
+      "observed_home_ms": 5024,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 122,
+      "observed_home_ms": 4663,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 153,
+      "observed_home_ms": 4769,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 166,
+      "observed_home_ms": 4872,
+      "same_process": true
+    },
+    {
+      "state": "WARM",
+      "activity_ms": 163,
+      "observed_home_ms": 4981,
+      "same_process": true
+    }
+  ],
+  "home_pss_kib": 31544,
+  "scroll": {
+    "swipes": 6,
+    "pss_kib": [
+      43445,
+      41677,
+      41625
+    ],
+    "gfxinfo": [
+      "Total frames rendered: 92",
+      "Janky frames: 67 (72.83%)",
+      "50th percentile: 61ms",
+      "95th percentile: 97ms"
+    ]
+  }
+}
