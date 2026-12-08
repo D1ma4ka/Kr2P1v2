@@ -104,6 +104,7 @@ class P132CatalogAcceptanceTest {
 
     @Test fun measuresWarmTabSwitchesAndLiveCatalogRequests() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("p132Timing") == "true")
+        val observeWithoutScrolling = InstrumentationRegistry.getArguments().getString("p132ObserveWithoutScrolling") == "true"
         val (fixture, catalog) = openCatalog()
         val home = compose.onNodeWithTag("home-new-checkin")
         val search = compose.onNodeWithText("Поиск пива")
@@ -146,9 +147,14 @@ class P132CatalogAcceptanceTest {
                 assertFalse(state.offline)
                 assertTrue(state.items.any { it.optString("id") == id })
             }
-            markSearch("test_result_scroll_start_$iteration")
-            results.performScrollToNode(hasText(name))
-            val result = compose.onNodeWithText(name).assertIsDisplayed()
+            val result = compose.onNodeWithText(name)
+            if (observeWithoutScrolling) {
+                compose.waitUntil(15_000) { result.isDisplayed() }
+            } else {
+                markSearch("test_result_scroll_start_$iteration")
+                results.performScrollToNode(hasText(name))
+            }
+            result.assertIsDisplayed()
             markSearch("test_result_visible_$iteration")
             val toDetail = time {
                 result.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
