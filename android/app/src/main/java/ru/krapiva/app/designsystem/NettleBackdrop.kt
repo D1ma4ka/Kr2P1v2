@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -22,7 +23,7 @@ fun KraPivaBackdrop(modifier: Modifier = Modifier, authPattern: Boolean = false,
     val ink = nettleInk(LocalDarkPalette.current, authPattern)
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box {
-            Canvas(Modifier.matchParentSize()) {
+            Canvas(Modifier.matchParentSize().graphicsLayer()) {
                 drawNettlePattern(this, ink, 172.dp.toPx(), density * .85f)
             }
             content()

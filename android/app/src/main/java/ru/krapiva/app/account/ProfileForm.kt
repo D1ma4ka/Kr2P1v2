@@ -1,6 +1,7 @@
 package ru.krapiva.app.account
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,14 +13,25 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import ru.krapiva.app.BuildConfig
 import ru.krapiva.app.R
 import ru.krapiva.app.designsystem.takeCodePoints
 import java.net.URI
@@ -94,6 +106,56 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     var avatarUri by rememberSaveable(version) { mutableStateOf<Uri?>(null) }
     var coverUri by rememberSaveable(version) { mutableStateOf<Uri?>(null) }
     var photoNotice by remember { mutableStateOf<String?>(null) }
+    var openingPicker by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+
+    fun imeVisible() = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    if (BuildConfig.DEBUG) DisposableEffect(lifecycle, view) {
+        val observer = LifecycleEventObserver { _, event ->
+            Log.i("KP132Profile", "Editor lifecycle $event, IME visible: ${imeVisible()}")
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    fun openPhotoPicker(launchPicker: () -> Unit) {
+        if (openingPicker) return
+        openingPicker = true
+        val hadIme = imeVisible()
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+        scope.launch {
+            var launched = false
+            try {
+                // Let Compose apply focus loss before the system picker changes the window.
+                // A keyboard that reports stale insets must not prevent picking a photo.
+                withTimeoutOrNull(450L) {
+                    do {
+                        withFrameNanos { }
+                    } while (imeVisible() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                }
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                if (BuildConfig.DEBUG) Log.i("KP132Profile", "Launching native picker, IME: $hadIme → ${imeVisible()}")
+                model.startProfilePhotoPicker()
+                try {
+                    launchPicker()
+                    launched = true
+                } catch (error: RuntimeException) {
+                    model.finishProfilePhotoPicker()
+                    if (error !is IllegalStateException && error !is android.content.ActivityNotFoundException &&
+                        error !is SecurityException) throw error
+                    photoNotice = "Выбор фото недоступен"
+                }
+            } finally {
+                if (!launched) openingPicker = false
+            }
+        }
+    }
 
     val social = rememberSaveable(version, saver = socialDraftSaver) {
         mutableStateMapOf<SocialNetwork, SocialDraft>().apply {
@@ -104,12 +166,16 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
         }
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (BuildConfig.DEBUG) Log.i("KP132Profile", "Native avatar picker returned, cancelled: ${it == null}")
         model.finishProfilePhotoPicker()
+        openingPicker = false
         if (it != null) avatarUri = it
         photoNotice = if (it == null) "Фото не выбрано. Профиль не изменён." else null
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (BuildConfig.DEBUG) Log.i("KP132Profile", "Native cover picker returned, cancelled: ${it == null}")
         model.finishProfilePhotoPicker()
+        openingPicker = false
         if (it != null) coverUri = it
         photoNotice = if (it == null) "Обложка не выбрана. Профиль не изменён." else null
     }
@@ -170,22 +236,12 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     }
     ProfileChoice("Видимость профиля и фото", visibility, profileVisibilityOptions, enabled) { visibility = it }
     photoNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    Link(if (avatarUri != null) "Другой аватар · фото выбрано" else "Выбрать аватар", enabled) {
-        model.startProfilePhotoPicker()
-        runCatching { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            .onFailure {
-                model.finishProfilePhotoPicker()
-                photoNotice = "Выбор фото недоступен"
-            }
+    Link(if (avatarUri != null) "Другой аватар · фото выбрано" else "Выбрать аватар", enabled && !openingPicker) {
+        openPhotoPicker { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
     Link("Удалить аватар", enabled && (avatarUri != null || avatarId != null)) { avatarUri = null; avatarId = null }
-    Link(if (coverUri != null) "Другая обложка · фото выбрано" else "Выбрать обложку", enabled) {
-        model.startProfilePhotoPicker()
-        runCatching { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            .onFailure {
-                model.finishProfilePhotoPicker()
-                photoNotice = "Выбор фото недоступен"
-            }
+    Link(if (coverUri != null) "Другая обложка · фото выбрано" else "Выбрать обложку", enabled && !openingPicker) {
+        openPhotoPicker { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
     Link("Удалить обложку", enabled && (coverUri != null || coverId != null)) { coverUri = null; coverId = null }
 

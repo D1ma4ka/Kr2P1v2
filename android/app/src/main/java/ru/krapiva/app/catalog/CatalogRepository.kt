@@ -6,8 +6,8 @@ import ru.krapiva.app.account.AccountApi
 class CatalogRepository(private val api: AccountApi) {
     internal val diaryRevision get() = api.diaryRevision
     val history = CatalogHistory(api)
-    suspend fun read(path: String, cancellableRead: Boolean = false, cacheResponse: Boolean = true) =
-        api.catalogGet(path, cancellableRead, cacheResponse)
+    suspend fun read(path: String, cacheResponse: Boolean = true) =
+        api.catalogGet(path, cancellableRead = true, cacheResponse = cacheResponse)
     internal fun sessionIdentity() = api.sessionIdentity()
     internal suspend fun cacheSearch(path: String, data: JSONObject, expectedLogin: Any?) =
         api.cacheCatalog(path, data, expectedLogin)

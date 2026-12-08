@@ -22,7 +22,8 @@ import java.io.IOException
 enum class CatalogPage { POSITIONS, POSITION, BREWERIES, BREWERY, VENUES, WISHLIST, STYLES, PROPOSAL, PROPOSALS, SCANNER }
 internal val searchSections = listOf(CatalogPage.POSITIONS, CatalogPage.BREWERIES, CatalogPage.VENUES, CatalogPage.WISHLIST)
 private val searchablePages = searchSections + CatalogPage.STYLES
-private const val searchDebounceMillis = 300L
+private const val positionSearchDebounceMillis = 180L
+private const val pickerSearchDebounceMillis = 300L
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
     val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
@@ -128,8 +129,11 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         searchDelayPending = debounce
         searchJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (debounce && mutable.value.page == CatalogPage.POSITIONS) markSearch("debounce_start")
-                if (debounce) delay(searchDebounceMillis)
+                if (debounce) {
+                    val positions = mutable.value.page == CatalogPage.POSITIONS
+                    if (positions) markSearch("debounce_start")
+                    delay(if (positions) positionSearchDebounceMillis else pickerSearchDebounceMillis)
+                }
                 searchDelayPending = false
                 load(more = false)
             } catch (error: Exception) {
@@ -234,7 +238,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val summaryRevision = repository.diaryRevision
         val trace = old.page == CatalogPage.POSITIONS && !more
         if (trace) markSearch("request")
-        val (data, offline) = repository.read(path, cancellableRead = old.page in searchablePages, cacheResponse = !deferWrites)
+        val (data, offline) = repository.read(path, cacheResponse = !deferWrites)
         if (trace) markSearch("repository_ready")
         currentCoroutineContext().ensureActive()
         if (deferWrites && repository.sessionIdentity() !== searchLogin) throw CancellationException("Аккаунт изменился")

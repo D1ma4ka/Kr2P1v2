@@ -9,7 +9,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -23,13 +22,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
-private val searchClient = OkHttpClient.Builder()
+private val catalogReadClient = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(15, TimeUnit.SECONDS)
     .followRedirects(false)
     .followSslRedirects(false)
-    .retryOnConnectionFailure(false)
-    .connectionPool(ConnectionPool(2, 4, TimeUnit.SECONDS))
+    // This client only issues cancellable GETs. OkHttp can recover a stale pooled socket.
     .eventListenerFactory { searchNetworkDiagnostics(it) }
     .build()
 
@@ -115,7 +113,7 @@ class AccountApi(private val store: AccountStore) {
                     if (requestId != null) header("Idempotency-Key", requestId)
                 }
                 .build()
-            val call = searchClient.newCall(request)
+            val call = catalogReadClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

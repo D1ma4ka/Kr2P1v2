@@ -301,6 +301,37 @@ class AccountIntegrationTest {
             assertNull(store.cached(userId))
             assertNull(store.session())
         }
+        if (stressPicker) {
+            val second = ParcelFileDescriptor.AutoCloseInputStream(
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json")
+            ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
+            val localDraftId = UUID.randomUUID().toString()
+            val unsavedName = "Имя только в черновике"
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Редактировать профиль"))
+            compose.onNodeWithText("Редактировать профиль").performClick()
+            compose.onNodeWithText("Имя").performScrollTo().performTextReplacement(unsavedName)
+            runBlocking {
+                model.api.saveDraft(JSONObject().put("draftId", localDraftId).put("body", unsavedName))
+            }
+            compose.runOnIdle(model::logout)
+            waitForScreen(model, AccountScreen.LOGIN, 30_000)
+            compose.runOnIdle { model.login(second.getString("email"), second.getString("password")) }
+            waitForScreen(model, AccountScreen.HOME, 30_000)
+            assertNotEquals(userId, model.state.value.profile!!.getString("userId"))
+            compose.onNodeWithTag("nav-PROFILE").performClick()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Редактировать профиль"))
+            compose.onNodeWithText("Редактировать профиль").performClick()
+            val name = compose.onNodeWithText("Имя").performScrollTo().fetchSemanticsNode()
+            assertNotEquals(unsavedName, name.config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+            runBlocking {
+                val visibleDraftIds = model.api.drafts()
+                assertFalse((0 until visibleDraftIds.length()).any {
+                    visibleDraftIds.getJSONObject(it).getString("draftId") == localDraftId
+                })
+                assertEquals(unsavedName, store.drafts(userId).getJSONObject(0).getString("body"))
+            }
+            Log.i("KP132Profile", "Account switch preserved owner draft and kept it out of the other account")
+        }
         store.close()
     }
 

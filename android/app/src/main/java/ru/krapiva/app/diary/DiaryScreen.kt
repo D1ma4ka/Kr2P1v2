@@ -27,7 +27,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.NavigationMark
@@ -296,9 +298,18 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
     if(confirm) AlertDialog(containerColor = KraPivaColors.Surface,onDismissRequest = { confirm = false },title = { Text("Удалить чекин?") },text = { Text("Коллекция и статистика будут пересчитаны. Повторы этой позиции сохранятся.") },confirmButton = { TextButton({ confirm = false;model.delete() }) { Text("Удалить") } },dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })
 }
 @Composable internal fun DiaryPhoto(id: String,api: AccountApi,offline: Boolean) {
-    var bitmap by remember(id,offline) { mutableStateOf<android.graphics.Bitmap?>(null) };var error by remember(id) { mutableStateOf(false) };var retry by remember(id) { mutableIntStateOf(0) }
+    var bitmap by remember(api,id,offline) { mutableStateOf<android.graphics.Bitmap?>(null) };var error by remember(id) { mutableStateOf(false) };var retry by remember(id) { mutableIntStateOf(0) }
     var full by remember { mutableStateOf(false) }
-    LaunchedEffect(id,offline,retry) { try { val bytes = api.photo(id,offline);bitmap = bytes?.let { BitmapFactory.decodeByteArray(it,0,it.size) };error = bitmap == null } catch(e: Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;error = true } }
+    LaunchedEffect(api, id, offline, retry) {
+        try {
+            val bytes = api.photo(id, offline)
+            bitmap = withContext(Dispatchers.Default) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+            error = bitmap == null
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            error = true
+        }
+    }
     // Reserve the same viewport while loading, offline or failed: later images must not move actions.
     Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it.asImageBitmap(),"Фото чекина",Modifier.fillMaxSize().clickable { full = true }) }
