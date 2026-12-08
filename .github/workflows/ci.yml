@@ -26,7 +26,7 @@ on:
       p132_focus:
         description: Repeat selected P13.2 checks on a fresh isolated API
         type: choice
-        options: [all, regression, device, experience, profile, profile-process, pet-haptics, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, feed-photo, home-loading, baseline-dark]
+        options: [all, regression, device, experience, profile, profile-process, pet-haptics, statistics, editor, release-https, places-badges, places-content, catalog-network, catalog-features, catalog-resilience, catalog-variants, android-timing, search-timing, search-timing-https, feed-photo, home-loading, baseline-dark]
         default: all
 permissions:
   contents: read
@@ -427,29 +427,21 @@ jobs:
           TIMING_FOCUS: ${{ matrix.focus }}
         run: |
           set -o pipefail
-          adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
-          adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          runner=ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner
-          adb shell setprop log.tag.KP132Search DEBUG
           result=0
-          adb shell am instrument --user 0 -w -r \
-            -e p132Timing true \
-            -e class 'ru.krapiva.app.catalog.P132CatalogAcceptanceTest#measuresWarmTabSwitchesAndLiveCatalogRequests' \
-            "$runner" | tee work/p132-android-timing-catalog.txt || result=1
-          grep -Fq 'OK (1 test)' work/p132-android-timing-catalog.txt || result=1
-          test "$(grep -c 'p132AndroidTiming=sample=' work/p132-android-timing-catalog.txt)" = 10 || result=1
-          adb logcat -d -s KP132Search:D '*:S' -v brief | tee work/p132-android-timing-search-phases.txt
-          jq -Rc 'fromjson? | select(.msg=="request completed" and .route=="/v1/positions") | {time,requestId,statusCode,durationMs}' work/android-api.log | tee work/p132-android-timing-server-search.txt
+          bash scripts/check_p132_search_timing.sh || result=1
           if [[ "$TIMING_FOCUS" == search-timing ]]; then exit "$result"; fi
           # The diary uses the same account with the production minute budget.
           sleep "$((60 - $(date -u +%s) % 60))"
           adb shell am instrument --user 0 -w -r \
             -e p132Timing true \
             -e class 'ru.krapiva.app.diary.DiaryIntegrationTest#measuresRepeatedPublicationsWithoutPhotos' \
-            "$runner" | tee work/p132-android-timing-diary.txt || result=1
+            ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee work/p132-android-timing-diary.txt || result=1
           grep -Fq 'OK (1 test)' work/p132-android-timing-diary.txt || result=1
           test "$(grep -c 'p132DiaryTiming=sample=' work/p132-android-timing-diary.txt)" = 10 || result=1
           exit "$result"
+      - name: Measure Android search through isolated TLS
+        if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'search-timing-https' }}
+        run: bash scripts/check_p132_https_release.sh --search-timing
       - name: Repeat the real profile editor independently of the regression suite
         if: ${{ github.ref_name == 'p13.2/final-polish' && matrix.focus == 'profile' }}
         id: profile
