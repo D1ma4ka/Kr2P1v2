@@ -23,7 +23,7 @@ def adb(*args, timeout=20):
     return result.stdout
 
 
-def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, clickable=False):
+def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, clickable=False, resource_suffix=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -35,6 +35,10 @@ def wait_node(label, *, password=None, prefix=False, timeout=45, focused=False, 
         if any(node.get("resource-id") == "android:id/aerr_close" for node in nodes):
             raise RuntimeError("Android displayed an application error dialog")
         for node in nodes:
+            if resource_suffix is not None:
+                if node.get("package") != PACKAGE and node.get("resource-id", "").endswith(resource_suffix):
+                    return node
+                continue
             if node.get("package") != PACKAGE or node.get("enabled") != "true":
                 continue
             if focused and node.get("focused") != "true":
@@ -68,17 +72,20 @@ def tap_node(node):
 
 
 def tap_after_scrolling(label, width, height):
+    tap_node(find_after_scrolling(label, width, height))
+
+
+def find_after_scrolling(label, width, height, *, down=True):
+    top, bottom = height // 3, height * 7 // 10
+    start, end = (bottom, top) if down else (top, bottom)
     for attempt in range(7):
         try:
-            node = wait_node(label, timeout=4)
+            return wait_node(label, timeout=4)
         except RuntimeError as error:
             if not str(error).startswith("Timed out waiting") or attempt == 6:
                 raise
-            adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10),
-                str(width // 2), str(height // 3), "350")
-        else:
-            tap_node(node)
-            return
+            adb("shell", "input", "swipe", str(width // 2), str(start),
+                str(width // 2), str(end), "350")
 
 
 def enter(label, value, *, password):
@@ -133,13 +140,11 @@ def catalog_frame_sample(width, height):
     }))
 
 
-def main():
-    SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-    fixture = json.loads((WORK / "p4-android.json").read_text())
-    launch()
+def sign_in(fixture, width, height, *, record=False):
     tap("Войти")
     wait_node("Вход")
-    capture("sign-in-form")
+    if record:
+        capture("sign-in-form")
     enter("Поле входа", fixture["email"], password=False)
     email = wait_node("Поле входа", password=False, focused=True)
     if email.get("text") != fixture["email"]:
@@ -150,8 +155,6 @@ def main():
     if len(password.get("text", "")) < len(fixture["password"]):
         raise RuntimeError("The Android input command did not populate the full fixture password")
     hide_keyboard()
-    bounds = adb("shell", "wm", "size").decode()
-    width, height = map(int, re.findall(r"(\d+)x(\d+)", bounds)[-1])
     try:
         submit = wait_node("Войти", clickable=True, timeout=6)
     except RuntimeError as error:
@@ -164,7 +167,21 @@ def main():
     tap_node(submit)
     wait_node("Привет, ", prefix=True)
     wait_node("Чекин")
-    print(f"PASS HTTPS sign-in and Home, observed_ms={round((time.monotonic() - login_started) * 1000)}")
+    return round((time.monotonic() - login_started) * 1000)
+
+
+def screen_size():
+    bounds = adb("shell", "wm", "size").decode()
+    return tuple(map(int, re.findall(r"(\d+)x(\d+)", bounds)[-1]))
+
+
+def main():
+    SCREENSHOTS.mkdir(parents=True, exist_ok=True)
+    fixture = json.loads((WORK / "p4-android.json").read_text())
+    launch()
+    width, height = screen_size()
+    login_ms = sign_in(fixture, width, height, record=True)
+    print(f"PASS HTTPS sign-in and Home, observed_ms={login_ms}")
     capture("authenticated-home")
     tap("Профиль")
     wait_node("Редактировать профиль")

@@ -76,6 +76,13 @@ class ProfilePhotoRecreationTest {
     }
 }
 
+@RunWith(AndroidJUnit4::class)
+class ProfilePhotoProcessFixture {
+    @Test fun insertsPhotoForTheExternalProcessDeathScenario() {
+        insertSyntheticProfilePhoto()
+    }
+}
+
 internal fun insertSyntheticProfilePhoto(): Uri {
     val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
     val values = ContentValues().apply {

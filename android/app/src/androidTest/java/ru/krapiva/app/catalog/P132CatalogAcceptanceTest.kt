@@ -130,6 +130,7 @@ class P132CatalogAcceptanceTest {
                 compose.waitUntil(15_000) { results.isDisplayed() }
             }
             results.performScrollToIndex(0)
+            markSearch("test_input_start_$iteration")
             search.performTextReplacement(query)
             val toResults = time {
                 markSearch("test_ime_start_$iteration")
@@ -145,6 +146,7 @@ class P132CatalogAcceptanceTest {
                 assertFalse(state.offline)
                 assertTrue(state.items.any { it.optString("id") == id })
             }
+            markSearch("test_result_scroll_start_$iteration")
             results.performScrollToNode(hasText(name))
             val result = compose.onNodeWithText(name).assertIsDisplayed()
             markSearch("test_result_visible_$iteration")

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -271,8 +272,8 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         android.util.Log.isLoggable(SEARCH_LOG_TAG, android.util.Log.DEBUG)) {
                         val onPlaced = remember(item) {
                             var logged = false
-                            val callback: (LayoutCoordinates) -> Unit = {
-                                if (!logged) {
+                            val callback: (LayoutCoordinates) -> Unit = { coordinates ->
+                                if (!logged && !coordinates.boundsInWindow().isEmpty) {
                                     logged = true
                                     markSearch("first_result_placed")
                                 }

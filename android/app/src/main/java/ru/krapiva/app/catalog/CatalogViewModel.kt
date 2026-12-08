@@ -181,6 +181,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         val current = mutable.value
         val query = value.take(120)
         if ((current.busy && !current.searching) || current.filters.q == query) return
+        if (current.page == CatalogPage.POSITIONS) markSearch("query_changed")
         mutable.value = current.copy(filters = current.filters.copy(q = query))
         scheduleSearch(debounce = true)
     }
