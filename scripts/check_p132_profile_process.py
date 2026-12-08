@@ -10,6 +10,15 @@ def mark(phase, **detail):
     print(json.dumps({"phase": phase, "host_monotonic_ms": round(time.monotonic() * 1000), **detail}), flush=True)
 
 
+def window():
+    state = ui.adb("shell", "dumpsys", "window", "windows").decode()
+    return next((line.strip() for line in state.splitlines() if "mCurrentFocus=" in line), "focus unavailable")
+
+
+def app_pids():
+    return ui.adb("shell", f"pidof {ui.PACKAGE} || true").decode().split()
+
+
 def main():
     ui.PACKAGE = "ru.krapiva.app.debug"
     ui.ACTIVITY = f"{ui.PACKAGE}/ru.krapiva.app.MainActivity"
@@ -38,21 +47,24 @@ def main():
     pid = ui.adb("shell", "pidof", ui.PACKAGE).decode().strip()
     if not pid.isdecimal():
         raise RuntimeError("Expected one background app process while the system picker is open")
-    mark("picker_open", pid=int(pid))
+    mark("picker_open", pid=int(pid), window=window())
     # Kill only this disposable debug process, preserving its task and pending ActivityResult.
     ui.adb("shell", "run-as", ui.PACKAGE, "kill", "-9", pid)
     deadline = time.monotonic() + 10
-    while pid in ui.adb("shell", f"pidof {ui.PACKAGE} || true").decode().split():
+    while pid in app_pids():
         if time.monotonic() >= deadline:
             raise RuntimeError("The background process did not exit")
         time.sleep(0.1)
     mark("process_killed", pid=int(pid))
-    ui.tap_node(ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail"))
-    mark("picker_result_selected")
+    thumbnail = ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail")
+    ui.tap_node(thumbnail)
+    mark("picker_thumbnail_tapped", bounds=thumbnail.get("bounds"))
 
     try:
         ui.wait_node("Редактирование профиля", timeout=25)
     except RuntimeError as error:
+        mark("editor_unavailable", pids=app_pids(), window=window())
+        ui.capture("editor-unavailable")
         if not str(error).startswith("Timed out waiting"):
             raise
         ui.wait_node("Привет, ", prefix=True, timeout=12)

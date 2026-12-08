@@ -562,7 +562,7 @@ jobs:
         run: |
           adb logcat -d -v threadtime -s KP132Profile:I > work/p132-profile-transitions.txt
           adb logcat -b crash -d -v threadtime -s AndroidRuntime:E > work/p132-profile-crashes.txt
-          adb logcat -b events -d -v threadtime -s am_crash:I am_kill:I am_proc_died:I |
+          adb logcat -b events -d -v threadtime -s am_crash:I am_kill:I am_proc_died:I am_proc_start:I |
             awk '/ru\.krapiva\.app/' > work/p132-profile-process-events.txt
       - name: P12.7 widget and pet acceptance
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' && github.ref_name == 'p12/experience-business-upgrade' && needs.changed-components.outputs.p12_diagnostics_only != 'true' }}
