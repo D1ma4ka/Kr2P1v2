@@ -27,7 +27,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +37,7 @@ import ru.krapiva.app.BuildConfig
 import ru.krapiva.app.R
 import ru.krapiva.app.designsystem.takeCodePoints
 import java.net.URI
+import kotlin.coroutines.resume
 
 private enum class SocialNetwork(val key: String, val label: String, @DrawableRes val icon: Int, vararg val hosts: String) {
     TELEGRAM("telegram", "Telegram", R.drawable.ic_profile_telegram, "t.me", "telegram.me"),
@@ -129,14 +132,18 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
         val hadIme = imeVisible()
         focus.clearFocus(force = true)
         keyboard?.hide()
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             var launched = false
             try {
-                // Let Compose apply focus loss before the system picker changes the window.
-                // A keyboard that reports stale insets must not prevent picking a photo.
+                // IME insets and the picker belong to the Android window. Wait on its frame
+                // callbacks and limit the wait in case the keyboard reports stale insets.
                 withTimeoutOrNull(450L) {
                     do {
-                        withFrameNanos { }
+                        suspendCancellableCoroutine<Unit> { continuation ->
+                            val onFrame = Runnable { continuation.resume(Unit) }
+                            view.postOnAnimation(onFrame)
+                            continuation.invokeOnCancellation { view.removeCallbacks(onFrame) }
+                        }
                     } while (imeVisible() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                 }
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch

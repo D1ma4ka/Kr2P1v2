@@ -573,7 +573,7 @@ jobs:
       - name: Preserve profile transition and crash diagnostics
         if: ${{ !cancelled() && github.ref_name == 'p13.2/final-polish' && (steps.ui.outcome != 'skipped' && matrix.focus == 'regression' || steps.profile.outcome != 'skipped' && matrix.focus == 'profile' || steps.profile_process.outcome != 'skipped' && (matrix.focus == 'profile-process' || matrix.focus == 'profile-process-background')) }}
         run: |
-          adb logcat -d -v threadtime -s KP132Profile:I > work/p132-profile-transitions.txt
+          adb logcat -d -v threadtime -s KP132Profile:I | tee work/p132-profile-transitions.txt
           adb logcat -b crash -d -v threadtime -s AndroidRuntime:E > work/p132-profile-crashes.txt
           adb logcat -b events -d -v threadtime -s am_crash:I am_kill:I am_proc_died:I am_proc_start:I |
             awk '/ru\.krapiva\.app/' > work/p132-profile-process-events.txt
