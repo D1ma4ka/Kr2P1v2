@@ -64,16 +64,28 @@ def main(background_task):
         ui.adb("shell", "am", "kill", "--user", "0", ui.PACKAGE)
     else:
         ui.adb("shell", "run-as", ui.PACKAGE, "kill", "-9", pid)
+    kill_method = "am kill" if background_task else "run-as kill"
     deadline = time.monotonic() + 12
     while pid in app_pids():
         if time.monotonic() >= deadline:
-            raise RuntimeError("The background process did not exit")
+            if kill_method != "am kill" or (foreground_task() or {}).get("package") != "com.android.launcher3":
+                raise RuntimeError("The target process did not exit while in the expected system state")
+            mark("background_kill_did_not_exit", pid=int(pid), foreground=foreground_task())
+            # The picker can keep the caller important to Android even with Launcher in front.
+            ui.adb("shell", "run-as", ui.PACKAGE, "kill", "-9", pid)
+            kill_method = "run-as kill"
+            deadline = time.monotonic() + 12
         time.sleep(0.1)
-    mark("process_killed", pid=int(pid), background_task=background_task)
+    mark("process_killed", pid=int(pid), background_task=background_task, method=kill_method)
     if background_task:
         ui.adb("shell", "am", "task", "focus", str(task["task"]))
         mark("task_refocused", foreground=foreground_task(), pids=app_pids())
-    thumbnail = ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail")
+    try:
+        thumbnail = ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail", timeout=15)
+    except RuntimeError:
+        mark("pending_picker_unavailable", foreground=foreground_task(), pids=app_pids())
+        ui.capture("pending-picker-unavailable")
+        raise
     ui.tap_node(thumbnail)
     mark("picker_thumbnail_tapped", bounds=thumbnail.get("bounds"))
 
