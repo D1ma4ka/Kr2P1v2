@@ -145,3 +145,56 @@
 Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-336096c.zip`, 208 367 294 байта, SHA-256 `12c373db4cdd0f728996eb92861e72273f94665611dd2ac520987b91d140e2ff`. Проверены содержимое ZIP и все файлы по `SHA256SUMS.txt`. Пакеты используют `https://example.invalid`. [Функциональный CI через QA HTTPS](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47881029345)
 
 Подписанный x86_64 QA Release из тех же основных исходников прошёл через изолированный HTTPS. Подтверждены вход, профиль и редактор, пять холодных запусков с восстановлением сессии, пять пересозданий Activity в том же процессе, поиск, открытие позиции и один опубликованный чекин с независимой сверкой ID на сервере. Сняты данные памяти и кадров после шести жестов прокрутки детальной карточки. [Журнал Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47881029345/job/146845705645) · [Артефакт](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/47881029345/artifacts/16086808674)
+
+## Воспроизведение комплекта `336096c` · 8 декабря 2026
+
+Архив из предыдущей сессии отсутствовал. Четыре QA APK и AAB заново собраны из `336096c6e923fcf8e2a0b7e29fd263de6aa3bc71` в отдельном checkout. Сборку воспроизвели с тем же адресом `https://example.invalid`, Gradle 8.11.1, SDK Platform 36, Build Tools 35.0.0 и Temurin 21.0.13.1. Новый QA-сертификат имеет SHA-256 `aba778dee59694cbd12b462c449bac0f2f2c214fca6c6a452c0a07a6a944ca6a`. Подтверждены подписи APK v2/v3, четыре ABI, пакет `ru.krapiva.app`, код 6, версия `0.1.0-p13.2`, проверка ZIP и `zipalign -c -P 16 4`. Bundletool 1.18.3 подтвердил четыре ABI и `PAGE_ALIGNMENT_16K`. Проверены все ELF-сегменты `arm64-v8a` и `x86_64` и отсутствие подписи AAB.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 542 627 | `2ce47a9140ce02cfd41e79b434c839c7b7c74b4e96b8d4d62074ec285f49a461` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 022 379 | `d85b382c9b4fd706df824d2616a284d1442576a2de0e8db4e6d4de6d047dd2bd` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 819 991 | `45f3df77577e3e2ffaf1318ef4365cadd36604be1dd7f6b2cf7bc77e7870da2f` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 245 963 | `c47ab6d19eaaf7b2d53f2bc7fbb0a7cc7630ca0337c1e17c866793dac10e5a4d` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 732 801 | `4afeec9a90d51427e84b1c53e0dc70c1ed1f569d6808c1a05c5d6b439d50789d` |
+
+Архив в текущей Cloud-сессии `/workspace/shared/downloads/KraPiva-P13.2-QA-336096c.zip` занимает 208 366 709 байт. SHA-256 `f120bb774922dfc0cda9936514f21c1528ab7d303d897a28dcad537f3fa7edce`. `SHA256SUMS.txt` подтверждает пять пакетов и файлы `SOURCE_COMMIT.txt`, `SIZES.txt`. Размеры APK совпали с первым комплектом. Размер AAB сократился на 2 байта относительно архива от 7 декабря.
+
+## Комплект QA `f533eee` · 8 декабря 2026
+
+После добавления диагностики Android оба варианта Release собраны из `f533eeed69e595bf46bfe74d7dcb8d2fd1bdd1db`. Дерево `android/app` — `9ea7f418c2da4c0f743314985eb5035cbe86adbe`, дерево `android/app/src/main` — `8ef93840e4a167e48ce8c77baa4d46c825ee9cb2`. Повторены проверки APK v2/v3, четырёх ABI, ZIP, `zipalign -c -P 16 4`, AAB без подписи, Bundletool 1.18.3, `PAGE_ALIGNMENT_16K` и ELF arm64-v8a и x86_64. Использован тот же новый QA-сертификат, что у воспроизведённого комплекта `336096c`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 542 627 | `b27a1b9a3fdba2d7d582e82df2eb52bc313177c909ee329b64bb3f9c8e07afae` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 022 379 | `d55b723bc5ea3aaa886a04fdfb8224c52df69527f0fc9ff33c22997232bf804d` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 819 991 | `6e6e857d4f1f5dd78da8e0f7d2b1bfdca419621874e2fcfd5b538b18262abd92` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 245 963 | `803a3b893a185e29582cd501c07d13be32ebaac1c9571386bc761f942dd78726` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 732 362 | `fc26d19024036396b2dd51ce7016528b710c14fa0c7eff79e8cddb3a367a2539` |
+
+Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-f533eee.zip` занимает 208 366 270 байт, SHA-256 `31b32aa26fe58be33c5172b1f21ef75deda39d9ece4e888aa872a638349d38a1`. Пакеты используют `https://example.invalid`. Размеры четырёх APK совпали с воспроизведённым `336096c`, у AAB разница −439 байт. В обоих архивах есть `SOURCE_COMMIT.txt`, `SIZES.txt` и `SHA256SUMS.txt`.
+
+На том же SHA подписанный x86_64 QA Release через отдельный изолированный HTTPS прошёл вход, пять холодных восстановлений сессии, пять пересозданий Activity, профиль, поиск, карточку и публикацию с независимой HTTP-сверкой. [Функциональный Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/48004662583/job/147268000287) · [Замеры PSS и кадров](P13_2_PERFORMANCE_REPORT.md#контроль-release-f533eee-на-android-35)
+
+## Комплект QA `5c8e018` с исправлением профиля
+
+Четыре QA APK v2/v3 и AAB без подписи собраны из `5c8e0188801c7eb96564d1b7302afbbf09d7b7f7`. Дерево `android/app` — `c63c9b84c3bc2d9411cb5f4785fabc2dde77ef69`, дерево `android/app/src/main` — `4439325002b14a505ba627ad954d6a67c2893398`. Пакет `ru.krapiva.app`, код 6, версия `0.1.0-p13.2`, адрес `https://example.invalid`. Подтверждены четыре ABI, ZIP, `zipalign -c -P 16 4`, Bundletool 1.18.3, `PAGE_ALIGNMENT_16K` и сегменты ELF для arm64-v8a и x86_64. Использован QA-сертификат с SHA-256 `aba778dee59694cbd12b462c449bac0f2f2c214fca6c6a452c0a07a6a944ca6a`.
+
+| Файл | Байты | SHA-256 |
+| --- | ---: | --- |
+| `KraPiva-P13.2-QA-arm64-v8a.apk` | 37 542 627 | `884d9b25f7841d2eff3d05b4b274124766f74a26135c1c5d9efde0ea86813f32` |
+| `KraPiva-P13.2-QA-armeabi-v7a.apk` | 30 022 379 | `be5968f7eb7dd52aa08eca9c56055012619110400cecd544560d1e8dc8404677` |
+| `KraPiva-P13.2-QA-x86_64.apk` | 39 819 991 | `222894e9315a4b91ab8314855e526400c2e0fafabf6f17e3d9ab3d5091047c65` |
+| `KraPiva-P13.2-QA-x86.apk` | 40 245 963 | `c559a9e3310014416083d6e79ecccce820dda85e7b06695dbba14c532e1bc2d8` |
+| `KraPiva-P13.2-QA-unsigned.aab` | 60 732 571 | `65c0f448d58ab78fe49221611a3221d6720aa01d6db132f3b5ec6267a7b6f0b0` |
+
+Архив `/workspace/shared/downloads/KraPiva-P13.2-QA-5c8e018.zip` занимает 208 366 479 байт. SHA-256 `790f9100c4fde3a7cdd4c831414688e66e658649a8a0827163fa72156ea636bf`. Размеры APK совпали с `f533eee`, AAB вырос на 209 байт. `SHA256SUMS.txt` подтверждает пакеты и метаданные. Функциональный подписанный x86_64 QA Release из того же SHA подтвердил профиль, вход, восстановление сессии, поиск и публикацию с независимым чтением API через изолированный стенд. [Функциональный Release](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/48008042714/job/147279043096)
+
+## Ресурсы для оставшейся приёмки
+
+| Критерии | Действие владельца | Проверка после подключения |
+| --- | --- | --- |
+| 5.6, 14.1, 16.1, 16.2 | Предоставить физический Android для изолированного QA и физическую этикетку с известным в тестовом каталоге GTIN | Оптическое распознавание и фонарик. Системная тактильная отдача при оценке, сохранении и реакции питомца. PSS, кадры Release и повтор серии поиска на обычном HTTPS |
+| 10.1, 16.2 | Передать `MAPKIT_API_KEY` для проверяемого `applicationId` через защищённую конфигурацию среды | Время первого отображения карты, тайлы, маркеры, кластеры и переход между картой и списком |
+| 17.2 | Предоставить устройство или эмулятор с доступной службой TalkBack | Порядок фокуса, подписи действий и публикация чекина с TalkBack |
+| 20.2, 20.3 | Предоставить разрешённый контур подписи и предыдущий рабочий APK `ru.krapiva.app` с совместимым сертификатом | Подписать кандидат через контур и проверить обновление поверх предыдущей установки с сохранением сессии и локальных данных |

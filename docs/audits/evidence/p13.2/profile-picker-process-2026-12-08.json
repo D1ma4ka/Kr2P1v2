@@ -1,0 +1,236 @@
+[
+  {
+    "revision": "26647c5da61731da08ec070e7e71837254bd030d",
+    "run": 48003215328,
+    "job": 147263215765,
+    "mode": "force_kill_with_picker_in_foreground",
+    "checkpoints": [
+      {
+        "phase": "picker_open",
+        "host_monotonic_ms": 389604,
+        "pid": 2285
+      },
+      {
+        "phase": "process_killed",
+        "host_monotonic_ms": 389640,
+        "pid": 2285
+      },
+      {
+        "phase": "picker_result_selected",
+        "host_monotonic_ms": 392114
+      }
+    ],
+    "android_events": [
+      "12-08 06:38:52.313   544  1593 I am_kill : [0,2253,ru.krapiva.app.debug,0,stop ru.krapiva.app.debug due to finished inst,211564]",
+      "12-08 06:39:58.240   544   928 I am_proc_died: [0,2285,ru.krapiva.app.debug,101,2]"
+    ],
+    "crash_buffer": [],
+    "observed_outcome": "App editor and app home not observed after tapping the thumbnail."
+  },
+  {
+    "revision": "f533eeed69e595bf46bfe74d7dcb8d2fd1bdd1db",
+    "run": 48004409474,
+    "job": 147267164433,
+    "mode": "force_kill_with_picker_in_foreground",
+    "checkpoints": [
+      {
+        "phase": "picker_open",
+        "host_monotonic_ms": 444176,
+        "pid": 2326,
+        "window": "focus unavailable"
+      },
+      {
+        "phase": "process_killed",
+        "host_monotonic_ms": 444210,
+        "pid": 2326
+      },
+      {
+        "phase": "picker_thumbnail_tapped",
+        "host_monotonic_ms": 446496,
+        "bounds": "[0,1154][354,1508]"
+      },
+      {
+        "phase": "editor_unavailable",
+        "host_monotonic_ms": 471685,
+        "pids": [],
+        "window": "focus unavailable"
+      }
+    ],
+    "android_events": [
+      "12-08 06:47:07.255   536   575 I am_proc_start: [0,2292,10148,ru.krapiva.app.debug,added application,ru.krapiva.app.debug]",
+      "12-08 06:47:08.010   536  2090 I am_kill : [0,2292,ru.krapiva.app.debug,0,stop ru.krapiva.app.debug due to finished inst,211548]",
+      "12-08 06:47:08.104   536   575 I am_proc_start: [0,2326,10148,ru.krapiva.app.debug,next-top-activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]",
+      "12-08 06:48:17.233   536   558 I am_proc_died: [0,2326,ru.krapiva.app.debug,101,2]"
+    ],
+    "crash_buffer": [],
+    "observed_outcome": "Android launcher observed after tapping the thumbnail. No KraPiva PID appeared during the observation."
+  },
+  {
+    "revision": "8dee5ddbc4c7d97bb702984ecbfcc564581021bd",
+    "run": 48005612207,
+    "job": 147271098897,
+    "mode": "am_kill_after_home_with_picker_pending",
+    "checkpoints": [
+      {
+        "phase": "picker_open",
+        "host_monotonic_ms": 396953,
+        "pid": 2295,
+        "foreground": {
+          "package": "com.android.providers.media.module",
+          "task": 8
+        }
+      }
+    ],
+    "android_events": [
+      "12-08 06:56:03.834   547   579 I am_proc_start: [0,2263,10148,ru.krapiva.app.debug,added application,ru.krapiva.app.debug]",
+      "12-08 06:56:04.597   547   680 I am_kill : [0,2263,ru.krapiva.app.debug,0,stop ru.krapiva.app.debug due to finished inst,211832]",
+      "12-08 06:56:04.718   547   579 I am_proc_start: [0,2295,10148,ru.krapiva.app.debug,next-top-activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]"
+    ],
+    "crash_buffer": [],
+    "observed_outcome": "The launcher came to the foreground. The original process survived the am kill request and the 12-second wait."
+  },
+  {
+    "revision": "656c6466a5dc5ec374b688bc59d8568afd41d6fb",
+    "run": 48006661967,
+    "job": 147274506720,
+    "mode": "force_kill_after_home_with_picker_pending",
+    "checkpoints": [
+      {
+        "phase": "picker_open",
+        "host_monotonic_ms": 403562,
+        "pid": 2259,
+        "foreground": {
+          "package": "com.android.providers.media.module",
+          "task": 8
+        }
+      },
+      {
+        "phase": "background_kill_did_not_exit",
+        "host_monotonic_ms": 415661,
+        "pid": 2259,
+        "foreground": {
+          "package": "com.android.launcher3",
+          "task": 7
+        }
+      },
+      {
+        "phase": "process_killed",
+        "host_monotonic_ms": 415840,
+        "pid": 2259,
+        "background_task": true,
+        "method": "run-as kill"
+      },
+      {
+        "phase": "task_refocused",
+        "host_monotonic_ms": 416238,
+        "foreground": {
+          "package": "com.android.providers.media.module",
+          "task": 8
+        },
+        "pids": [
+          "3187"
+        ]
+      },
+      {
+        "phase": "picker_thumbnail_tapped",
+        "host_monotonic_ms": 419364,
+        "bounds": "[0,1154][354,1508]"
+      },
+      {
+        "phase": "editor_unavailable",
+        "host_monotonic_ms": 445709,
+        "pids": [
+          "3187"
+        ],
+        "foreground": {
+          "package": "ru.krapiva.app.debug",
+          "task": 8
+        }
+      },
+      {
+        "phase": "returned_home_without_editor",
+        "host_monotonic_ms": 447904
+      }
+    ],
+    "android_events": [
+      "12-08 07:03:43.355   541   579 I am_proc_start: [0,2233,10148,ru.krapiva.app.debug,added application,ru.krapiva.app.debug]",
+      "12-08 07:03:44.147   541   560 I am_kill : [0,2233,ru.krapiva.app.debug,0,stop ru.krapiva.app.debug due to finished inst,211380]",
+      "12-08 07:03:44.247   541   579 I am_proc_start: [0,2259,10148,ru.krapiva.app.debug,next-top-activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]",
+      "12-08 07:05:07.558   541  1480 I am_proc_died: [0,2259,ru.krapiva.app.debug,900,16]",
+      "12-08 07:05:07.973   541   579 I am_proc_start: [0,3187,10148,ru.krapiva.app.debug,activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]"
+    ],
+    "crash_buffer": [],
+    "observed_outcome": "The picker and task ID survived. The new app PID showed authenticated Home after photo selection and the profile editor did not resume."
+  },
+  {
+    "revision": "5c8e0188801c7eb96564d1b7302afbbf09d7b7f7",
+    "run": 48008042662,
+    "job": 147279033409,
+    "mode": "force_kill_after_home_with_picker_pending",
+    "checkpoints": [
+      {
+        "phase": "picker_open",
+        "host_monotonic_ms": 484174,
+        "pid": 2330,
+        "foreground": {
+          "package": "com.android.providers.media.module",
+          "task": 8
+        }
+      },
+      {
+        "phase": "background_kill_did_not_exit",
+        "host_monotonic_ms": 496916,
+        "pid": 2330,
+        "foreground": {
+          "package": "com.android.launcher3",
+          "task": 7
+        }
+      },
+      {
+        "phase": "process_killed",
+        "host_monotonic_ms": 497371,
+        "pid": 2330,
+        "background_task": true,
+        "method": "run-as kill"
+      },
+      {
+        "phase": "task_refocused",
+        "host_monotonic_ms": 497601,
+        "foreground": {
+          "package": "com.android.providers.media.module",
+          "task": 8
+        },
+        "pids": [
+          "3232"
+        ]
+      },
+      {
+        "phase": "picker_thumbnail_tapped",
+        "host_monotonic_ms": 500678,
+        "bounds": "[0,1154][354,1508]"
+      },
+      {
+        "phase": "editor_restored",
+        "host_monotonic_ms": 503695,
+        "pid": 3232
+      },
+      {
+        "phase": "draft_and_selection_restored",
+        "host_monotonic_ms": 523192
+      },
+      {
+        "phase": "saved_profile_confirmed_by_api",
+        "host_monotonic_ms": 533878
+      }
+    ],
+    "android_events": [
+      "12-08 07:14:29.946   545   581 I am_proc_start: [0,2304,10148,ru.krapiva.app.debug,added application,ru.krapiva.app.debug]",
+      "12-08 07:14:30.858   545  1852 I am_kill : [0,2304,ru.krapiva.app.debug,0,stop ru.krapiva.app.debug due to finished inst,211888]",
+      "12-08 07:14:30.994   545   581 I am_proc_start: [0,2330,10148,ru.krapiva.app.debug,next-top-activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]",
+      "12-08 07:16:04.200   545   621 I am_proc_died: [0,2330,ru.krapiva.app.debug,900,16]",
+      "12-08 07:16:04.374   545   581 I am_proc_start: [0,3232,10148,ru.krapiva.app.debug,activity,{ru.krapiva.app.debug/ru.krapiva.app.MainActivity}]"
+    ],
+    "crash_buffer": [],
+    "observed_outcome": "The picker and task ID survived. The new app PID showed the editor, restored the name draft and selected avatar, and saved both. An independent API read confirmed the saved values."
+  }
+]
