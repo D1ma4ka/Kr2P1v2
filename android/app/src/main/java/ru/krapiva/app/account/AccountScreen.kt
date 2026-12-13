@@ -212,7 +212,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
         AccountScreen.HOME -> ClubDestination.HOME
         AccountScreen.PETS, AccountScreen.PET_GUIDE -> ClubDestination.PETS
         AccountScreen.CATALOG -> ClubDestination.CATALOG
-        AccountScreen.DIARY -> ClubDestination.COLLECTION
+        AccountScreen.DIARY -> ClubDestination.PROFILE
         AccountScreen.SOCIAL -> ClubDestination.FEED
         else -> ClubDestination.PROFILE
     }
@@ -250,7 +250,6 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 ClubDestination.HOME -> model.openHome()
                 ClubDestination.PETS -> model.navigate(AccountScreen.PETS)
                 ClubDestination.CATALOG -> model.navigate(AccountScreen.CATALOG)
-                ClubDestination.COLLECTION -> model.openDiaryTab()
                 ClubDestination.FEED -> model.openFeedTab()
                 ClubDestination.PROFILE -> model.navigate(AccountScreen.PROFILE)
             }
@@ -294,7 +293,9 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 savedScreens.SaveableStateProvider("places-$userId") {
                     ru.krapiva.app.places.PlacesApp(model.api,userId,model.placesRequest,model.venueId,{model.navigate(model.placesReturn)},model::checkinAt,model::sessionExpired,
                         chooseCityOnEntry = model.chooseCityOnPlacesEntry, onDiscoveryCity = model::selectDiscoveryCity,
-                        initialCity = training?.takeIf { it.enabled }?.preferences?.city,
+                        initialCity = model.discoveryCity?.let { city ->
+                            JSONObject().put("city", city.name).put("latitude", city.center?.latitude).put("longitude", city.center?.longitude)
+                        },
                         openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu, uploadCorrection = model::upload) { navigation { it() } }
                 }
             }
@@ -319,7 +320,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.SETTINGS) },model::sessionExpired,
                 onScanner = model::openScanner, onNotifications = { model.openDiary("NOTIFICATIONS") },
                 bottomBar = { navigation { it() } }, onPlaces = { model.openVenues() },
-                onBadges = { model.navigate(AccountScreen.BADGES) }, discoveryCity = model.discoveryCity,
+                onCity = model::selectDiscoveryCity, discoveryCity = model.discoveryCity,
                 onVenue = { model.openVenues(it) }, onSubscriptions = { model.navigate(AccountScreen.SUBSCRIPTIONS) })
             }
         }
@@ -340,7 +341,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
     }
     if(state.screen == AccountScreen.PROFILE && authenticated) {
         savedScreens.SaveableStateProvider("profile-$owner") {
-            ClubProfile(state, model, onInviteFriends = { invitationOpen = true }) { navigation { it() } }
+            ClubProfile(state, model) { navigation { it() } }
         }
         return
     }
@@ -475,11 +476,11 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled) { Text(label) }
 }
 @Composable internal fun Link(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+    OutlinedButton(onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
 }
 @Composable private fun Welcome(state: AccountState, model: AccountViewModel) {
     Column(Modifier.fillMaxWidth(),horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AuthBrand()
+        AuthBrand(animateBeer = true)
         Text("Твоя пивная история",style = MaterialTheme.typography.headlineMedium,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text("Вкус. Впечатления. Люди.",color = KraPivaColors.Amber)
     }
@@ -496,8 +497,9 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             contentScale = ContentScale.Fit)
     }
     if (animateBeer) {
-        ClubBeer(Modifier.fillMaxWidth().height(64.dp).clip(ClubTokens.CardShape).testTag("auth-beer"),
-            backdrop = true, animateBackdrop = true, reveal = false, fillFraction = .5f, decorative = true)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ClubBeer(Modifier.size(width = 136.dp, height = 172.dp).testTag("auth-beer"))
+        }
     }
     Text("Крафтовое сообщество · 18+", style = MaterialTheme.typography.labelSmall, color = KraPivaColors.Muted)
 }

@@ -102,7 +102,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
         else if (returnToProfile && state.page.name == entry) onProfile()
         else if (onExitEntry != null && (state.page.name == entry ||
                 state.page == DiaryPage.DETAIL && entry.startsWith("detail:") || state.page == DiaryPage.PICK && entry == "new")) onExitEntry()
-        else if (state.page == DiaryPage.HOME) onHome()
+        else if (state.page == DiaryPage.HOME) onProfile()
         else model.open(DiaryPage.HOME)
     }
     BackHandler { back() }
@@ -110,7 +110,10 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
         Column(Modifier.safeDrawingPadding().imePadding()) {
             if(state.page != DiaryPage.EDITOR) {
                 ClubHeader("Моё пиво", onCheckin = { model.new() })
-                if(state.page==DiaryPage.HOME)Row {TextButton(onBadges){Text("Достижения")};TextButton(onPlaces){Text("Места и карта")}}
+                if (state.page == DiaryPage.HOME) {
+                    OutlinedButton(onBadges) { Text("Достижения") }
+                    OutlinedButton(onPlaces) { Text("Места и карта") }
+                }
                 if(state.page != DiaryPage.HOME) TextButton(back,enabled = !state.busy) {Text("Назад")}
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -147,7 +150,8 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики" }) }
         if (state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(state.page == DiaryPage.DIARY, { model.open(DiaryPage.DIARY, state.filters) }, label = { Text("Все") }, enabled = !state.busy)
                 FilterChip(state.page == DiaryPage.UNIQUE, { model.open(DiaryPage.UNIQUE, state.filters) }, label = { Text("Уникальные") }, enabled = !state.busy)
                 FilterChip(false, { model.open(DiaryPage.HOME) }, label = { Text("Списки") }, enabled = !state.busy)
@@ -197,7 +201,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
                     Text(item.optString("body"))
                     TextButton({ model.edit(item) },enabled = !state.busy) { Text("Продолжить черновик") };TextButton({ model.removeDraft(item.getString("draftId")) },enabled = !state.busy) { Text("Удалить черновик") }
                 }
-                DiaryPage.DIARY -> ListItem(
+                DiaryPage.DIARY, DiaryPage.HOME -> ListItem(
                     headlineContent = { Text(item.getString("positionName")) },
                     supportingContent = { Text("${item.getString("breweryName")} · ${DiaryDates.display(item.getString("occurredAt"))}") },
                     trailingContent = { item.text("ratingQuarters")?.toIntOrNull()?.let { Text(DiaryNumbers.rating(it)) } },

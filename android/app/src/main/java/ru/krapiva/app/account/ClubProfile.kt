@@ -29,7 +29,7 @@ import ru.krapiva.app.diary.DiaryFilters
 import ru.krapiva.app.diary.DiaryNumbers
 
 @Composable
-fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: () -> Unit = {}, bottomBar: @Composable () -> Unit) {
+fun ClubProfile(state: AccountState, model: AccountViewModel, bottomBar: @Composable () -> Unit) {
     val profile = state.profile ?: return
     val userId = profile.getString("userId")
     var statistics by remember(userId) { mutableStateOf<JSONObject?>(null) }
@@ -61,6 +61,14 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                 Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                state.cover?.let { cover ->
+                    item(key = "cover") {
+                        Image(cover.asImageBitmap(), "Обложка профиля",
+                            Modifier.fillMaxWidth().aspectRatio(3.2f).clip(ClubTokens.CardShape)
+                                .clickable(role = Role.Button) { model.viewPhoto("coverAssetId") },
+                            contentScale = ContentScale.Crop)
+                    }
+                }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
@@ -73,7 +81,14 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                             } ?: ClubGlyph(ClubIcon.PERSON, Modifier.size(32.dp))
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(profile.getString("displayName"), style = MaterialTheme.typography.headlineSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(profile.getString("displayName"), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.headlineSmall)
+                                FilledTonalIconButton({ model.navigate(AccountScreen.PROFILE_QR) },
+                                    Modifier.size(48.dp), enabled = !state.busy) {
+                                    ClubGlyph(ClubIcon.QR, description = "Мой QR-код")
+                                }
+                            }
                             profile.text("handle")?.let { Text("@$it", color = KraPivaColors.Amber) }
                             profile.text("bio")?.let { Text(it, color = KraPivaColors.Muted) }
                             val location = listOfNotNull(profile.text("city"), profile.text("country")).joinToString(", ")
@@ -89,6 +104,13 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                 }
                 item {
                     PinnedBadges(model.api, userId, onManage = { model.navigate(AccountScreen.BADGES) })
+                }
+                item(key = "my-beer") {
+                    FilledTonalButton({ model.openDiary("DIARY") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        ClubGlyph(ClubIcon.BOTTLE)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Моё пиво")
+                    }
                 }
                 item {
                     val data = statistics
@@ -153,9 +175,6 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, onInviteFriends: (
                     ru.krapiva.app.experience.TrainingHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.")
                     if (profile.isNull("handle")) HandleEntry(state, model)
                     ProfileLinks(profile)
-                    if (state.cover != null) TextButton({ model.viewPhoto("coverAssetId") }) { Text("Обложка профиля") }
-                    TextButton({ model.navigate(AccountScreen.PROFILE_QR) }, enabled = !state.busy) { Text("Мой QR-код") }
-                    TextButton(onInviteFriends, enabled = !state.busy) { Text("Пригласить друзей") }
                     state.notice?.let { Text(it) }
                 }
             }

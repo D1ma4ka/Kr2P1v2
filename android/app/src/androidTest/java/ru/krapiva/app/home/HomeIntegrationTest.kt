@@ -106,7 +106,6 @@ class HomeIntegrationTest {
             }
             val destinations = mapOf(
                 ClubDestination.CATALOG to AccountScreen.CATALOG,
-                ClubDestination.COLLECTION to AccountScreen.DIARY,
                 ClubDestination.FEED to AccountScreen.SOCIAL,
                 ClubDestination.PETS to AccountScreen.PETS,
                 ClubDestination.PROFILE to AccountScreen.PROFILE,

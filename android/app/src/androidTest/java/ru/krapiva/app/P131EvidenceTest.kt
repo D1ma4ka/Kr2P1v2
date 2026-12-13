@@ -119,7 +119,8 @@ class P131EvidenceTest {
                 wait("Сканер штрихкода")
                 tap("Назад")
                 compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.HOME }
-                compose.onNodeWithTag("nav-COLLECTION").performClick()
+                compose.onNodeWithTag("nav-PROFILE").performClick()
+                tap("Моё пиво")
                 wait("История")
                 compose.onNodeWithTag("nav-HOME").performClick()
             }

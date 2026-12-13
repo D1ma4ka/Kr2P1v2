@@ -501,7 +501,7 @@ private fun <T> FindChoice(label: String, title: String, choices: List<T>, name:
 }
 
 @Composable
-private fun FindCityDialog(api: AccountApi, expired: () -> Unit, close: () -> Unit, select: (String, Coordinates) -> Unit) {
+internal fun FindCityDialog(api: AccountApi, expired: () -> Unit, close: () -> Unit, select: (String, Coordinates) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var cities by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }

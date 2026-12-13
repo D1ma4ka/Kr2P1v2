@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -35,33 +36,45 @@ import ru.krapiva.app.places.*
 
 internal data class HomeDiscovery(
     val data: JSONObject? = null,
+    val center: Coordinates? = null,
     val loading: Boolean = false,
     val error: String? = null,
 )
 
 @Composable
-internal fun rememberHomeDiscovery(api: AccountApi, city: DiscoveryCity?, radius: Int, refresh: Int): State<HomeDiscovery> {
+internal fun rememberHomeDiscovery(api: AccountApi, city: DiscoveryCity?, radius: Int, refresh: Int, expired: () -> Unit): State<HomeDiscovery> {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     return produceState(HomeDiscovery(), api, city, radius, refresh, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             value = HomeDiscovery()
             try {
-                val center = if (city != null) city.center else if (!emulatedDevice && hasLocationPermission(context)) {
-                    value = HomeDiscovery(loading = true)
-                    withTimeoutOrNull(8_000) { currentLocation(context) }?.let { Coordinates(it.latitude, it.longitude) }
-                } else null
-                if (center != null) {
-                    value = HomeDiscovery(loading = true)
-                    val data = api.json("v1/discover/nearby", "POST", center.request(radius))
-                    value = HomeDiscovery(data = data)
-                } else {
-                    value = HomeDiscovery()
+                val center = when {
+                    city != null -> city.center
+                    hasLocationPermission(context) -> {
+                        value = HomeDiscovery(loading = true)
+                        withTimeoutOrNull(8_000) { currentLocation(context) }?.let { Coordinates(it.latitude, it.longitude) }
+                    }
+                    else -> null
+                }
+                if (center != null || city != null) {
+                    value = HomeDiscovery(loading = true, center = center)
+                    val data = withTimeoutOrNull(18_000) {
+                        if (center != null) api.json("v1/discover/nearby", "POST", center.request(radius))
+                        else {
+                            val page = api.json("v1/venues?city=${android.net.Uri.encode(city!!.name)}&limit=20")
+                            JSONObject().put("places", page.getJSONArray("items")).put("events", org.json.JSONArray())
+                        }
+                    } ?: throw java.io.IOException()
+                    value = HomeDiscovery(data = data, center = center)
+                } else if (hasLocationPermission(context)) {
+                    value = HomeDiscovery(error = "Не удалось определить геопозицию. Выберите город или повторите попытку.")
                 }
                 awaitCancellation()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                value = HomeDiscovery(error = "Не удалось загрузить места и события.")
+                if (error is ru.krapiva.app.account.ApiFailure && error.status == 401) expired()
+                value = HomeDiscovery(center = value.center, error = "Не удалось загрузить места и события. Проверьте соединение.")
                 awaitCancellation()
             } finally {
                 value = HomeDiscovery()
@@ -70,6 +83,7 @@ internal fun rememberHomeDiscovery(api: AccountApi, city: DiscoveryCity?, radius
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DiscoveryContent(
     state: HomeDiscovery,
@@ -77,27 +91,57 @@ internal fun DiscoveryContent(
     radius: Int,
     onMap: () -> Unit,
     onVenue: (String) -> Unit,
-    onBadges: () -> Unit,
+    api: AccountApi, expired: () -> Unit, onCity: (DiscoveryCity) -> Unit,
+    onRadius: (Int) -> Unit, locate: () -> Unit, denied: Boolean, retry: () -> Unit,
 ) {
     var details by remember { mutableStateOf<JSONObject?>(null) }
     var showList by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Места рядом", style = MaterialTheme.typography.headlineSmall)
-        if (state.data != null || city != null) {
-            Text(listOfNotNull(city?.name, "$radius км".takeIf { state.data != null }).joinToString(" · "), color = KraPivaColors.Muted)
+        var cities by rememberSaveable { mutableStateOf(false) }
+        var radii by rememberSaveable { mutableStateOf(false) }
+        var expanded by rememberSaveable { mutableStateOf(true) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ cities = true }) { Text(city?.name ?: "Выбрать город") }
+            OutlinedButton({ radii = true }, enabled = city == null || city.center != null) { Text("$radius км") }
+            FilledTonalButton(locate) { Text("Моя геопозиция") }
         }
+        if (cities) FindCityDialog(api, expired, { cities = false }) { name, point ->
+            cities = false
+            onCity(DiscoveryCity(name, point))
+        }
+        if (radii) NearbyRadiusDialog(radius, { radii = false }) { radii = false; onRadius(it) }
+        if (denied) Text("Нет разрешения на геопозицию. Можно выбрать город.", color = KraPivaColors.Muted)
         val data = state.data
+        val places = remember(data) { data?.optJSONArray("places")?.objects().orEmpty() }
+        val point = state.center
+        if (!mapConfigured) Text(missingMapKey, color = KraPivaColors.Muted)
+        else if (point != null) {
+            var mapError by remember(point, expanded) { mutableStateOf<String?>(null) }
+            var camera by remember(point, radius) {
+                mutableStateOf(MapCamera(point.latitude, point.longitude, (14 - nearbyRadii.indexOf(radius)).toDouble()))
+            }
+            if (expanded) {
+                val pins = remember(places) { places.filter { !it.isNull("latitude") && !it.isNull("longitude") } }
+                NativeVenueMap(PlacesState(camera = camera, points = pins),
+                    Modifier.fillMaxWidth().height(192.dp), { _, position -> camera = position }, onVenue, { mapError = it })
+                mapError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            OutlinedButton({ expanded = !expanded }) { Text(if (expanded) "Свернуть карту" else "Показать карту") }
+        }
         when {
             state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
-            data == null -> Text("Открой карту, чтобы выбрать город или использовать геопозицию.", color = KraPivaColors.Muted)
+            state.error != null -> {
+                Text(state.error, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(retry) { Text("Повторить") }
+            }
+            data == null -> Text("Выберите город или используйте геопозицию.", color = KraPivaColors.Muted)
             else -> {
-                val places = data.getJSONArray("places").objects()
                 if (places.isEmpty()) Text("В этом радиусе пока нет подтверждённых мест.", color = KraPivaColors.Muted)
                 for (place in places.take(2)) {
                     ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { onVenue(place.getString("id")) }) {
                         Text(place.getString("name"), style = MaterialTheme.typography.titleMedium)
-                        Text("${venueTypeLabel(place.getString("type"))} · ${DiaryNumbers.average(place.text("distanceKm"))} км")
+                        Text(venueTypeLabel(place.getString("type")) + (place.text("distanceKm")?.let { " · ${DiaryNumbers.average(it)} км" } ?: ""))
                         place.text("address")?.let { Text(it, color = KraPivaColors.Muted) }
                         if (place.optBoolean("testOnly")) Text("Тестовая запись", color = MaterialTheme.colorScheme.error)
                     }
@@ -120,21 +164,7 @@ internal fun DiscoveryContent(
                     Text("Все события рядом")
                 }
             }
-            val badges = data.getJSONArray("badges").objects()
-            if (badges.isNotEmpty()) Text("Локальные значки", style = MaterialTheme.typography.titleLarge)
-            for (badge in badges.take(1)) {
-                ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { details = badge }) {
-                    Text(badge.getString("title"), style = MaterialTheme.typography.titleMedium)
-                    Text(badge.text("eventTitle") ?: badge.getString("venueName"), color = KraPivaColors.Muted)
-                }
-            }
-            if (badges.size > 1) {
-                OutlinedButton({ showList = "badges" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Все локальные значки")
-                }
-            }
         }
-        OutlinedButton(onBadges, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Все достижения") }
     }
     showList?.let { key ->
         AlertDialog(

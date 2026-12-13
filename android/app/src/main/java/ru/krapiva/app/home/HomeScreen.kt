@@ -49,7 +49,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     onCollection: () -> Unit, onOwnCheckin: (String) -> Unit, onSocial: (String?) -> Unit,
     onFriends: () -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, expired: () -> Unit,
     onScanner: () -> Unit, onNotifications: () -> Unit,
-    bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onBadges: ()->Unit={},
+    bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onCity: (DiscoveryCity?)->Unit={},
     discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}, onSubscriptions: () -> Unit = {}) {
     val model = providedModel ?: viewModel<HomeViewModel>(key = "home-${profile.getString("userId")}",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = HomeViewModel(api,expired) as T
@@ -65,11 +65,28 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
         onDispose { owner.lifecycle.removeObserver(observer);model.hide() }
     }
     val context = LocalContext.current
-    val radius = remember(context) { NearbyPreference(context) }.radius
+    val preference = remember(context) { NearbyPreference(context) }
+    val radius = preference.radius
     var discoveryRefresh by remember { mutableIntStateOf(0) }
     val update = LocalUpdateNotice.current
     val refreshUpdate = LocalUpdateRefresh.current
-    val discovery by rememberHomeDiscovery(api, discoveryCity, radius, discoveryRefresh)
+    var denied by remember { mutableStateOf(false) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        denied = !ru.krapiva.app.places.hasLocationPermission(context)
+        if (!denied) onCity(null)
+        discoveryRefresh++
+    }
+    val locate = {
+        if (ru.krapiva.app.places.hasLocationPermission(context)) {
+            denied = false
+            onCity(null)
+            discoveryRefresh++
+        } else permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+        Unit
+    }
+    val discovery by rememberHomeDiscovery(api, discoveryCity, radius, discoveryRefresh, expired)
     val refresh: () -> Unit = {
         model.refresh()
         discoveryRefresh++
@@ -78,8 +95,10 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
             HomeContent(state,profile,avatar,api,onCheckin,onScanner,onNotifications,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
-                Modifier.weight(1f),onPlaces,onBadges,discovery,discoveryCity,radius,onVenue,
-                update, onSubscriptions)
+                Modifier.weight(1f), update, onSubscriptions) {
+                DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, api, expired,
+                    { denied = false; onCity(it) }, preference::select, locate, denied, { discoveryRefresh++ })
+            }
             bottomBar()
         }
     }
@@ -89,9 +108,8 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
 private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, api: AccountApi,
     onCheckin: () -> Unit,onScanner: () -> Unit,onNotifications: () -> Unit,
     onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
-    onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,onPlaces: ()->Unit,onBadges: ()->Unit,
-    discovery: HomeDiscovery, discoveryCity: DiscoveryCity?, radius: Int, onVenue: (String) -> Unit,
-    update: UpdateNotice?, onSubscriptions: () -> Unit) {
+    onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,
+    update: UpdateNotice?, onSubscriptions: () -> Unit, nearby: @Composable () -> Unit) {
     val scroll = rememberLazyListState()
     LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = KraPivaSpacing.Medium,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") {
@@ -161,6 +179,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
                 }
             }
         }
+        item(key = "nearby") { nearby() }
         if(state.offline) item { Text("Нет связи · сохранённая копия ваших записей",color = KraPivaColors.Muted,style = MaterialTheme.typography.bodyMedium) }
         state.error?.let { message -> item { StatusCard("Записи недоступны",message,"Повторить",onRefresh) } }
         item(key = "latest") {
@@ -170,7 +189,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
                 latest != null -> Column(verticalArrangement = Arrangement.spacedBy(KraPivaSpacing.Small)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SectionHeading("Последняя запись", Modifier.weight(1f))
-                        TextButton(onCollection) { Text("Дневник") }
+                        OutlinedButton(onCollection) { Text("Дневник") }
                     }
                     LatestCard(latest, api, state.offline) { onOwnCheckin(latest.getString("id")) }
                 }
@@ -184,7 +203,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
         item(key = "friends-title") {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
                 SectionHeading("Друзья в ленте",Modifier.weight(1f))
-                TextButton({ onSocial(null) }) { Text("Открыть ленту") }
+                FilledTonalButton({ onSocial(null) }) { Text("Открыть ленту") }
             }
         }
         item(key = "friends") {
@@ -192,10 +211,10 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
                 state.loading && state.feed == null -> LoadingCard()
                 state.socialError != null -> StatusCard("Лента недоступна",state.socialError,"Повторить",onRefresh)
                 state.feed != null -> key(state.revision) { FriendCard(state,api,onLike) { onSocial(state.feed.getString("id")) } }
-                else -> TextButton(onFriends) { Text("Найти друзей") }
+                else -> OutlinedButton(onFriends) { Text("Найти друзей") }
             }
         }
-        item(key = "nearby") { DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, onBadges) }
+
     }
 }
 @Composable private fun SectionHeading(text: String,modifier: Modifier = Modifier) {

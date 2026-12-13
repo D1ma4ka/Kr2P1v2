@@ -135,9 +135,10 @@ import ru.krapiva.app.menu.checkinSeed
         if (hasLocationPermission(context)) locate()
         else explainLocation = true
     }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(nearby.radius) { model.radius(nearby.radius) }
     LaunchedEffect(request) {
-        if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city.isBlank()) {
+        if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city != initialCity?.optString("city")) {
             if (initialCity != null) model.chooseCity(initialCity)
 
         }
@@ -311,7 +312,7 @@ import ru.krapiva.app.menu.checkinSeed
                     }
                 }
             }
-            if(!showMap||fallback)LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(!showMap||fallback)LazyColumn(Modifier.weight(1f),state = listState,contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if(state.items.isEmpty()&&!state.busy&&state.error==null)item {
                     Text(when (state.scope) {
                         VenueScope.VISITED -> "Здесь нет мест из твоих чекинов."

@@ -137,7 +137,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     }
                 }
                 if (state.page == SocialPage.FRIENDS && onInviteFriends != null) item {
-                    TextButton(onInviteFriends, enabled = !state.busy) { Text("Пригласить друзей") }
+                    FilledTonalButton(onInviteFriends, Modifier.heightIn(min = 48.dp), enabled = !state.busy) { Text("Пригласить друзей") }
                 }
                 if(state.page == SocialPage.SEARCH) item {
                     OutlinedTextField(state.query,model::query,label = { Text("Имя или никнейм") },singleLine = true,enabled = !state.busy,modifier = Modifier.fillMaxWidth())
