@@ -76,7 +76,11 @@ test('business uploads are private and scoped; deletion preserves the public org
  await req('GET','/business/api/organizations/venue/'+other.id+'/images/'+gallery.id,403,{cookie:owner});
  const section=randomUUID();
  const draft={expectedRevision:0,source:'Синтетика',sections:[{id:section,name:'Полка'}],
-  items:[{positionId:position,sectionId:section,ordinal:0,price:null,currency:null,volumeMl:330,servingFormat:null,available:true}]};
+  items:[{positionId:position,sectionId:section,ordinal:0,price:null,currency:null,volumeMl:330,servingFormat:null,available:true,
+   offers:[
+    {offerId:position,price:null,currency:null,volumeMl:330,servingFormat:null,available:true},
+    {offerId:randomUUID(),price:9876,currency:'RUB',volumeMl:500,servingFormat:'Кран',available:false},
+   ]}]};
  const writes=await Promise.all([1,2].map(()=>app.inject({method:'PUT',url:base+'/menu',headers:{origin,cookie:owner},payload:draft})));
  assert.deepEqual(writes.map(r=>r.statusCode).sort(),[200,409]);
  const applicationMenu='/v1/venues/'+venue.id+'/menu';
@@ -149,6 +153,8 @@ test('business uploads are private and scoped; deletion preserves the public org
  const designed=await req('GET',new URL(expectMenuUrl).pathname,200);
  assert.match(designed.body,/data-texture="stripe"/);
  assert.match(designed.body,/menu-photo/);
+ assert.match(designed.body,/500 мл · Кран/);
+ assert.doesNotMatch(designed.body,/Сейчас нет в наличии|9.876|₽/u);
  const css=await req('GET',new URL(expectMenuUrl).pathname+'/appearance.css',200);
  assert.match(css.body,/#f5e8ce/);
  assert.equal((await req('GET',new URL(expectMenuUrl).pathname+'/photos/'+position,200)).headers['content-type'],'image/jpeg');
