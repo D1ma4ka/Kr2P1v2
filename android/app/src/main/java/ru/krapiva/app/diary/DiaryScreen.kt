@@ -42,6 +42,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import ru.krapiva.app.catalog.CatalogRepository
 import ru.krapiva.app.catalog.BeerPositionCard
+import ru.krapiva.app.catalog.WishlistMark
+import androidx.compose.ui.platform.testTag
 import ru.krapiva.app.catalog.text
 import ru.krapiva.app.designsystem.*
 
@@ -147,7 +149,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     DiaryCard { Text("Всего чекинов: ${stats.getInt("totalCheckins")}");Text("Уникальных позиций: ${stats.getInt("uniquePositions")}");Text("Средняя оценка: ${DiaryNumbers.average(stats.text("averageRating"))}");Text("Без оценки: ${stats.getInt("unratedCheckins")}",color = KraPivaColors.Muted) }
 }
 @Composable private fun DiaryList(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("diary-list"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики" }) }
         if (state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) item {
             @OptIn(ExperimentalLayoutApi::class)
@@ -167,7 +169,7 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
             }
             item {
                 DiarySection("Мои списки") {
-                    DiarySectionAction("Хочу попробовать", ClubIcon.BOOKMARK) { model.open(DiaryPage.WISHLIST) }
+                    DiarySectionAction("Список желаний", ClubIcon.BOOKMARK) { model.open(DiaryPage.WISHLIST) }
                     DiarySectionAction("Подборки", ClubIcon.CATALOG) { model.open(DiaryPage.COLLECTIONS) }
                 }
             }
@@ -177,18 +179,26 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
         if (state.page != DiaryPage.HOME || state.error != null) {
             item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
         }
-        if(state.items.isEmpty() && !state.busy) item { Text("Пока нет записей",color = KraPivaColors.Muted) }
+        if (state.items.isEmpty() && !state.busy && state.error == null) item {
+            Text(if (state.page == DiaryPage.WISHLIST) "Список желаний пока пуст" else "Пока нет записей", color = KraPivaColors.Muted)
+        }
         items(state.items,key = { it.optString("id",it.optString("draftId")) }) { item ->
             when(state.page) {
                 DiaryPage.PICK -> BeerPositionCard(item,CatalogRepository(model.api),state.offline,!state.busy) { model.select(item) }
-                DiaryPage.UNIQUE,DiaryPage.WISHLIST -> DiaryCard {
-                    Text(item.getString("name"),style = MaterialTheme.typography.titleLarge);Text(item.getString("breweryName"));item.text("styleName")?.let { Text(it,color = KraPivaColors.Muted) }
-                    if(state.page == DiaryPage.UNIQUE) Text("Чекинов: ${item.getInt("checkins")} · средняя ${DiaryNumbers.average(item.text("averageRating"))}")
-                    TextButton({ onPosition(item.getString("id")) },enabled = !state.busy) { Text("Открыть позицию") }
-                    if (state.page == DiaryPage.UNIQUE) {
-                        TextButton({ model.open(DiaryPage.DIARY, state.filters.copy(positionId = item.getString("id"))) }, enabled = !state.busy) {
-                            Text("Все чекины этого пива")
-                        }
+                DiaryPage.WISHLIST -> {
+                    val id = item.getString("id")
+                    BeerPositionCard(item, CatalogRepository(model.api), state.offline, !state.busy,
+                        trailing = { WishlistMark(model.api, id, state.offline, true) { model.refresh() } },
+                        onClick = { onPosition(id) })
+                }
+                DiaryPage.UNIQUE -> DiaryCard {
+                    Text(item.getString("name"), style = MaterialTheme.typography.titleLarge)
+                    Text(item.getString("breweryName"))
+                    item.text("styleName")?.let { Text(it, color = KraPivaColors.Muted) }
+                    Text("Чекинов: ${item.getInt("checkins")} · средняя ${DiaryNumbers.average(item.text("averageRating"))}")
+                    OutlinedButton({ onPosition(item.getString("id")) }, enabled = !state.busy) { Text("Открыть позицию") }
+                    OutlinedButton({ model.open(DiaryPage.DIARY, state.filters.copy(positionId = item.getString("id"))) }, enabled = !state.busy) {
+                        Text("Все чекины этого пива")
                     }
                 }
                 DiaryPage.DRAFTS -> DiaryCard {

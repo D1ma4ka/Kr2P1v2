@@ -323,7 +323,9 @@ class P7IntegrationTest {
         }
         TestEvidence.screenshot("p132-profile-badges.png")
         val invite = "Пригласить друзей"
-        profile.performScrollToNode(hasText(invite))
+        profile.performScrollToNode(hasText("Друзья"))
+        compose.onNodeWithText("Друзья").performClick()
+        compose.waitUntil(20_000) { compose.onAllNodesWithText(invite).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(invite).assertIsDisplayed().performClick()
         compose.onNodeWithText("Поделиться персональной ссылкой").assertIsDisplayed()
         compose.onNodeWithText("Показать мой QR-код").assertIsDisplayed()

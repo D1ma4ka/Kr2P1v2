@@ -124,7 +124,7 @@ class ReleaseReadinessTest {
         compose.waitUntil(20_000) { compose.onAllNodes(searchChip and isEnabled()).fetchSemanticsNodes().size == 1 }
         compose.onNode(searchChip).performScrollTo().assertIsDisplayed().performClick()
         capture("search", hasText("Найти друзей")) {}
-        capture("catalog", hasText("Поиск пива")) { account.navigate(AccountScreen.CATALOG) }
+        capture("catalog", hasText("Пиво, пивоварни и места")) { account.navigate(AccountScreen.CATALOG) }
         capture("position", hasText("Проверено по источнику")) { account.openPosition(data.getString("position")) }
         val position = runBlocking { account.api.json("v1/positions/" + data.getString("position")) }
         capture("editor", hasText("Черновик")) { account.openDiary("new", position) }

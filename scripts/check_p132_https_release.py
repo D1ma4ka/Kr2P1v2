@@ -279,7 +279,7 @@ def main():
     print("Release Android 35 x86_64 Activity recreation samples", json.dumps(recreations))
 
     tap("Поиск")
-    enter("Поиск пива", "Synthetic", password=False)
+    enter("Пиво, пивоварни и места", "Synthetic", password=False)
     hide_keyboard()
     tap("Найти")
     tap_after_scrolling("Synthetic Android Тёмный Ёж", width, height)

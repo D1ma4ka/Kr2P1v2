@@ -181,42 +181,51 @@ class P131EvidenceTest {
         capture("catalog") {
             navigate(AccountScreen.CATALOG)
             wait("Найти")
-            if (arguments.getString("p132Home") == "true") {
-                for (section in listOf("Пиво", "Пивоварни", "Заведения", "Список желаний")) {
-                    compose.onNodeWithText(section).assertIsDisplayed()
-                }
-            }
+            compose.onNodeWithText("Пиво, пивоварни и места").assertIsDisplayed()
             shot("catalog")
             if (!before) {
-                tap("Пивоварни")
-                wait("Поиск по названию")
-                compose.onNodeWithText("Поиск по названию").performTextReplacement("ZAGOVOR")
+                val results = compose.onNodeWithTag("catalog-results")
+                compose.onNodeWithText("Пиво, пивоварни и места").performTextReplacement("ZAGOVOR")
                 tap("Найти")
-                wait("ZAGOVOR Brewery")
+                wait("Пиво")
+                results.performScrollToNode(hasText("Пивоварни", substring = true))
+                compose.waitUntil(20_000) { compose.onAllNodesWithText("ZAGOVOR Brewery").fetchSemanticsNodes().isNotEmpty() }
+                results.performScrollToNode(hasText("ZAGOVOR Brewery"))
                 shot("breweries")
+                results.performScrollToNode(hasText("Заведения", substring = true))
+                fun openWishlist() {
+                    compose.onNodeWithTag("nav-PROFILE").performClick()
+                    tap("Моё пиво")
+                    tap("Списки")
+                    compose.onNodeWithTag("diary-list").performScrollToNode(hasText("Список желаний"))
+                    tap("Список желаний")
+                    wait("Хочу попробовать")
+                }
+                fun returnToSearch() {
+                    compose.onNodeWithTag("nav-CATALOG").performClick()
+                    results.performScrollToIndex(0)
+                }
                 if (arguments.getString("p132Home") == "true") {
                     val id = credentials.getString("positionId")
                     val name = runBlocking {
                         model.api.json("v1/me/wishlist/$id", "DELETE")
                         model.api.json("v1/positions/$id").getString("name")
                     }
-                    val list = compose.onNodeWithTag("catalog-results")
-                    val wishlist = hasText("Список желаний") and isSelected()
+                    val list = compose.onNodeWithTag("diary-list")
                     fun waitForCatalogResults() = compose.waitUntil(20_000) {
                         compose.onAllNodesWithTag("catalog-loading").fetchSemanticsNodes().isEmpty()
                     }
-                    tap("Список желаний")
-                    compose.onNode(wishlist).assertIsSelected()
+                    openWishlist()
                     wait("Список желаний пока пуст")
                     val empty = hasText("Список желаний пока пуст")
                     list.performScrollToNode(empty)
                     compose.onNode(empty).assertIsDisplayed()
                     shot("wishlist-empty", dark = darkWalkthrough)
-                    tap("Пиво")
-                    compose.onNodeWithText("Поиск пива").performTextReplacement("тёмный ёж")
+                    returnToSearch()
+                    compose.onNodeWithText("Пиво, пивоварни и места").performTextReplacement("тёмный ёж")
                     tap("Найти")
                     waitForCatalogResults()
-                    list.performScrollToNode(hasText(name))
+                    results.performScrollToNode(hasText(name))
                     tap(name)
                     wait("Проверено по источнику")
                     val add = hasText("Хочу попробовать") and isEnabled()
@@ -225,8 +234,7 @@ class P131EvidenceTest {
                     val remove = hasText("Убрать из списка желаний") and isEnabled()
                     compose.waitUntil(15_000) { compose.onAllNodes(remove).fetchSemanticsNodes().isNotEmpty() }
                     tap("Назад")
-                    tap("Список желаний")
-                    compose.onNode(wishlist).assertIsSelected()
+                    openWishlist()
                     waitForCatalogResults()
                     list.performScrollToNode(hasText(name))
                     compose.onNodeWithText(name).assertIsDisplayed()
@@ -241,13 +249,11 @@ class P131EvidenceTest {
                     val saved = runBlocking { model.api.json("v1/me/wishlist/$id").getBoolean("wished") }
                     check(saved) { "The visible Wishlist entry must also be stored by the API" }
                 } else {
-                    tap("Список желаний")
-                    val wishlist = hasText("Список желаний") and isSelected()
-                    compose.waitUntil(15_000) { compose.onAllNodes(wishlist).fetchSemanticsNodes().isNotEmpty() }
+                    openWishlist()
                     shot("wishlist")
                 }
-                tap("Пиво")
-                val searchField = hasText("Поиск пива") and isEnabled()
+                returnToSearch()
+                val searchField = hasText("Пиво, пивоварни и места") and isEnabled()
                 compose.waitUntil(60_000) { compose.onAllNodes(searchField).fetchSemanticsNodes().isNotEmpty() }
                 val search = compose.onNode(searchField)
                 search.performTextReplacement("P13.1 nonexistent search fixture")
@@ -260,7 +266,7 @@ class P131EvidenceTest {
                 shot("proposal")
             } else {
                 val list = compose.onNode(hasScrollToIndexAction())
-                compose.onNodeWithText("Поиск пива").performTextReplacement("P13.1 nonexistent search fixture")
+                compose.onNodeWithText("Пиво, пивоварни и места").performTextReplacement("P13.1 nonexistent search fixture")
                 tap("Найти")
                 list.performScrollToNode(hasText("Ничего не найдено"))
                 list.performScrollToNode(hasText("Предложить позицию"))

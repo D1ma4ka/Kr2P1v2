@@ -29,7 +29,7 @@ class P132CatalogAcceptanceTest {
         val (fixture, catalog) = openCatalog()
         val userId = checkNotNull(account.api.ownerId())
 
-        val search = compose.onNodeWithText("Поиск пива")
+        val search = compose.onNodeWithText("Пиво, пивоварни и места")
         val query = "Synthetic Android"
         search.performTextReplacement(query)
         search.performImeAction()
@@ -109,7 +109,7 @@ class P132CatalogAcceptanceTest {
         val observeWithoutScrolling = InstrumentationRegistry.getArguments().getString("p132ObserveWithoutScrolling") == "true"
         val (fixture, catalog) = openCatalog()
         val home = compose.onNodeWithTag("home-new-checkin")
-        val search = compose.onNodeWithText("Поиск пива")
+        val search = compose.onNodeWithText("Пиво, пивоварни и места")
         val detail = compose.onNodeWithText("Сделать чекин")
         val results = compose.onNodeWithTag("catalog-results")
         val queries = listOf(
@@ -230,7 +230,7 @@ class P132CatalogAcceptanceTest {
             compose.onNodeWithTag("nav-CATALOG").performClick()
             compose.waitUntil(20_000) { list.isDisplayed() && !catalog.state.value.busy }
             list.performScrollToIndex(0)
-            val search = compose.onNodeWithText("Поиск пива")
+            val search = compose.onNodeWithText("Пиво, пивоварни и места")
             search.performTextReplacement(query)
             search.performImeAction()
             compose.waitUntil(20_000) {
@@ -260,7 +260,7 @@ class P132CatalogAcceptanceTest {
             tap("Назад")
             compose.waitUntil(20_000) { catalog.state.value.page == CatalogPage.POSITIONS && !catalog.state.value.busy }
         }
-        val search = compose.onNodeWithText("Поиск пива")
+        val search = compose.onNodeWithText("Пиво, пивоварни и места")
         list.performScrollToIndex(0)
         search.performTextReplacement("synthetic android второе")
         search.performImeAction()

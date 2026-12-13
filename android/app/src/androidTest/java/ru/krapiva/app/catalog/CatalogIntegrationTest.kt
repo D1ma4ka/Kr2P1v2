@@ -82,7 +82,7 @@ class CatalogIntegrationTest {
                 KraPivaTheme { CatalogApp(api, checkNotNull(api.ownerId()), { error("No upload in this scenario") }, {}, {}, model) }
             }
             compose.waitUntil(20_000) { !model.state.value.busy && model.state.value.items.isNotEmpty() }
-            val search = compose.onNodeWithText("Поиск пива")
+            val search = compose.onNodeWithText("Пиво, пивоварни и места")
             search.performTextReplacement(slowQuery)
             search.performImeAction()
             compose.waitUntil(5_000) { counters().getInt("started") == 1 }
@@ -163,7 +163,7 @@ class CatalogIntegrationTest {
         }
         screenshot("p4-catalog.png")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-        compose.onNodeWithText("Поиск пива").performTextInput("темный еж stout")
+        compose.onNodeWithText("Пиво, пивоварни и места").performTextInput("темный еж stout")
         compose.onNodeWithText("Найти").performClick()
         compose.waitUntil(15_000) { !model.state.value.busy }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Synthetic Android Тёмный Ёж").fetchSemanticsNodes().isNotEmpty() }

@@ -176,7 +176,8 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     OutlinedTextField(
                         state.filters.q,
                         model::searchQuery,
-                        label = { Text("Поиск пива") },
+                        label = { Text("Пиво, пивоварни и места") },
+                        placeholder = { Text("Например, Заговор") },
                         enabled = !state.busy || state.searching,
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
@@ -192,17 +193,18 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     )
                     CatalogFilterPanel(state, model, api, ::search)
                     if (state.page == CatalogPage.POSITIONS) {
-                        CatalogPresets(api, state.filters, state.busy, state.offline) {
+                        CatalogPresets(api, state.filters, state.busy, state.offline, apply = {
                             model.filters(it)
                             search()
-                        }
+                        }) {
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            TextButton({ menu = true }) { Text("Ещё") }
+                            OutlinedButton({ menu = true }) { Text("Ещё") }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem({ Text("Мои предложения") }, { menu = false; model.open(CatalogPage.PROPOSALS) })
                                 DropdownMenuItem({ Text("Найти людей") }, { menu = false; onPeople() })
                             }
+                        }
                         }
                     }
                     if (state.page == CatalogPage.POSITIONS && (state.queries.isNotEmpty() || state.recent.isNotEmpty())) {

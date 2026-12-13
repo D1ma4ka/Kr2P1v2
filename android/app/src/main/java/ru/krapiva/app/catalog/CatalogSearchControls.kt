@@ -65,76 +65,76 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
     var facet by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = true
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-      Surface(Modifier.fillMaxSize()) {
-       Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Фильтры пива", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(dismiss) { Text("Отмена") }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val labels = mapOf("country" to "Страна", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от",
-                "abvMin" to "ABV от", "abvMax" to "ABV до", "packaging" to "Подача", "tried" to "Пробовал", "wishlist" to "Хочу")
-            val values = filters.toJson()
-            for ((key, title) in labels) {
-                val value = values.text(key) ?: continue
-                val label = when (value) { "yes" -> "да"; "no" -> "нет"; else -> servingLabels[value] ?: value }
-                InputChip(true, { values.remove(key); update(CatalogFilters.read(values)) }, { Text("$title · $label ×") })
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Фильтры пива", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    OutlinedButton(dismiss) { Text("Отмена") }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val labels = mapOf("country" to "Страна", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от",
+                            "abvMin" to "ABV от", "abvMax" to "ABV до", "packaging" to "Подача", "tried" to "Пробовал", "wishlist" to "Хочу")
+                        val values = filters.toJson()
+                        for ((key, title) in labels) {
+                            val value = values.text(key) ?: continue
+                            val label = when (value) { "yes" -> "да"; "no" -> "нет"; else -> servingLabels[value] ?: value }
+                            InputChip(true, { values.remove(key); update(CatalogFilters.read(values)) }, { Text("$title · $label ×") })
+                        }
+                    }
+                    val selectedStyles = filters.styleIds + listOf(filters.styleId).filter(String::isNotBlank)
+                    val selectedBreweries = filters.breweryIds + listOf(filters.breweryId).filter(String::isNotBlank)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton({ facet = "styles" }, enabled = enabled) { Text("Стили${if (selectedStyles.isEmpty()) "" else " · ${selectedStyles.size}"}") }
+                        OutlinedButton({ facet = "breweries" }, enabled = enabled) { Text("Пивоварни${if (selectedBreweries.isEmpty()) "" else " · ${selectedBreweries.size}"}") }
+                    }
+                    facet?.let { kind ->
+                        val styles = kind == "styles"
+                        CatalogFacetPicker(api, kind, if (styles) selectedStyles else selectedBreweries, { facet = null }) { ids ->
+                            update(if (styles) filters.copy(styleIds = ids, styleId = "", styleLabel = "")
+                                else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = ""))
+                            facet = null
+                        }
+                    }
+                    Text("Сортировка", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("newest" to "Новые", "name" to "Название", "abv" to "Крепость", "rating" to "Рейтинг",
+                            "popular" to "Популярность", "relevance" to "Релевантность").forEach { (key, label) ->
+                            FilterChip(filters.sort == key, { update(filters.copy(sort = key)) }, label = { Text(label) },
+                                enabled = enabled && (key != "relevance" || filters.q.isNotBlank()))
+                        }
+                    }
+                    Text("Формат подачи", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        servingLabels.entries.take(3).forEach { (key, label) ->
+                            FilterChip(filters.packaging == key, { update(filters.copy(packaging = key.takeUnless { filters.packaging == key }.orEmpty())) },
+                                label = { Text(label) }, enabled = enabled)
+                        }
+                    }
+                    CatalogInput("Страна пивоварни", filters.country, enabled) { update(filters.copy(country = it.take(100))) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { update(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
+                        Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { update(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
+                    }
+                    CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { update(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
+                    CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { update(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("yes" to "Попробовано", "no" to "Не пробовал").forEach { (key, label) ->
+                            FilterChip(filters.tried == key, { update(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
+                                label = { Text(label) }, enabled = enabled)
+                        }
+                        if (!wishlist) FilterChip(filters.wishlist == "yes", {
+                            update(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
+                        }, label = { Text("В списке желаний") }, enabled = enabled)
+                    }
+                    if (!filters.validRanges()) Text("Проверьте крепость (0–100%) и оценки (0–5).", color = MaterialTheme.colorScheme.error)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ update(CatalogFilters(q = initial.q)) }, Modifier.weight(1f)) { Text("Сбросить") }
+                    Button({ apply(filters) }, Modifier.weight(1.4f), enabled = filters.validRanges()) { Text("Применить фильтры") }
+                }
             }
         }
-        val selectedStyles = filters.styleIds + listOf(filters.styleId).filter(String::isNotBlank)
-        val selectedBreweries = filters.breweryIds + listOf(filters.breweryId).filter(String::isNotBlank)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton({ facet = "styles" }, enabled = enabled) { Text("Стили${if (selectedStyles.isEmpty()) "" else " · ${selectedStyles.size}"}") }
-            OutlinedButton({ facet = "breweries" }, enabled = enabled) { Text("Пивоварни${if (selectedBreweries.isEmpty()) "" else " · ${selectedBreweries.size}"}") }
-        }
-        facet?.let { kind ->
-            val styles = kind == "styles"
-            CatalogFacetPicker(api, kind, if (styles) selectedStyles else selectedBreweries, { facet = null }) { ids ->
-                update(if (styles) filters.copy(styleIds = ids, styleId = "", styleLabel = "")
-                    else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = ""))
-                facet = null
-            }
-        }
-        Text("Сортировка", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("newest" to "Новые", "name" to "Название", "abv" to "Крепость", "rating" to "Рейтинг",
-                "popular" to "Популярность", "relevance" to "Релевантность").forEach { (key, label) ->
-                FilterChip(filters.sort == key, { update(filters.copy(sort = key)) }, label = { Text(label) },
-                    enabled = enabled && (key != "relevance" || filters.q.isNotBlank()))
-            }
-        }
-        Text("Формат подачи", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            servingLabels.entries.take(3).forEach { (key, label) ->
-                FilterChip(filters.packaging == key, { update(filters.copy(packaging = key.takeUnless { filters.packaging == key }.orEmpty())) },
-                    label = { Text(label) }, enabled = enabled)
-            }
-        }
-        CatalogInput("Страна пивоварни", filters.country, enabled) { update(filters.copy(country = it.take(100))) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { update(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
-            Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { update(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
-        }
-        CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { update(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
-        CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { update(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("yes" to "Попробовано", "no" to "Не пробовал").forEach { (key, label) ->
-                FilterChip(filters.tried == key, { update(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
-                    label = { Text(label) }, enabled = enabled)
-            }
-            if (!wishlist) FilterChip(filters.wishlist == "yes", {
-                update(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
-            }, label = { Text("В списке желаний") }, enabled = enabled)
-        }
-        if (!filters.validRanges()) Text("Проверьте крепость (0–100%) и оценки (0–5).", color = MaterialTheme.colorScheme.error)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ update(CatalogFilters(q = initial.q)) }, Modifier.weight(1f)) { Text("Сбросить") }
-            Button({ apply(filters) }, Modifier.weight(1.4f), enabled = filters.validRanges()) { Text("Применить фильтры") }
-        }
-       }
-      }
     }
 }
 
@@ -172,7 +172,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
     val families = remember(rows, kind) {
         val labels = MenuStyles.families.associate { it.id to it.title }
         rows.groupBy { row ->
-            if (kind == "styles") MenuStyles.classify(row.text("name"))?.family?.let(labels::get) ?: "Другие стили" else ""
+            if (kind == "styles") MenuStyles.classify(row.text("name"))?.family?.let(labels::get) ?: row.getString("name").substringBefore(" - ", "Другие стили") else ""
         }
     }
     AlertDialog(
@@ -181,7 +181,15 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
                 item { CatalogInput("Поиск по названию", query, true) { query = it.take(120) } }
                 families.forEach { (family, group) ->
-                    if (family.isNotEmpty()) item { Text(family, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall) }
+                    if (family.isNotEmpty()) item {
+                        val ids = group.map { it.getString("id") }.toSet()
+                        val checked = selected.containsAll(ids)
+                        OutlinedButton({
+                            selected = if (checked) selected - ids else selected + ids
+                        }, enabled = checked || (selected + ids).size <= 20) {
+                            Text("$family · ${selected.intersect(ids).size}/${ids.size} на странице")
+                        }
+                    }
                     items(group, key = { it.getString("id") }) { row ->
                         val id = row.getString("id")
                         val checked = id in selected
@@ -195,6 +203,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
                     }
                 }
                 if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (rows.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
                 if (error) item { TextButton({ retry++ }) { Text("Повторить загрузку") } }
                 if (next != null && !loading) item { TextButton({ scope.launch { load(next) } }) { Text("Загрузить ещё") } }
             }
@@ -205,7 +214,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
 }
 
 @Composable
-internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: Boolean, offline: Boolean, apply: (CatalogFilters) -> Unit) {
+internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: Boolean, offline: Boolean, apply: (CatalogFilters) -> Unit, more: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var presets by remember(api) { mutableStateOf(emptyList<JSONObject>()) }
     var ideas by remember(api) { mutableStateOf<JSONObject?>(null) }
@@ -250,7 +259,10 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
         replace = update
         editing = true
     }
-    OutlinedButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть мои фильтры" else "Мои фильтры") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ expanded = !expanded }, Modifier.weight(1f)) { Text(if (expanded) "Скрыть мои фильтры" else "Мои фильтры") }
+        more()
+    }
     if (!expanded) return
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton({ scope.launch { run { load() } } }) { Text("Повторить") } }
