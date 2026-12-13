@@ -381,7 +381,7 @@ class PetAcceptanceTest {
         enter("FOOD")
         awaitTag("pet-shop-tab")
         tag("pet-shop-tab").performClick()
-        awaitTag("pet-item-fries")
+        awaitTag("pet-item-nuts")
         tag("pet-item-crew_tee").assertDoesNotExist()
         clickText("Мои лакомства")
         card("burger")

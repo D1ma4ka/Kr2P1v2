@@ -672,10 +672,12 @@ internal fun PetScreen(
                             if (cards.isEmpty()) {
                                 Text(when {
                                     collection -> "Здесь появятся памятные вещи и трофеи."
-                                    shopping -> "Сейчас нет предложений."
+                                    shopping && items.isEmpty() -> "Сервер пока не вернул каталог. Обновите магазин позже."
+                                    shopping -> "В этой категории сейчас нет подходящих предложений."
                                     else -> "У вас пока нет предметов в этом разделе."
                                 })
                             }
+                            if (cards.isEmpty() && shopping) OutlinedButton({ run { load() } }, enabled = !busy) { Text("Обновить магазин") }
                             if (collection) TextButton({ drill(PetPage.EVENTS) }) { Text("Получить награду") }
                             PetCatalogGrid(api,cards.take(pageLimit),selection,offline,shopping) {
                                 selection=it

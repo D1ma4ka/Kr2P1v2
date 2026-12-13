@@ -141,7 +141,7 @@
     },
     {
       "id": "linen_shirt",
-      "name": "Рубашка",
+      "name": "Рубашка нараспашку",
       "kind": "wear",
       "category": "shirt",
       "price": 15,
@@ -842,7 +842,7 @@
     },
     {
       "id": "pretzel",
-      "name": "Крендель",
+      "name": "Крендельки",
       "kind": "food",
       "category": "pretzel",
       "price": 1,
@@ -857,17 +857,18 @@
     },
     {
       "id": "nuts",
-      "name": "Миска орешков",
+      "name": "Арахис",
       "kind": "food",
       "category": "nuts",
-      "price": null,
+      "price": 1,
       "slots": [],
       "rarity": "common",
       "assetVersion": 1,
       "asset": "art/nuts.webp",
       "sha256": "cfed366b634a31133f26cc7bd7d9c941f533aebc33d2acc96800a47f248f58f9",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 2
     },
     {
       "id": "crisps",
@@ -974,7 +975,7 @@
       "name": "Дубовая полка",
       "kind": "decor",
       "category": "shelf",
-      "price": null,
+      "price": 10,
       "slots": [
         "wall_center"
       ],
@@ -983,7 +984,8 @@
       "asset": "art/oak_shelf.webp",
       "sha256": "6189d73c1d18b91654bb9252898763bf2a79ea0c98f70c9cc34b943e7fccaf99",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 18
     },
     {
       "id": "leaf_poster",
@@ -1007,7 +1009,7 @@
       "name": "Картина в золотой раме",
       "kind": "decor",
       "category": "painting",
-      "price": null,
+      "price": 15,
       "slots": [
         "wall_right"
       ],
@@ -1016,7 +1018,8 @@
       "asset": "art/gold_frame.webp",
       "sha256": "2b551d722394028315015eef3a03441165ae3cb37f7694a0c68b6e5c1326582c",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 19
     },
     {
       "id": "green_fern",
@@ -1040,7 +1043,7 @@
       "name": "Кубок",
       "kind": "decor",
       "category": "trophy",
-      "price": null,
+      "price": 20,
       "slots": [
         "shelf_slot_01",
         "shelf_slot_02",
@@ -1059,7 +1062,8 @@
         "shelf_slot_02",
         "shelf_slot_03",
         "shelf_slot_04"
-      ]
+      ],
+      "shopOrder": 20
     },
     {
       "id": "neon_leaf",
@@ -1083,7 +1087,7 @@
       "name": "Деревянная фигурка",
       "kind": "decor",
       "category": "figure",
-      "price": null,
+      "price": 8,
       "slots": [
         "shelf_slot_01",
         "shelf_slot_02",
@@ -1102,14 +1106,15 @@
         "shelf_slot_02",
         "shelf_slot_03",
         "shelf_slot_04"
-      ]
+      ],
+      "shopOrder": 21
     },
     {
       "id": "amber_lamp",
       "name": "Янтарный светильник",
       "kind": "decor",
       "category": "lamp",
-      "price": null,
+      "price": 12,
       "slots": [
         "lighting"
       ],
@@ -1118,7 +1123,8 @@
       "asset": "art/amber_lamp.webp",
       "sha256": "195469f38ebfe28bb1021322c042e129589cce92ffb58feb6d7d099f7c7a8ea4",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 22
     },
     {
       "id": "club_wallpaper",
@@ -1157,7 +1163,7 @@
       "name": "Бархатное кресло",
       "kind": "decor",
       "category": "chair",
-      "price": null,
+      "price": 20,
       "slots": [
         "floor_right"
       ],
@@ -1166,14 +1172,15 @@
       "asset": "art/velvet_chair.webp",
       "sha256": "b6d7ddcbda379b7856fe47a78ea2a0d91ed235d0f63ebd7e1c49dbdcca368e1e",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 23
     },
     {
       "id": "table_vase",
       "name": "Керамическая ваза",
       "kind": "decor",
       "category": "vase",
-      "price": null,
+      "price": 8,
       "slots": [
         "table_top"
       ],
@@ -1182,14 +1189,15 @@
       "asset": "art/table_vase.webp",
       "sha256": "4883b3e70ff1dfe671242d2481b7cee52c3c3a53fed8e8168fce07328523e291",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 24
     },
     {
       "id": "bar_clock",
       "name": "Часы на стену",
       "kind": "decor",
       "category": "clock",
-      "price": null,
+      "price": 12,
       "slots": [
         "wall_center"
       ],
@@ -1198,7 +1206,8 @@
       "asset": "art/bar_clock.webp",
       "sha256": "9c3d35fbcaabbceaab26c0e2c7c282856e687f44ac69998ad9dda5bd70adbe57",
       "render": {},
-      "compatiblePets": []
+      "compatiblePets": [],
+      "shopOrder": 25
     },
     {
       "id": "glass_terrarium",
@@ -1280,8 +1289,9 @@
       "asset": "art/fries.webp",
       "sha256": "4fa4856a419f038564482beb3c3490587556d236ecc5954e26936f6fd8f42dbb",
       "name": "Картофель фри",
-      "price": 1,
-      "shopOrder": 2
+      "price": null,
+      "shopOrder": 2,
+      "enabled": true
     },
     {
       "id": "steak",
@@ -1295,7 +1305,7 @@
       "asset": "art/steak.webp",
       "sha256": "d41608da57997b8b264261c8e43eb7ae0c6dc8a06e1255333173362d265e347a",
       "name": "Стейк",
-      "price": 3,
+      "price": 2,
       "shopOrder": 4
     },
     {
@@ -1310,7 +1320,7 @@
       "asset": "art/chicken_wings.webp",
       "sha256": "eb029a866e4418afa5d695ff66976377ba833f470742f83bd3c471d6aa774e1b",
       "name": "Куриные крылышки",
-      "price": 3,
+      "price": 2,
       "shopOrder": 5
     },
     {
@@ -1347,7 +1357,7 @@
       "asset": "art/blue_jeans.webp",
       "sha256": "52d931862da1dd27f3edad28931206ca7d8d7e02f58a4f169a15a834f2da4b14",
       "name": "Джинсы",
-      "price": 15,
+      "price": null,
       "shopOrder": 9,
       "fits": {
         "starter_bottle": [
@@ -1510,7 +1520,8 @@
             "sha256": "5961670fe3074256a25e307197dcee2bbf7844eab9c50296f9d26733c7929e7c"
           }
         ]
-      }
+      },
+      "enabled": true
     },
     {
       "id": "sneakers",

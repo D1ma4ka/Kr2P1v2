@@ -105,7 +105,7 @@ test('KraPet content import serves checked WebP and supports audited adjustments
       method:body?'POST':'GET',headers:{authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},
       ...(body?{payload:JSON.stringify(body)}:{})});
     const {items}=(await call('catalog')).json();
-    for(const [kind,count] of [['wear',8],['food',6],['decor',4]]) {
+    for(const [kind,count] of [['wear',7],['food',6],['decor',12]]) {
       assert.equal(items.filter((r:{kind:string;forSale:boolean})=>r.kind===kind && r.forSale).length,count);
     }
     const art=await call('art/'+items[0].assetHash);
@@ -201,7 +201,7 @@ test('P10.6 catalogue update retains old instances, charges configured prices an
     const call=(path:string,method:'GET'|'POST'|'PUT'='GET',payload?:object,token=a.token)=>
       app.inject({url:'/v1/pets/'+path,method,...(payload ? {payload} : {}),headers:{authorization:'Bearer '+token}});
     await call('adopt','POST',{definitionId:'starter_nettle',name:'Мята'});
-    await db.pool.query('UPDATE kra_wallets SET balance=263 WHERE user_id=$1',[a.id]);
+    await db.pool.query('UPDATE kra_wallets SET balance=367 WHERE user_id=$1',[a.id]);
     await db.pool.query(`INSERT INTO kra_item_definitions(id,name,kind,category,rarity,price,slots,render,asset_hash)
       VALUES('bomber','Бомбер','wear','bomber','common',60,'{torso_outer}','{}',NULL)`);
     const buy=(definitionId:string)=>call('purchase','POST',{definitionId,requestId:randomUUID()});
@@ -215,11 +215,22 @@ test('P10.6 catalogue update retains old instances, charges configured prices an
       oldArt.sha256,await (await import('node:fs/promises')).readFile('../assets/pets/items/'+oldArt.asset)]);
     await db.pool.query("UPDATE kra_item_definitions SET asset_hash=$1 WHERE id='bomber'",[oldArt.sha256]);
     await importPetContent(db.pool,manifest);
+    // Reproduce P13.2 ownership before withdrawing both products.
+    await db.pool.query("UPDATE kra_item_definitions SET price=CASE id WHEN 'fries' THEN 1 ELSE 15 END WHERE id IN ('fries','blue_jeans')");
+    const legacyJeans=(await buy('blue_jeans')).json().itemId;
+    await call('wear/legs','PUT',{itemId:legacyJeans});
+    const fries=(await buy('fries')).json().itemId;
+    await importPetContent(db.pool,manifest);
+    assert.equal((await call('state')).json().equipped.legs,legacyJeans);
+    assert.equal((await call('consume','POST',{itemId:fries,requestId:randomUUID()})).statusCode,200);
+    assert.equal((await buy('blue_jeans')).statusCode,404);
+    assert.equal((await buy('fries')).statusCode,404);
     const listed=(await call('catalog')).json().items.filter((item:{forSale:boolean})=>item.forSale);
     assert.deepEqual(Object.fromEntries(listed.map((item:{id:string;price:number})=>[item.id,item.price])),{
-      burger:1,pizza:1,fries:1,pretzel:1,steak:3,chicken_wings:3,
-      crew_tee:10,hoodie:20,linen_shirt:15,blue_jeans:15,baseball_cap:8,round_glasses:10,field_watch:15,sneakers:12,
-      green_fern:10,neon_leaf:25,leaf_poster:15,vinyl_player:30
+      burger:1,pizza:1,nuts:1,pretzel:1,steak:2,chicken_wings:2,
+      crew_tee:10,hoodie:20,linen_shirt:15,baseball_cap:8,round_glasses:10,field_watch:15,sneakers:12,
+      green_fern:10,neon_leaf:25,leaf_poster:15,vinyl_player:30,
+      oak_shelf:10,gold_frame:15,bar_trophy:20,wooden_figure:8,amber_lamp:12,velvet_chair:20,table_vase:8,bar_clock:12
     });
     const afterImport=(await call('state')).json();
     assert.equal(afterImport.equipped.torso_outer,old);
@@ -253,9 +264,9 @@ test('P10.6 catalogue update retains old instances, charges configured prices an
     const {issueSession}=await import('../src/identity/sessions.js');
     const confirmed=(await call('state','GET',undefined,await issueSession(db.pool,a.id))).json();
     assert.equal(confirmed.balance,8);
-    assert.equal(confirmed.inventory.length,13);
+    assert.equal(confirmed.inventory.length,21);
     assert.equal((await buy('neon_leaf')).json().error.code,'INSUFFICIENT_KC');
-    assert.equal((await buy('fries')).statusCode,200);
+    assert.equal((await buy('nuts')).statusCode,200);
     await db.pool.query("UPDATE kra_item_definitions SET fits=fits-'starter_nettle' WHERE id='blue_jeans'");
     const jeans=confirmed.inventory.find((item:{definitionId:string})=>item.definitionId==='blue_jeans').id;
     assert.equal((await call('wear/legs','PUT',{itemId:jeans})).statusCode,409);
