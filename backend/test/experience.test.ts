@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
+import {issueSession} from '../src/identity/sessions.js';
 import {fixtures} from './fixtures.js';
 import {testDatabase} from './database.js';
 
@@ -44,6 +45,14 @@ test('Training distinguishes migrated and new accounts and stores preferences pr
     assert.equal(result.json().offerIntro,false);
     assert.deepEqual((await request(fresh.a.token)).json().styles,[{id:style!.id,name:'Synthetic chosen style'}]);
     assert.deepEqual((await request(fresh.b.token)).json().styles,[]);
+    const returned=await request(await issueSession(db.pool,fresh.a.id));
+    assert.equal(returned.json().offerIntro,false);
+    assert.equal(returned.json().city.city,'Москва');
+    assert.equal((await request(fresh.b.token)).json().offerIntro,true);
+    const skip={styleIds:[],city:null,finishIntro:true};
+    assert.equal((await request(fresh.b.token,skip)).json().offerIntro,false);
+    assert.equal((await request(await issueSession(db.pool,fresh.b.id))).json().offerIntro,false);
+    assert.equal((await request(fresh.a.token)).json().city.city,'Москва');
     const later=await request(fresh.a.token,{styleIds:[],city:null,finishIntro:false});
     assert.equal(later.json().offerIntro,false);
     assert.equal(later.json().city,null);
