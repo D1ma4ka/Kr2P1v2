@@ -18,16 +18,19 @@ const columns='id,name,filters,version';
 
 export async function personalSearchRoutes(app:FastifyInstance,pool:pg.Pool) {
  const secure={security:[{bearerAuth:[]}]};
- app.get('/v1/me/catalog-filters',{schema:{...secure,response:{...s.errors,200:s.object({items:{type:'array',items:saved}})}}},async(req,reply)=>{
+ app.get<{Querystring:{families?:string}}>('/v1/me/catalog-filters',{schema:{...secure,
+  querystring:s.object({families:{type:'string',enum:['1']}},[]),response:{...s.errors,200:s.object({items:{type:'array',items:saved}})}}},async(req,reply)=>{
   reply.header('Cache-Control','private, no-store');
   const {rows}=await pool.query(`SELECT ${columns} FROM saved_catalog_filters WHERE user_id=$1 ORDER BY updated_at DESC,id`,[req.userId]);
-  return {items:rows};
+  // Older clients would silently drop a family predicate when editing the preset.
+  return {items:req.query.families==='1'?rows:rows.filter(row=>!row.filters.styleFamilies)};
  });
  app.put<{Params:{id:string};Body:SaveFilter}>('/v1/me/catalog-filters/:id',{schema:{...secure,params:s.idParams,
   body:s.object({name,filters:filterSchema,version:s.version},['name','filters']),response:{...s.errors,200:saved}}},req=>transaction(pool,async db=>{
   const {userId,params:{id},body}=req;
   const cleanName=body.name.trim();
   if ((body.filters.abvMin && body.filters.abvMax && Number(body.filters.abvMin)>Number(body.filters.abvMax)) ||
+   (['ibu','volume'] as const).some(key=>Number(body.filters[`${key}Min`]??0)>Number(body.filters[`${key}Max`]??Infinity)) ||
    Object.values(body.filters).some(value=>typeof value!=='string')) throw new ApiError(400,'INVALID_FILTER','Проверьте значения фильтра');
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`saved-catalog:${userId}`]);
   const old=(await db.query(`SELECT ${columns} FROM saved_catalog_filters WHERE user_id=$1 AND id=$2`,[userId,id])).rows[0];

@@ -31,7 +31,9 @@ export const similarCandidate=s.object({id:s.uuid,requestedId:s.uuid,canonicalId
 export const similarQuery=s.object({name:text(200),breweryName:text(200),gtin:{type:'string',pattern:'^(?:[0-9]{8}|[0-9]{12,14})$'},abv:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},packaging:s.nullableText(80),volumeMl:{type:'string',pattern:'^[1-9][0-9]{0,4}$'}},['name','breweryName']);
 const uuidList={type:'string',pattern:'^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$',maxLength:739};
 const rating={type:'string',pattern:'^(?:[0-4](?:\\.[0-9]{1,2})?|5(?:\\.0{1,2})?)$'};
+const familyKey='(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})';
 export const catalogFilters={
+ styleFamilies:{type:'string',pattern:'^'+familyKey+'(?:,'+familyKey+'){0,19}$',maxLength:619},
  q:{type:'string',maxLength:120},breweryId:s.uuid,breweryIds:uuidList,styleId:s.uuid,styleIds:uuidList,
  packaging:text(80),country:text(100),
  countries:{type:'string',pattern:'^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$',maxLength:1000},

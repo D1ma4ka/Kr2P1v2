@@ -1,3 +1,4 @@
+import {styleFamily} from './families.js';
 import {createHash} from 'node:crypto';
 import type pg from 'pg';
 import {ApiError,notFound} from '../http/errors.js';
@@ -5,7 +6,7 @@ import {validCursorTimestamp} from '../http/pagination.js';
 import {normalizeGtin} from './gtin.js';
 export type Db=pg.Pool|pg.PoolClient;
 export interface CatalogQuery {
- limit?:string;cursor?:string;q?:string;breweryId?:string;breweryIds?:string;styleId?:string;styleIds?:string;
+ limit?:string;cursor?:string;q?:string;breweryId?:string;breweryIds?:string;styleId?:string;styleIds?:string;styleFamilies?:string;
  emptyGroups?:string;countries?:string;ibuMin?:string;ibuMax?:string;volumeMin?:string;volumeMax?:string;
  packaging?:string;country?:string;abvMin?:string;abvMax?:string;ratingMin?:string;personalRatingMin?:string;
  tried?:'yes'|'no';wishlist?:'yes'|'no';sort?:'newest'|'name'|'abv'|'rating'|'popular'|'relevance'|'oldest'|'name_desc'|'abv_desc'|'ibu'|'ibu_desc'|'rating_asc'|'popular_asc';
@@ -50,7 +51,7 @@ export interface Facet {group:'styles'|'breweries';ids:string[]}
 export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Facet|{group:'countries'}) {
  if(facet) {
   query={...query,sort:'newest'};
-  if(facet.group==='styles') {delete query.styleId;delete query.styleIds;}
+  if(facet.group==='styles') {delete query.styleId;delete query.styleIds;delete query.styleFamilies;}
   else if(facet.group==='countries') {delete query.country;delete query.countries;}
   else {delete query.breweryId;delete query.breweryIds;}
  }
@@ -79,8 +80,17 @@ export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Fac
  for(const [key,column] of [['breweryId','brewery_id'],['styleId','style_id']] as const)
   if(query[key]) where.push(`c.${column}=${bind(query[key])}`);
  for(const [key,column] of [['breweryIds','brewery_id'],['styleIds','style_id']] as const) {
-  const ids=query[key]?.split(',');
-  if(ids) {
+  const ids=query[key]?.split(',')??[];
+  if(key==='styleIds' && query.styleFamilies) {
+   const selected=new Set(query.styleFamilies.split(','));
+   // Expand only on the server, independently of the visible page and its search string.
+   const directory=await db.query<{id:string;name:string}>('SELECT id,name FROM styles');
+   for(const style of directory.rows) {
+    if(selected.has(styleFamily(style.name).familyKey)) ids.push(style.id);
+   }
+   if(!ids.length) where.push('false');
+  }
+  if(ids.length) {
    if(ids.some(id=>!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)))) throw new ApiError(400,'INVALID_FILTER','Проверьте выбранные пивоварни и стили');
    where.push(`c.${column}=ANY(${bind(ids)}::uuid[])`);
   }
@@ -110,7 +120,7 @@ export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Fac
  const desc=!['oldest','name','abv','ibu','rating_asc','popular_asc'].includes(sort);
  // Sentinel values are outside the permitted domain and sort unknowns last in both directions.
  const numeric=(column:string)=>`coalesce(${column},${desc?-1:1000000})`;
- const col=sort.startsWith('name')?'c.name_key COLLATE "C"':sort.startsWith('abv')?numeric('c.abv'):
+ const col=sort.startsWith('name')?'c.name_key COLLATE "C"':sort.startsWith('abv')?numeric('nullif(c.abv,-1)'):
   sort.startsWith('ibu')?numeric('r.ibu'):sort.startsWith('rating')?numeric('public_stats.rating'):
   sort.startsWith('popular')?'public_stats.popularity':sort==='relevance'?rank!:'c.created_at';
  const after=cursorFor(query,personal||publicStats?`positions:${user??'none'}`:'positions');

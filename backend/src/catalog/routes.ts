@@ -1,3 +1,4 @@
+import {styleFamily} from './families.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import * as s from '../http/schemas.js';
@@ -64,10 +65,10 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
     throw error;
    }
  });
- app.get<{Querystring:{q?:string;limit?:string;cursor?:string}}>('/v1/styles',{schema:{...schema(s.page(s.object({id:s.uuid,name:{type:'string'}}))),querystring:s.object({q:c.query.properties.q,...s.pageQuery.properties},[])}},async request=>{
+ app.get<{Querystring:{q?:string;limit?:string;cursor?:string}}>('/v1/styles',{schema:{...schema(s.page(s.object({id:s.uuid,name:{type:'string'},familyKey:{type:'string'},familyTitle:{type:'string'}}))),querystring:s.object({q:c.query.properties.q,...s.pageQuery.properties},[])}},async request=>{
   const {decodeCursor,encodeCursor}=await import('../http/pagination.js');const after=decodeCursor(request.query.cursor),limit=Number(request.query.limit??20);
   const rows=(await pool.query(`SELECT s.id,s.name FROM styles s WHERE EXISTS(SELECT 1 FROM catalog_search c WHERE c.style_id=s.id) AND catalog_normalize(s.name) LIKE $1 AND ($2::uuid IS NULL OR s.id>$2::uuid) ORDER BY s.id LIMIT $3`,['%'+repo.normalize(request.query.q??'')+'%',after?.[1]??null,limit+1])).rows;
-  const items=rows.slice(0,limit);return {items,nextCursor:rows.length>limit?encodeCursor({id:items.at(-1)!.id,createdAt:'2000-01-01T00:00:00.000Z'}):null};
+  const items=rows.slice(0,limit).map(row=>({...row,...styleFamily(row.name)}));return {items,nextCursor:rows.length>limit?encodeCursor({id:items.at(-1)!.id,createdAt:'2000-01-01T00:00:00.000Z'}):null};
  });
  app.post<{Body:p.ProposalInput&{requestId:string}}>('/v1/position-proposals',{bodyLimit:64*1024,schema:{...secure,body:{...s.object({...c.inputFields,requestId:s.uuid},['name','breweryName','requestId']),anyOf:[{required:['source']},{required:['servingFormat']}]},response:{...s.errors,201:c.proposal}}},async(request,reply)=>{
   const {requestId,...data}=request.body;return reply.code(201).send(await p.propose(pool,request.userId,requestId,data));

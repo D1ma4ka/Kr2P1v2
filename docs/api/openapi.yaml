@@ -9837,6 +9837,14 @@ paths:
                   - error
   /v1/me/catalog-filters:
     get:
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "1"
+          in: query
+          name: families
+          required: false
       security: &a3
         - bearerAuth: []
       responses:
@@ -9866,6 +9874,10 @@ paths:
                           type: object
                           additionalProperties: false
                           properties:
+                            styleFamilies:
+                              type: string
+                              pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                              maxLength: 619
                             q:
                               type: string
                               maxLength: 120
@@ -9893,6 +9905,32 @@ paths:
                               minLength: 1
                               maxLength: 100
                               pattern: \S
+                            countries:
+                              type: string
+                              pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                              maxLength: 1000
+                            emptyGroups:
+                              type: string
+                              enum:
+                                - styles
+                                - breweries
+                                - breweries,styles
+                                - countries
+                                - breweries,countries
+                                - countries,styles
+                                - breweries,countries,styles
+                            ibuMin:
+                              type: string
+                              pattern: ^[0-9]{1,4}$
+                            ibuMax:
+                              type: string
+                              pattern: ^[0-9]{1,4}$
+                            volumeMin:
+                              type: string
+                              pattern: ^[0-9]{1,6}$
+                            volumeMax:
+                              type: string
+                              pattern: ^[0-9]{1,6}$
                             abvMin:
                               type: string
                               pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
@@ -9924,6 +9962,13 @@ paths:
                                 - rating
                                 - popular
                                 - relevance
+                                - oldest
+                                - name_desc
+                                - abv_desc
+                                - ibu
+                                - ibu_desc
+                                - rating_asc
+                                - popular_asc
                         version:
                           type: integer
                           minimum: 1
@@ -10185,6 +10230,10 @@ paths:
                   type: object
                   additionalProperties: false
                   properties:
+                    styleFamilies:
+                      type: string
+                      pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                      maxLength: 619
                     q:
                       type: string
                       maxLength: 120
@@ -10212,6 +10261,32 @@ paths:
                       minLength: 1
                       maxLength: 100
                       pattern: \S
+                    countries:
+                      type: string
+                      pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                      maxLength: 1000
+                    emptyGroups:
+                      type: string
+                      enum:
+                        - styles
+                        - breweries
+                        - breweries,styles
+                        - countries
+                        - breweries,countries
+                        - countries,styles
+                        - breweries,countries,styles
+                    ibuMin:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    ibuMax:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    volumeMin:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
+                    volumeMax:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
                     abvMin:
                       type: string
                       pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
@@ -10243,6 +10318,13 @@ paths:
                         - rating
                         - popular
                         - relevance
+                        - oldest
+                        - name_desc
+                        - abv_desc
+                        - ibu
+                        - ibu_desc
+                        - rating_asc
+                        - popular_asc
                 version:
                   type: integer
                   minimum: 1
@@ -10279,6 +10361,10 @@ paths:
                     type: object
                     additionalProperties: false
                     properties:
+                      styleFamilies:
+                        type: string
+                        pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                        maxLength: 619
                       q:
                         type: string
                         maxLength: 120
@@ -10306,6 +10392,32 @@ paths:
                         minLength: 1
                         maxLength: 100
                         pattern: \S
+                      countries:
+                        type: string
+                        pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                        maxLength: 1000
+                      emptyGroups:
+                        type: string
+                        enum:
+                          - styles
+                          - breweries
+                          - breweries,styles
+                          - countries
+                          - breweries,countries
+                          - countries,styles
+                          - breweries,countries,styles
+                      ibuMin:
+                        type: string
+                        pattern: ^[0-9]{1,4}$
+                      ibuMax:
+                        type: string
+                        pattern: ^[0-9]{1,4}$
+                      volumeMin:
+                        type: string
+                        pattern: ^[0-9]{1,6}$
+                      volumeMax:
+                        type: string
+                        pattern: ^[0-9]{1,6}$
                       abvMin:
                         type: string
                         pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
@@ -10337,6 +10449,13 @@ paths:
                           - rating
                           - popular
                           - relevance
+                          - oldest
+                          - name_desc
+                          - abv_desc
+                          - ibu
+                          - ibu_desc
+                          - rating_asc
+                          - popular_asc
                   version:
                     type: integer
                     minimum: 1
@@ -10849,6 +10968,10 @@ paths:
                           type: object
                           additionalProperties: false
                           properties:
+                            styleFamilies:
+                              type: string
+                              pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                              maxLength: 619
                             q:
                               type: string
                               maxLength: 120
@@ -10876,6 +10999,32 @@ paths:
                               minLength: 1
                               maxLength: 100
                               pattern: \S
+                            countries:
+                              type: string
+                              pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                              maxLength: 1000
+                            emptyGroups:
+                              type: string
+                              enum:
+                                - styles
+                                - breweries
+                                - breweries,styles
+                                - countries
+                                - breweries,countries
+                                - countries,styles
+                                - breweries,countries,styles
+                            ibuMin:
+                              type: string
+                              pattern: ^[0-9]{1,4}$
+                            ibuMax:
+                              type: string
+                              pattern: ^[0-9]{1,4}$
+                            volumeMin:
+                              type: string
+                              pattern: ^[0-9]{1,6}$
+                            volumeMax:
+                              type: string
+                              pattern: ^[0-9]{1,6}$
                             abvMin:
                               type: string
                               pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
@@ -10907,12 +11056,771 @@ paths:
                                 - rating
                                 - popular
                                 - relevance
+                                - oldest
+                                - name_desc
+                                - abv_desc
+                                - ibu
+                                - ibu_desc
+                                - rating_asc
+                                - popular_asc
                       required:
                         - title
                         - reason
                         - filters
                 required:
                   - personalized
+                  - items
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "413":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "415":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "500":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+  /v1/positions/countries:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    styleFamilies:
+                      type: string
+                      pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                      maxLength: 619
+                    q:
+                      type: string
+                      maxLength: 120
+                    breweryId:
+                      type: string
+                      format: uuid
+                    breweryIds:
+                      type: string
+                      pattern: ^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$
+                      maxLength: 739
+                    styleId:
+                      type: string
+                      format: uuid
+                    styleIds:
+                      type: string
+                      pattern: ^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$
+                      maxLength: 739
+                    packaging:
+                      type: string
+                      minLength: 1
+                      maxLength: 80
+                      pattern: \S
+                    country:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                      pattern: \S
+                    countries:
+                      type: string
+                      pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                      maxLength: 1000
+                    emptyGroups:
+                      type: string
+                      enum:
+                        - styles
+                        - breweries
+                        - breweries,styles
+                        - countries
+                        - breweries,countries
+                        - countries,styles
+                        - breweries,countries,styles
+                    ibuMin:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    ibuMax:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    volumeMin:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
+                    volumeMax:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
+                    abvMin:
+                      type: string
+                      pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
+                    abvMax:
+                      type: string
+                      pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
+                    ratingMin:
+                      type: string
+                      pattern: ^(?:[0-4](?:\.[0-9]{1,2})?|5(?:\.0{1,2})?)$
+                    personalRatingMin:
+                      type: string
+                      pattern: ^(?:[0-4](?:\.[0-9]{1,2})?|5(?:\.0{1,2})?)$
+                    tried:
+                      type: string
+                      enum:
+                        - yes
+                        - no
+                    wishlist:
+                      type: string
+                      enum:
+                        - yes
+                        - no
+                    sort:
+                      type: string
+                      enum:
+                        - newest
+                        - name
+                        - abv
+                        - rating
+                        - popular
+                        - relevance
+                        - oldest
+                        - name_desc
+                        - abv_desc
+                        - ibu
+                        - ibu_desc
+                        - rating_asc
+                        - popular_asc
+                  required: []
+              required:
+                - filters
+      security: &a4
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        count:
+                          type: integer
+                      required:
+                        - id
+                        - count
+                required:
+                  - items
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "413":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "415":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "500":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  error:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                    required:
+                      - code
+                      - message
+                required:
+                  - error
+  /v1/positions/facet-counts:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                group:
+                  type: string
+                  enum:
+                    - breweries
+                    - styles
+                ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  minItems: 1
+                  maxItems: 50
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    styleFamilies:
+                      type: string
+                      pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+                      maxLength: 619
+                    q:
+                      type: string
+                      maxLength: 120
+                    breweryId:
+                      type: string
+                      format: uuid
+                    breweryIds:
+                      type: string
+                      pattern: ^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$
+                      maxLength: 739
+                    styleId:
+                      type: string
+                      format: uuid
+                    styleIds:
+                      type: string
+                      pattern: ^[0-9a-fA-F-]{36}(?:,[0-9a-fA-F-]{36}){0,19}$
+                      maxLength: 739
+                    packaging:
+                      type: string
+                      minLength: 1
+                      maxLength: 80
+                      pattern: \S
+                    country:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                      pattern: \S
+                    countries:
+                      type: string
+                      pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+                      maxLength: 1000
+                    emptyGroups:
+                      type: string
+                      enum:
+                        - styles
+                        - breweries
+                        - breweries,styles
+                        - countries
+                        - breweries,countries
+                        - countries,styles
+                        - breweries,countries,styles
+                    ibuMin:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    ibuMax:
+                      type: string
+                      pattern: ^[0-9]{1,4}$
+                    volumeMin:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
+                    volumeMax:
+                      type: string
+                      pattern: ^[0-9]{1,6}$
+                    abvMin:
+                      type: string
+                      pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
+                    abvMax:
+                      type: string
+                      pattern: ^(?:100|[0-9]{1,2})(?:\.[0-9]{1,2})?$
+                    ratingMin:
+                      type: string
+                      pattern: ^(?:[0-4](?:\.[0-9]{1,2})?|5(?:\.0{1,2})?)$
+                    personalRatingMin:
+                      type: string
+                      pattern: ^(?:[0-4](?:\.[0-9]{1,2})?|5(?:\.0{1,2})?)$
+                    tried:
+                      type: string
+                      enum:
+                        - yes
+                        - no
+                    wishlist:
+                      type: string
+                      enum:
+                        - yes
+                        - no
+                    sort:
+                      type: string
+                      enum:
+                        - newest
+                        - name
+                        - abv
+                        - rating
+                        - popular
+                        - relevance
+                        - oldest
+                        - name_desc
+                        - abv_desc
+                        - ibu
+                        - ibu_desc
+                        - rating_asc
+                        - popular_asc
+                  required: []
+              required:
+                - group
+                - ids
+                - filters
+      security: *a4
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        count:
+                          type: integer
+                      required:
+                        - id
+                        - count
+                required:
                   - items
         "400":
           description: Default Response
@@ -11163,6 +12071,13 @@ paths:
           required: false
         - schema:
             type: string
+            pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+            maxLength: 619
+          in: query
+          name: styleFamilies
+          required: false
+        - schema:
+            type: string
             maxLength: 120
           in: query
           name: q
@@ -11208,6 +12123,50 @@ paths:
             pattern: \S
           in: query
           name: country
+          required: false
+        - schema:
+            type: string
+            pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+            maxLength: 1000
+          in: query
+          name: countries
+          required: false
+        - schema:
+            type: string
+            enum:
+              - styles
+              - breweries
+              - breweries,styles
+              - countries
+              - breweries,countries
+              - countries,styles
+              - breweries,countries,styles
+          in: query
+          name: emptyGroups
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,4}$
+          in: query
+          name: ibuMin
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,4}$
+          in: query
+          name: ibuMax
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,6}$
+          in: query
+          name: volumeMin
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,6}$
+          in: query
+          name: volumeMax
           required: false
         - schema:
             type: string
@@ -11258,11 +12217,17 @@ paths:
               - rating
               - popular
               - relevance
+              - oldest
+              - name_desc
+              - abv_desc
+              - ibu
+              - ibu_desc
+              - rating_asc
+              - popular_asc
           in: query
           name: sort
           required: false
-      security: &a4
-        - bearerAuth: []
+      security: *a4
       responses:
         "200":
           description: Default Response
@@ -13051,6 +14016,13 @@ paths:
           required: false
         - schema:
             type: string
+            pattern: ^(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})(?:,(?:hoppy-ales|belgian-ales|dark-ales|sour-ales|other|group-[a-f0-9]{24})){0,19}$
+            maxLength: 619
+          in: query
+          name: styleFamilies
+          required: false
+        - schema:
+            type: string
             maxLength: 120
           in: query
           name: q
@@ -13096,6 +14068,50 @@ paths:
             pattern: \S
           in: query
           name: country
+          required: false
+        - schema:
+            type: string
+            pattern: ^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$
+            maxLength: 1000
+          in: query
+          name: countries
+          required: false
+        - schema:
+            type: string
+            enum:
+              - styles
+              - breweries
+              - breweries,styles
+              - countries
+              - breweries,countries
+              - countries,styles
+              - breweries,countries,styles
+          in: query
+          name: emptyGroups
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,4}$
+          in: query
+          name: ibuMin
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,4}$
+          in: query
+          name: ibuMax
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,6}$
+          in: query
+          name: volumeMin
+          required: false
+        - schema:
+            type: string
+            pattern: ^[0-9]{1,6}$
+          in: query
+          name: volumeMax
           required: false
         - schema:
             type: string
@@ -13146,6 +14162,13 @@ paths:
               - rating
               - popular
               - relevance
+              - oldest
+              - name_desc
+              - abv_desc
+              - ibu
+              - ibu_desc
+              - rating_asc
+              - popular_asc
           in: query
           name: sort
           required: false
@@ -13960,9 +14983,15 @@ paths:
                           format: uuid
                         name:
                           type: string
+                        familyKey:
+                          type: string
+                        familyTitle:
+                          type: string
                       required:
                         - id
                         - name
+                        - familyKey
+                        - familyTitle
                   nextCursor:
                     type: string
                     nullable: true
@@ -36665,6 +37694,7 @@ paths:
               - all
               - friends
               - subscriptions
+              - breweries
           in: query
           name: scope
           required: false
@@ -45836,6 +46866,8 @@ paths:
                           nullable: true
                         source:
                           type: string
+                        hasMenu:
+                          type: boolean
                         openingHours:
                           type: string
                           maxLength: 500
@@ -45921,6 +46953,7 @@ paths:
                         - country
                         - address
                         - source
+                        - hasMenu
                         - openingHours
                         - contacts
                         - menuNotice
@@ -46264,6 +47297,8 @@ paths:
                           nullable: true
                         source:
                           type: string
+                        hasMenu:
+                          type: boolean
                         openingHours:
                           type: string
                           maxLength: 500
@@ -46352,6 +47387,7 @@ paths:
                         - country
                         - address
                         - source
+                        - hasMenu
                         - openingHours
                         - contacts
                         - menuNotice
@@ -47266,6 +48302,8 @@ paths:
                     nullable: true
                   source:
                     type: string
+                  hasMenu:
+                    type: boolean
                   openingHours:
                     type: string
                     maxLength: 500
@@ -47379,6 +48417,7 @@ paths:
                   - country
                   - address
                   - source
+                  - hasMenu
                   - openingHours
                   - contacts
                   - menuNotice
@@ -48227,6 +49266,8 @@ paths:
                           nullable: true
                         source:
                           type: string
+                        hasMenu:
+                          type: boolean
                         openingHours:
                           type: string
                           maxLength: 500
@@ -48312,6 +49353,7 @@ paths:
                         - country
                         - address
                         - source
+                        - hasMenu
                         - openingHours
                         - contacts
                         - menuNotice
@@ -48607,6 +49649,8 @@ paths:
                     nullable: true
                   source:
                     type: string
+                  hasMenu:
+                    type: boolean
                   openingHours:
                     type: string
                     maxLength: 500
@@ -48692,6 +49736,7 @@ paths:
                   - country
                   - address
                   - source
+                  - hasMenu
                   - openingHours
                   - contacts
                   - menuNotice
@@ -49062,6 +50107,8 @@ paths:
                     nullable: true
                   source:
                     type: string
+                  hasMenu:
+                    type: boolean
                   openingHours:
                     type: string
                     maxLength: 500
@@ -49147,6 +50194,7 @@ paths:
                   - country
                   - address
                   - source
+                  - hasMenu
                   - openingHours
                   - contacts
                   - menuNotice
@@ -49493,6 +50541,50 @@ paths:
                               nullable: true
                             available:
                               type: boolean
+                            offers:
+                              type: array
+                              minItems: 1
+                              maxItems: 16
+                              items:
+                                type: object
+                                additionalProperties: false
+                                properties:
+                                  offerId:
+                                    type: string
+                                    format: uuid
+                                  price:
+                                    type: number
+                                    minimum: 0
+                                    maximum: 9999999999.99
+                                    nullable: true
+                                  currency:
+                                    type: string
+                                    pattern: ^[A-Z]{3}$
+                                    nullable: true
+                                  volumeMl:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 100000
+                                    nullable: true
+                                  servingFormat:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 80
+                                    pattern: \S
+                                    nullable: true
+                                  available:
+                                    type: boolean
+                                required:
+                                  - offerId
+                                  - price
+                                  - currency
+                                  - volumeMl
+                                  - servingFormat
+                                  - available
+                            imageAssetId:
+                              type: string
+                              format: uuid
+                              nullable: true
                             name:
                               type: string
                             breweryId:
@@ -49554,6 +50646,8 @@ paths:
                             - volumeMl
                             - servingFormat
                             - available
+                            - offers
+                            - imageAssetId
                             - name
                             - breweryId
                             - breweryName
@@ -49912,6 +51006,50 @@ paths:
                               nullable: true
                             available:
                               type: boolean
+                            offers:
+                              type: array
+                              minItems: 1
+                              maxItems: 16
+                              items:
+                                type: object
+                                additionalProperties: false
+                                properties:
+                                  offerId:
+                                    type: string
+                                    format: uuid
+                                  price:
+                                    type: number
+                                    minimum: 0
+                                    maximum: 9999999999.99
+                                    nullable: true
+                                  currency:
+                                    type: string
+                                    pattern: ^[A-Z]{3}$
+                                    nullable: true
+                                  volumeMl:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 100000
+                                    nullable: true
+                                  servingFormat:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 80
+                                    pattern: \S
+                                    nullable: true
+                                  available:
+                                    type: boolean
+                                required:
+                                  - offerId
+                                  - price
+                                  - currency
+                                  - volumeMl
+                                  - servingFormat
+                                  - available
+                            imageAssetId:
+                              type: string
+                              format: uuid
+                              nullable: true
                             name:
                               type: string
                             breweryId:
@@ -49973,6 +51111,8 @@ paths:
                             - volumeMl
                             - servingFormat
                             - available
+                            - offers
+                            - imageAssetId
                             - name
                             - breweryId
                             - breweryName
@@ -50308,6 +51448,46 @@ paths:
                         nullable: true
                       available:
                         type: boolean
+                      offers:
+                        type: array
+                        minItems: 1
+                        maxItems: 16
+                        items:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            offerId:
+                              type: string
+                              format: uuid
+                            price:
+                              type: number
+                              minimum: 0
+                              maximum: 9999999999.99
+                              nullable: true
+                            currency:
+                              type: string
+                              pattern: ^[A-Z]{3}$
+                              nullable: true
+                            volumeMl:
+                              type: integer
+                              minimum: 1
+                              maximum: 100000
+                              nullable: true
+                            servingFormat:
+                              type: string
+                              minLength: 1
+                              maxLength: 80
+                              pattern: \S
+                              nullable: true
+                            available:
+                              type: boolean
+                          required:
+                            - offerId
+                            - price
+                            - currency
+                            - volumeMl
+                            - servingFormat
+                            - available
                     required:
                       - positionId
                       - sectionId
@@ -51754,6 +52934,18 @@ paths:
                     query:
                       type: string
                       maxLength: 250
+                    sections:
+                      type: array
+                      maxItems: 250
+                      items:
+                        type: string
+                        maxLength: 40
+                    emptyGroups:
+                      type: array
+                      maxItems: 250
+                      items:
+                        type: string
+                        maxLength: 20
                     families:
                       type: array
                       maxItems: 250
@@ -51838,6 +53030,8 @@ paths:
                         - PRICE
                         - NEW_FIRST
                         - RELEVANCE
+                        - NAME_DESC
+                        - RATING_ASC
                   required:
                     - version
                     - query
@@ -52317,6 +53511,18 @@ paths:
                     query:
                       type: string
                       maxLength: 250
+                    sections:
+                      type: array
+                      maxItems: 250
+                      items:
+                        type: string
+                        maxLength: 40
+                    emptyGroups:
+                      type: array
+                      maxItems: 250
+                      items:
+                        type: string
+                        maxLength: 20
                     families:
                       type: array
                       maxItems: 250
@@ -52401,6 +53607,8 @@ paths:
                         - PRICE
                         - NEW_FIRST
                         - RELEVANCE
+                        - NAME_DESC
+                        - RATING_ASC
                   required:
                     - version
                     - query
@@ -52625,6 +53833,50 @@ paths:
                               nullable: true
                             available:
                               type: boolean
+                            offers:
+                              type: array
+                              minItems: 1
+                              maxItems: 16
+                              items:
+                                type: object
+                                additionalProperties: false
+                                properties:
+                                  offerId:
+                                    type: string
+                                    format: uuid
+                                  price:
+                                    type: number
+                                    minimum: 0
+                                    maximum: 9999999999.99
+                                    nullable: true
+                                  currency:
+                                    type: string
+                                    pattern: ^[A-Z]{3}$
+                                    nullable: true
+                                  volumeMl:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 100000
+                                    nullable: true
+                                  servingFormat:
+                                    type: string
+                                    minLength: 1
+                                    maxLength: 80
+                                    pattern: \S
+                                    nullable: true
+                                  available:
+                                    type: boolean
+                                required:
+                                  - offerId
+                                  - price
+                                  - currency
+                                  - volumeMl
+                                  - servingFormat
+                                  - available
+                            imageAssetId:
+                              type: string
+                              format: uuid
+                              nullable: true
                             name:
                               type: string
                             breweryId:
@@ -52686,6 +53938,8 @@ paths:
                             - volumeMl
                             - servingFormat
                             - available
+                            - offers
+                            - imageAssetId
                             - name
                             - breweryId
                             - breweryName
@@ -53985,6 +55239,8 @@ paths:
                           nullable: true
                         source:
                           type: string
+                        hasMenu:
+                          type: boolean
                         openingHours:
                           type: string
                           maxLength: 500
@@ -54073,6 +55329,7 @@ paths:
                         - country
                         - address
                         - source
+                        - hasMenu
                         - openingHours
                         - contacts
                         - menuNotice
