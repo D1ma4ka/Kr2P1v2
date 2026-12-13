@@ -140,9 +140,13 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(::back) { Text(if (kind == null) "Закрыть" else "Назад") }
-                    Text(catalogGroups[kind] ?: "Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (kind == null) Text("Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    else Spacer(Modifier.weight(1f))
                     if (kind == null) TextButton({ draft = CatalogFilters(q = initial.q).toJson().toString() }) { Text("Очистить") }
                     else TextButton({ draft = editing; category = null }, enabled = filters.validRanges()) { Text("Сохранить") }
+                }
+                catalogGroups[kind]?.let { title ->
+                    Text(title, Modifier.fillMaxWidth().padding(bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
                 }
                 if (kind == null) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

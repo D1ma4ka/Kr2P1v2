@@ -3,6 +3,7 @@ package ru.krapiva.app
 import android.app.Application
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -39,7 +40,9 @@ class P1331EvidenceTest {
             KraPivaTheme(mode = theme) {
                 val venue = menu.value
                 if (venue == null) AccountApp(root)
-                else BarMenuScreen(root.api, venue.first, venue.second, {}, { menu.value = null }, {}, {})
+                else Surface {
+                    BarMenuScreen(root.api, venue.first, venue.second, {}, { menu.value = null }, {}, {})
+                }
             }
         }
         fun waitFor(label: String) {
@@ -147,6 +150,8 @@ class P1331EvidenceTest {
         if (include("menu")) {
             val venue = runBlocking { root.api.json("v1/venues?city=QA").getJSONArray("items").getJSONObject(0) }
             compose.runOnIdle { menu.value = venue.getString("id") to venue.getString("name") }
+            // Allow the first menu frame and the asynchronous advisor to settle on software emulators.
+            if (only == "menu") SystemClock.sleep(4_000)
             waitFor("Мои фильтры")
             shot("menu")
             tap("Фильтры")

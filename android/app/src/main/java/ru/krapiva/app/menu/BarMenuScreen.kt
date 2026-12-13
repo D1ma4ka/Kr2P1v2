@@ -253,9 +253,8 @@ internal fun BarMenuScreen(
         stickyHeader {
             Surface(Modifier.fillMaxWidth()) {
                 Column {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(closeMenu) { Text(if (nearby == null) "К заведению" else "К находкам") }
-                        Spacer(Modifier.weight(1f))
                         if (nearby == null) {
                             TextButton({ searching = !searching }) { Text("Поиск") }
                             TextButton({ editing = null; showFilters = true }) { Text("Фильтры") }
@@ -294,7 +293,10 @@ internal fun BarMenuScreen(
                         loaded.finds?.venue?.updatedAt?.let { Text(menuDate(it), color = KraPivaColors.Muted) }
                     } else {
                         Text(menuDate(menu.updatedAt), color = KraPivaColors.Muted)
-                        Text("Позиций · ${rows.size}   Не пробовал · ${rows.count { !it.tried }}")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Позиций · ${rows.size}")
+                            Text("Не пробовал · ${rows.count { !it.tried }}")
+                        }
                         Text(menu.source, color = KraPivaColors.Muted)
                         if (menu.isOld(Instant.now())) Text("Наличие могло измениться. Уточните в заведении.")
                         if (menu.items.isEmpty()) Text(if (nearby == null) "В опубликованном меню пока нет позиций."

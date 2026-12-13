@@ -153,9 +153,13 @@ internal fun MenuFilterDialog(
             Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(::back) { Text(if (key == null) "Закрыть" else "Назад") }
-                    Text(menuGroups[key] ?: "Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (key == null) Text("Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    else Spacer(Modifier.weight(1f))
                     if (key == null) TextButton({ draft = MenuFilter() }) { Text("Очистить") }
                     else TextButton({ draft = filter; group = null }, enabled = filter.valid()) { Text("Сохранить") }
+                }
+                menuGroups[key]?.let { title ->
+                    Text(title, Modifier.fillMaxWidth().padding(bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
                 }
                 if (key == null) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
