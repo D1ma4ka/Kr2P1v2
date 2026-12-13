@@ -77,6 +77,7 @@ function range(min: string | undefined,max: string | undefined,limit: number) {
 function format(value: string | null) {
  if (value === null) return null;
  const key = normalize(value);
+ if (['с собой','takeaway','take away'].includes(key)) return 'takeaway';
  if (key === 'банка') return 'can';
  if (key === 'бутылка') return 'bottle';
  if (['кран','разливное','draught','tap','keg'].includes(key)) return 'draft';
@@ -103,7 +104,12 @@ export function menuPredicate(filter: MenuFilter | undefined) {
     (style !== undefined && filter.families.includes(style.family)) || (key !== null && filter.styles.includes(key))) &&
    (!filter.breweries.length || filter.breweries.includes(row.breweryId)) &&
    (!filter.countries.length || (row.country !== null && filter.countries.includes(normalize(row.country)))) &&
-   (!filter.formats.length || [format(row.packaging),format(row.servingFormat)].some(key => key !== null && filter.formats.includes(key))) &&
+   (!filter.formats.length || filter.formats.some(value=>{
+    const packaging=format(row.packaging),serving=format(row.servingFormat);
+    if(value.startsWith('pack:')) return value.slice(5)===packaging;
+    if(value.startsWith('serve:')) return value.slice(6)===serving;
+    return value===packaging || value===serving;
+   })) &&
    (filter.tried === 'ALL' || row.tried === (filter.tried === 'YES')) && (!filter.available || row.available) &&
    abv(row.abv) && ibu(row.ibu) && volume(row.volumeMl) && rating(row.averageRating) &&
    (!priced || (row.currency === filter.currency && price(row.price))) &&

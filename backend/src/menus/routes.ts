@@ -15,11 +15,13 @@ const offer = {
  volumeMl:nullable({type:'integer',minimum:1,maximum:100000}),
  servingFormat:nullable(text(80)),available:{type:'boolean'},
 };
-export const draftItem = s.object({positionId:s.uuid,...offer});
+const {sectionId,ordinal,...serving}=offer;
+const offers={type:'array',minItems:1,maxItems:16,items:s.object({offerId:s.uuid,...serving})};
+export const draftItem = s.object({positionId:s.uuid,...offer,offers},['positionId',...Object.keys(offer)]);
 export const menu = s.object({
  state:{type:'string',enum:['draft','published']},revision:s.version,source:text(500),updatedAt:s.timestamp,
  sections:{type:'array',items:section},items:{type:'array',items:s.object({...draftItem.properties,
-  name:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},country:{type:['string','null']},
+  imageAssetId:nullable(s.uuid),name:{type:'string'},breweryId:s.uuid,breweryName:{type:'string'},country:{type:['string','null']},
   styleId:nullable(s.uuid),styleName:{type:['string','null']},releaseId:s.uuid,packaging:{type:['string','null']},
   abv:number,ibu:number,catalogVolumeMl:{type:['integer','null']},averageRating:number,tried:{type:'boolean'},
   publicAverageRating:number,ratedCheckins:count,personalCheckins:count,personalAverageRating:number,description:{type:['string','null']},

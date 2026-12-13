@@ -3,7 +3,7 @@ import type pg from 'pg';
 import QRCode from 'qrcode';
 import * as s from '../http/schemas.js';
 import {notFound} from '../http/errors.js';
-import {readMenu} from '../menus/repository.js';
+import {readMenu,type Serving} from '../menus/repository.js';
 import {platformState} from '../admin/platform-settings.js';
 import {recordMenuVisit} from './menu-views.js';
 import {enabledFields,menuAnonymous,menuPhotoIds,publishedDesign} from './menu-design.js';
@@ -11,7 +11,7 @@ import {card} from './access.js';
 
 const replacements:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escaped=(value:string)=>value.replace(/[&<>"']/g,char=>replacements[char]!);
-type MenuItem={positionId:string;sectionId:string;name:string;breweryName:string;styleName:string|null;
+type MenuItem={offers:Serving[];positionId:string;sectionId:string;name:string;breweryName:string;styleName:string|null;
  abv:number|null;ibu:number|null;volumeMl:number|null;price:number|null;currency:string|null;available:boolean;publicAverageRating:number|null};
 export function publicMenus(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,origin:string) {
  const schema={hide:true,params:s.idParams};
@@ -29,16 +29,20 @@ export function publicMenus(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,o
    const items=(menu.items as MenuItem[]).filter(item=>item.sectionId===section.id);
    if(!items.length) return '';
    return `<section class="card menu-category"><h2>${escaped(section.name)}</h2>${items.map(item=>{
-    const price=fields.has('price')&&item.price!==null?new Intl.NumberFormat('ru',{style:'currency',currency:item.currency!}).format(item.price):'';
+    const servings=item.offers.map(offer=>{
+     const label=[fields.has('volume')&&offer.volumeMl&&offer.volumeMl+' мл',
+      fields.has('volume')&&offer.servingFormat,
+      fields.has('price')&&offer.price!==null&&new Intl.NumberFormat('ru',{style:'currency',currency:offer.currency!}).format(offer.price),
+      fields.has('availability')&&!offer.available&&'Сейчас нет в наличии'].filter(Boolean).join(' · ');
+     return label?`<p>${escaped(label)}</p>`:'';
+    }).join('');
     const details=[fields.has('brewery')&&item.breweryName,fields.has('style')&&item.styleName,
      fields.has('strength')&&item.abv!=null&&item.abv+' % ABV',fields.has('bitterness')&&item.ibu!=null&&item.ibu+' IBU',
-     fields.has('volume')&&item.volumeMl&&item.volumeMl+' мл',
      fields.has('rating')&&item.publicAverageRating!=null&&'★ '+new Intl.NumberFormat('ru',{maximumFractionDigits:2}).format(item.publicAverageRating)]
       .filter(Boolean).join(' · ');
     const image=photos.has(item.positionId)?`<img class="menu-photo" loading="lazy" src="${route}/photos/${item.positionId}" alt="">`:'';
     return `<article class="public-position">${image}<div><h3>${escaped(item.name)}</h3>${details?`<p class="muted">${escaped(details)}</p>`:''}
-     ${price||fields.has('availability')&&!item.available?`<p>${escaped(price)}${fields.has('availability')&&!item.available
-      ?(price?' · ':'')+'Сейчас нет в наличии':''}</p>`:''}</div></article>`;
+     ${servings}</div></article>`;
    }).join('')}</section>`;
   }).join('');
   const appearance=design?`data-appearance data-density="${escaped(design.style.density)}" data-category="${escaped(design.style.category)}" data-texture="${escaped(design.style.texture)}"`:'';

@@ -55,6 +55,23 @@ test('venue menus: role delegation, venue isolation, publication, ratings, and p
   await call(path(second)+'/draft',a.token,'PUT',{...draft,items:[draft.items[1]!]});
   await call(path(second)+'/publish',a.token,'POST',{expectedRevision:1});
   assert.deepEqual((await call(path(second),b.token)).menu.items.map((i:{positionId:string})=>i.positionId),[bottle]);
+  // One catalog position, two servings. A legacy GET → PUT → publish only knows the primary.
+  const primary={offerId:bottle,price:3.25,currency:'EUR',volumeMl:330,servingFormat:'can',available:false};
+  const extra={...primary,offerId:randomUUID(),volumeMl:500,price:5,available:true};
+  const multi={...draft,expectedRevision:1,items:[{...draft.items[1]!,offers:[primary,extra]}]};
+  await call(path(second)+'/draft',a.token,'PUT',{...multi,items:[{...multi.items[0],offers:[primary,primary]}]},422);
+  await call(path(second)+'/draft',a.token,'PUT',multi);
+  const old=(await call(path(second)+'/draft',a.token)).menu.items[0];
+  assert.deepEqual(old.offers,[primary,extra]);
+  await call(path(second)+'/draft',a.token,'PUT',{...draft,expectedRevision:2,items:[]},409);
+  await call(path(second)+'/draft',a.token,'PUT',{...draft,expectedRevision:2,items:[{
+   positionId:old.positionId,sectionId:old.sectionId,ordinal:old.ordinal,price:4,currency:old.currency,
+   volumeMl:old.volumeMl,servingFormat:old.servingFormat,available:old.available}]});
+  for(let i=0;i<2;i++) await call(path(second)+'/publish',a.token,'POST',{expectedRevision:3});
+  const updated=(await call(path(second),b.token)).menu.items;
+  assert.equal(updated.length,1);
+  assert.deepEqual(updated[0].offers,[{...primary,price:4},extra]);
+  assert.equal(updated[0].price,4);
   await db.pool.query(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,visibility,occurred_at)
    VALUES ($1,$2,20,'','private',now())`,[b.id,position]);
   const published = (await call(path(first),b.token)).menu;

@@ -128,7 +128,7 @@ export function workspacePages(ui) {
     ]);
     const source=draft??published;
     const sections=(source?.sections??[]).map(section=>({...section}));
-    const items=(source?.items??[]).map(item=>({...item}));
+    const items=(source?.items??[]).map(item=>({...item,extras:item.offers?.slice(1)??[]}));
     const list=stack(), preview=card(heading('Предпросмотр')), results=stack(), designer=card(), imports=card(), appearance=card(), pos=card();
     designer.hidden=true;
     imports.hidden=true;
@@ -149,7 +149,7 @@ export function workspacePages(ui) {
           if(!group.value) { notify('Добавьте раздел меню',true);return; }
           if(items.some(item=>item.positionId===entry.id)) { notify('Позиция уже в меню',true);return; }
           items.push({positionId:entry.id,name:entry.name,breweryName:entry.breweryName,sectionId:group.value,price:null,
-            currency:null,volumeMl:null,servingFormat:null,available:true,hidden:false});
+            currency:null,volumeMl:null,servingFormat:null,available:true,hidden:false,extras:[]});
           redraw();notify('Позиция добавлена в черновик');
         })):[text('По этому запросу ничего нет.','muted')]));
       }))),results);
@@ -167,9 +167,9 @@ export function workspacePages(ui) {
       if(!sections.length) list.append(text('Добавьте первый раздел, например «Краны».','muted'));
     }
     function positionRow(item,options) {
-      const fieldInput=(label,key,opts,parse)=>{
-        const node=input({...opts,value:item[key]??''});
-        node.addEventListener('input',()=>{item[key]=parse(node);});
+      const fieldInput=(label,key,opts,parse,target=item)=>{
+        const node=input({...opts,value:target[key]??''});
+        node.addEventListener('input',()=>{target[key]=parse(node);});
         return field(label,node);
       };
       const checked=input({type:'checkbox',checked:selection.has(item.positionId)});
@@ -186,12 +186,32 @@ export function workspacePages(ui) {
           fieldInput('Валюта','currency',{maxLength:3,placeholder:'RUB'},node=>empty(node)?.toUpperCase()??null),
           fieldInput('Объём, мл','volumeMl',{type:'number',min:1,max:100000},numeric),
           fieldInput('Формат подачи','servingFormat',{maxLength:80},empty)),
+        ...item.extras.map((extra,index)=>{
+          const active=input({type:'checkbox',checked:extra.available});
+          active.addEventListener('change',()=>{extra.available=active.checked;});
+          return row(text('Порция '+(index+2)),
+            fieldInput('Цена','price',{type:'number',min:0,step:0.01},numeric,extra),
+            fieldInput('Валюта','currency',{maxLength:3,placeholder:'RUB'},node=>empty(node)?.toUpperCase()??null,extra),
+            fieldInput('Объём, мл','volumeMl',{type:'number',min:1,max:100000},numeric,extra),
+            fieldInput('Формат подачи','servingFormat',{maxLength:80},empty,extra),
+            field('В наличии',active),button('Убрать порцию',()=>{item.extras.splice(index,1);redraw();},'danger'));
+        }),
+        button('Добавить порцию',()=>{
+          if(item.extras.length>=15) { notify('До 16 порций у одной позиции',true);return; }
+          item.extras.push({offerId:crypto.randomUUID(),price:null,currency:null,volumeMl:null,servingFormat:null,available:true});
+          redraw();
+        }),
         row(field('Раздел',to),field('В наличии',availability),field('Скрыть из меню',hidden)));
+    }
+    function serving(item) {
+      return {offerId:item.positionId??item.offerId,price:item.price,currency:item.price===null?null:(item.currency??'RUB'),
+        volumeMl:item.volumeMl,servingFormat:item.servingFormat,available:item.available};
     }
     function draftBody() {
       return {expectedRevision:draft?.revision??0,source:'KraPiva for Business',sections,items:items.map((item,ordinal)=>({
         ordinal,positionId:item.positionId,sectionId:item.sectionId,available:item.available,hidden:!!item.hidden,
         price:item.price,currency:item.price===null?null:(item.currency??'RUB'),volumeMl:item.volumeMl,servingFormat:item.servingFormat,
+        offers:[serving(item),...item.extras.map(serving)],
       }))};
     }
     const save=async()=>api(url(org,'/menu'),'PUT',draftBody());
@@ -209,7 +229,8 @@ export function workspacePages(ui) {
         button('Предпросмотр',()=>{
           preview.replaceChildren(heading('Предпросмотр'),...sections.map(section=>stack(el('h3',{text:section.name}),
             ...items.filter(item=>item.sectionId===section.id&&!item.hidden).map(item=>text(
-              [item.name,price(item),item.available?'':'Нет в наличии'].filter(Boolean).join(' · '))))));
+              [item.name,...[item,...item.extras].map(value=>[value.volumeMl&&value.volumeMl+' мл',value.servingFormat,
+                price(serving(value)),value.available?'':'Нет в наличии'].filter(Boolean).join(' · '))].filter(Boolean).join(' · '))))));
           preview.hidden=!preview.hidden;
           if(!preview.hidden) preview.scrollIntoView({block:'nearest'});
         }),
@@ -255,7 +276,7 @@ export function workspacePages(ui) {
         if(!selection.size) { notify('Отметьте нужные позиции',true);return; }
         for(const item of items.filter(item=>selection.has(item.positionId))) {
           if(bulk.value==='hide'||bulk.value==='show') item.hidden=bulk.value==='hide';
-          else item.available=bulk.value==='available';
+          else { item.available=bulk.value==='available';for(const extra of item.extras) extra.available=item.available; }
         }
         redraw();
       }))),list,

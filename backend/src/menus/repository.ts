@@ -17,7 +17,8 @@ export interface Offer {
  available: boolean;
  hidden?: boolean;
 }
-interface Item extends Offer { positionId: string }
+export type Serving = Pick<Offer, 'price'|'currency'|'volumeMl'|'servingFormat'|'available'> & {offerId:string};
+interface Item extends Offer { positionId: string; offers?: Serving[] }
 export interface Draft {
  expectedRevision: number;
  source: string;
@@ -42,9 +43,10 @@ export async function readMenu(
    SELECT m.* FROM venue_menus m WHERE m.venue_id=$2 AND m.state=$4
   ), items AS MATERIALIZED (
    SELECT i.*, r.name, r.abv, r.ibu, r.description, r.style_id, r.id AS release_id, b.id AS brewery_id,
+    CASE WHEN label.moderation_status='approved' AND label.deleted_at IS NULL THEN label.id END AS image_id,
     b.name AS brewery_name, b.country, bp.packaging, bp.volume_ml AS catalog_volume_ml, st.name AS style_name
    FROM menu m JOIN venue_menu_items i USING (venue_id,state)
-   ${catalogJoin} LEFT JOIN styles st ON st.id=r.style_id
+   ${catalogJoin} LEFT JOIN styles st ON st.id=r.style_id LEFT JOIN media_assets label ON label.id=bp.image_asset_id
    WHERE ($4='draft' OR (NOT i.hidden AND ${verifiedPosition})) AND ($5::uuid[] IS NULL OR i.position_id=ANY($5))
   ), ratings AS (
    SELECT c.position_id,(avg(c.rating_quarters)/4)::float8 AS rating,
@@ -64,10 +66,12 @@ export async function readMenu(
       AND ($5::uuid[] IS NULL OR EXISTS(SELECT 1 FROM items i WHERE i.section_id=s.id))),'[]'::jsonb),
     'items',COALESCE((SELECT jsonb_agg(jsonb_build_object(
      'positionId',i.position_id,'sectionId',i.section_id,'ordinal',i.ordinal,
-     'name',i.name,'breweryId',i.brewery_id,'breweryName',i.brewery_name,'country',i.country,
+     'name',i.name,'imageAssetId',i.image_id,'breweryId',i.brewery_id,'breweryName',i.brewery_name,'country',i.country,
      'styleId',i.style_id,'styleName',i.style_name,'releaseId',i.release_id,
      'abv',i.abv,'ibu',i.ibu,'packaging',i.packaging,'catalogVolumeMl',i.catalog_volume_ml,
      'price',i.price,'currency',i.currency,'volumeMl',i.volume_ml,'servingFormat',i.serving_format,
+     'offers',jsonb_build_array(jsonb_build_object('offerId',i.position_id,'price',i.price,'currency',i.currency,
+       'volumeMl',i.volume_ml,'servingFormat',i.serving_format,'available',i.available)) || i.extra_offers,
      'available',i.available,${businessWorkspace ? "'hidden',i.hidden," : ''}'averageRating',a.rating,'publicAverageRating',a.public_rating,'ratedCheckins',COALESCE(a.rated,0),
      'personalCheckins',COALESCE(a.personal_checkins,0),'personalAverageRating',a.personal_rating,
      'tried',COALESCE(a.personal_checkins>0,false),'description',i.description
@@ -125,7 +129,7 @@ export async function checkDraftRevision(db:pg.PoolClient,venue:string,expected:
  if((draft.rows[0]?.revision??0)!==expected) throw conflict();
 }
 
-function validateOffer(offer: Offer) {
+function validateOffer(offer: Pick<Offer,'price'|'currency'>) {
  if ((offer.price === null) !== (offer.currency === null) || (offer.currency !== null && !currencies.has(offer.currency))) {
   throw invalid('Для цены укажите поддерживаемую валюту');
  }
@@ -139,12 +143,13 @@ async function verifyPositions(db: pg.PoolClient, ids: string[]) {
  if (result.rowCount !== ids.length) throw invalid('Укажите проверенные позиции каталога по их действующим ID');
 }
 
-async function putItem(db: pg.PoolClient, venue: string, id: string, item: Offer) {
- await db.query(`INSERT INTO venue_menu_items(venue_id,state,position_id,section_id,ordinal,price,currency,volume_ml,serving_format,available,hidden)
-  VALUES ($1,'draft',$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10,false)) ON CONFLICT (venue_id,state,position_id) DO UPDATE SET
+async function putItem(db: pg.PoolClient, venue: string, id: string, item: Offer, extra?: Serving[]) {
+ await db.query(`INSERT INTO venue_menu_items(venue_id,state,position_id,section_id,ordinal,price,currency,volume_ml,serving_format,available,hidden,extra_offers)
+  VALUES ($1,'draft',$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10,false),coalesce($11::jsonb,'[]'::jsonb)) ON CONFLICT (venue_id,state,position_id) DO UPDATE SET
   section_id=EXCLUDED.section_id,ordinal=EXCLUDED.ordinal,price=EXCLUDED.price,currency=EXCLUDED.currency,
-  volume_ml=EXCLUDED.volume_ml,serving_format=EXCLUDED.serving_format,available=EXCLUDED.available,hidden=coalesce($10,venue_menu_items.hidden)`,
- [venue,id,item.sectionId,item.ordinal,item.price,item.currency,item.volumeMl,item.servingFormat?.trim() ?? null,item.available,item.hidden??null]);
+  volume_ml=EXCLUDED.volume_ml,serving_format=EXCLUDED.serving_format,available=EXCLUDED.available,hidden=coalesce($10,venue_menu_items.hidden),
+  extra_offers=coalesce($11::jsonb,venue_menu_items.extra_offers)`,
+ [venue,id,item.sectionId,item.ordinal,item.price,item.currency,item.volumeMl,item.servingFormat?.trim() ?? null,item.available,item.hidden??null,extra ? JSON.stringify(extra) : null]);
 }
 
 export async function saveDraft(pool: pg.Pool, actor: PlatformOperator, venue: string, allowTest: boolean, draft: Draft) {
@@ -157,6 +162,17 @@ export async function writeDraft(db:pg.PoolClient,actor:PlatformOperator,venue:s
   if (sections.size !== draft.sections.length || ids.length !== draft.items.length) throw invalid('В меню есть дубликаты');
   for (const item of draft.items) {
    validateOffer(item);
+   if (item.offers) {
+    // IDs are scoped to a venue and position. The primary is always first, with the position UUID.
+    const primary=item.offers[0];
+    if (!primary || primary.offerId.toLowerCase()!==item.positionId.toLowerCase() ||
+        primary.volumeMl!==item.volumeMl || primary.price!==item.price || primary.currency!==item.currency ||
+        primary.servingFormat!==item.servingFormat || primary.available!==item.available)
+     throw invalid('Основная порция не совпадает с данными позиции');
+    if (new Set(item.offers.map(value=>value.offerId.toLowerCase())).size!==item.offers.length)
+     throw invalid('Порции должны иметь разные идентификаторы');
+    for (const serving of item.offers) validateOffer(serving);
+   }
    if (!sections.has(item.sectionId.toLowerCase())) throw invalid('Раздел отсутствует в этом меню');
   }
   await verifyPositions(db, ids);
@@ -164,16 +180,21 @@ export async function writeDraft(db:pg.PoolClient,actor:PlatformOperator,venue:s
   await db.query(`INSERT INTO venue_menus(venue_id,state,revision,source,updated_by) VALUES ($1,'draft',$2,$3,$4)
    ON CONFLICT (venue_id,state) DO UPDATE SET revision=EXCLUDED.revision,source=EXCLUDED.source,updated_by=EXCLUDED.updated_by,updated_at=now()`,
   [venue,revision,draft.source.trim(),consumerActor(actor)]);
-  const previous=await db.query<{position_id:string}>(`SELECT position_id FROM venue_menu_items
-   WHERE venue_id=$1 AND state='draft' AND hidden`,[venue]);
-  const hidden=new Set(previous.rows.map(row=>row.position_id));
+  const previous=await db.query<{position_id:string;hidden:boolean;extra_offers:Serving[]}>(`
+   SELECT position_id,hidden,extra_offers FROM venue_menu_items WHERE venue_id=$1 AND state='draft'`,[venue]);
+  const existing=new Map(previous.rows.map(row=>[row.position_id,row]));
+  // A full replacement from a legacy editor must not silently discard unknown portions.
+  if (previous.rows.some(row=>row.extra_offers.length && !ids.includes(row.position_id)))
+   throw new ApiError(409,'MENU_SERVINGS','Перед удалением позиции уберите дополнительные порции и сохраните черновик.');
   await db.query("DELETE FROM venue_menu_sections WHERE venue_id=$1 AND state='draft'", [venue]);
   for (const [ordinal, section] of draft.sections.entries()) {
    await db.query("INSERT INTO venue_menu_sections VALUES ($1,'draft',$2,$3,$4)", [venue,section.id,section.name.trim(),ordinal]);
   }
-  for (const item of draft.items) await putItem(db,venue,item.positionId,{
-   ...item,hidden:item.hidden??hidden.has(item.positionId.toLowerCase()),
-  });
+  for (const item of draft.items) {
+   const old=existing.get(item.positionId.toLowerCase());
+   await putItem(db,venue,item.positionId,{...item,hidden:item.hidden??old?.hidden??false},
+    item.offers?.slice(1) ?? old?.extra_offers);
+  }
   if (typeof actor !== 'string') await auditOperator(db,actor,{action:'menu.save',type:'venue',id:venue,
    after:{revision,items:draft.items.length},reason:draft.source.trim()});
   return {revision};
@@ -215,8 +236,8 @@ export async function publishDraft(db:pg.PoolClient,actor:PlatformOperator,venue
   await db.query("DELETE FROM venue_menu_sections WHERE venue_id=$1 AND state='published'", [venue]);
   await db.query(`INSERT INTO venue_menu_sections SELECT venue_id,'published',id,name,ordinal
    FROM venue_menu_sections WHERE venue_id=$1 AND state='draft'`, [venue]);
-  await db.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden)
-   SELECT venue_id,'published',section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden
+  await db.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden,extra_offers)
+   SELECT venue_id,'published',section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available,hidden,extra_offers
    FROM venue_menu_items WHERE venue_id=$1 AND state='draft'`, [venue]);
   if (typeof actor !== 'string') await auditOperator(db,actor,{action:'menu.publish',type:'venue',id:venue,after:{revision}});
   return {revision};

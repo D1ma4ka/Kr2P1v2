@@ -19,7 +19,7 @@ const schema={hide:true,params:s.object(params)};
 const managers=['owner','manager'] as const;
 const serve={...schema,bodyLimit:256*1024};
 const draft=s.object({...draftInput.properties,items:{
- type:'array',maxItems:250,items:s.object({...draftItem.properties,hidden:{type:'boolean'}},Object.keys(draftItem.properties)),
+ type:'array',maxItems:250,items:s.object({...draftItem.properties,hidden:{type:'boolean'}},draftItem.required),
 }});
 const allProfile={
  version:s.version,description:s.nullableText(5000),address:s.nullableText(500),website:s.nullableText(1000),

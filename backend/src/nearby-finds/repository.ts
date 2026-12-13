@@ -4,7 +4,7 @@ import {advisorHistory} from '../checkins/repository.js';
 import {active,visible} from '../checkins/queries.js';
 import {transaction} from '../db/pool.js';
 import {ApiError,notFound} from '../http/errors.js';
-import {readMenu,verifiedPosition} from '../menus/repository.js';
+import {readMenu,verifiedPosition,type Serving} from '../menus/repository.js';
 import {distanceSql} from '../venues/repository.js';
 import {advisorProfile,advisorScore,advisorTop,AdvisorWeights,type AdvisorProfile} from './advisor.js';
 import {menuPredicate,type MenuFilter,type Offer} from './filter.js';
@@ -61,7 +61,7 @@ interface VenueResult {
 }
 interface Evaluated {summary: VenueResult; rows: Match[]}
 
-type PublishedOffer = Pick<Offer,'positionId'|'sectionId'|'price'|'currency'|'volumeMl'|'servingFormat'|'available'> & {venueId: string};
+type PublishedOffer = Pick<Offer,'positionId'|'sectionId'|'price'|'currency'|'volumeMl'|'servingFormat'|'available'> & {venueId: string;extras:Serving[]};
 type CatalogPosition = Omit<CatalogOffer,keyof PublishedOffer> & {positionId: string; catalogVolumeMl: number | null};
 
 async function candidateMenus(db: pg.PoolClient,user: string,query: SearchConditions,allowTest: boolean,id: string | null) {
@@ -84,8 +84,8 @@ async function candidateMenus(db: pg.PoolClient,user: string,query: SearchCondit
  const venueIds = menus.rows.filter(row => row.status === 'current').map(row => row.id);
  const offers = (await db.query<PublishedOffer>(`
   SELECT venue_id AS "venueId",section_id AS "sectionId",position_id AS "positionId",price::float8,currency,
-   volume_ml AS "volumeMl",serving_format AS "servingFormat",available
-  FROM venue_menu_items WHERE state='published' AND venue_id=ANY($1::uuid[])
+   volume_ml AS "volumeMl",serving_format AS "servingFormat",available,extra_offers AS extras
+  FROM venue_menu_items WHERE state='published' AND NOT hidden AND venue_id=ANY($1::uuid[])
  `,[venueIds])).rows;
  const positionIds = [...new Set(offers.map(row => row.positionId))];
  const positions = await db.query<CatalogPosition>(`
@@ -112,9 +112,10 @@ async function candidateMenus(db: pg.PoolClient,user: string,query: SearchCondit
   const verified = (byVenue.get(venue.id) ?? []).filter(row => catalog.has(row.positionId));
   return {
    ...venue,status:venue.status === 'current' && !verified.length ? 'empty' : venue.status,
-   offers:verified.filter(row => row.available).map(row => {
+   offers:verified.flatMap(({extras,...row}) => {
     const data = catalog.get(row.positionId)!;
-    return {...data,...row,volumeMl:row.volumeMl ?? data.catalogVolumeMl};
+    return [{...data,...row,volumeMl:row.volumeMl ?? data.catalogVolumeMl},
+      ...extras.map(extra=>({...data,...row,...extra}))].filter(value=>value.available);
    }),
   };
  });
@@ -151,7 +152,8 @@ function summarize(venue: NearbyVenue,rows: Match[],profile: AdvisorProfile): Ve
 function evaluate(input: VenueOffers,mode: SearchConditions['mode'],profile: AdvisorProfile,predicate: (offer: Offer) => boolean,
  history: Awaited<ReturnType<typeof newReleaseHistory>> | null): Evaluated {
  const {offers,...venue} = input;
- const eligible = offers.filter(predicate).map(row => {
+ // Apply all conditions to one serving, then count each catalog position once.
+ const eligible = [...Map.groupBy(offers.filter(predicate),row=>row.positionId).values()].map(([first]) => first!).map(row => {
   const family = classify(row.styleName)?.family;
   const favorite = (row.styleId !== null && profile.favorites.has(row.styleId)) ||
    (family !== undefined && profile.families.has(family) && (profile.styles.get(row.styleId)?.judgment ?? 0) >= 0);
