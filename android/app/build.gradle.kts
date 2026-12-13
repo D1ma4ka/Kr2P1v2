@@ -33,6 +33,8 @@ val mapkitKey = providers.environmentVariable("MAPKIT_API_KEY").orNull
     ?: localProperties.getProperty("MAPKIT_API_KEY", "")
 require(mapkitKey.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "Invalid MAPKIT_API_KEY format" }
 val devApi = apiAddress("KRAPIVA_DEV_API_BASE_URL", "http://10.0.2.2:53000/", true)
+// Side-by-side owner testing when the previous staging signing key is unavailable.
+val parallelTest = providers.gradleProperty("krapivaParallelTest").map(String::toBooleanStrict).orElse(false).get()
 val stagingApi = apiAddress("KRAPIVA_STAGING_API_BASE_URL")
 val productionApi = apiAddress("KRAPIVA_PROD_API_BASE_URL")
 val profileLinkHost = providers.environmentVariable("KRAPIVA_PROFILE_LINK_HOST").orElse("").get()
@@ -46,6 +48,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "ru.krapiva.app"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         buildConfigField("String", "MAPKIT_API_KEY", quoted(mapkitKey))
         buildConfigField("String", "PROFILE_LINK_HOST", quoted(profileLinkHost))
@@ -67,7 +70,11 @@ android {
         }
         create("staging") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".staging"; versionNameSuffix = "-staging"
+            applicationIdSuffix = if (parallelTest) ".staging.p133" else ".staging"
+            versionNameSuffix = if (parallelTest) "-p13.3-test" else "-staging"
+            if (parallelTest) manifestPlaceholders["appLabel"] = "KraPiva 13.3"
+            // Sign explicitly outside Gradle. Never inherit a fresh debug key for an update.
+            signingConfig = null
             isDebuggable = false
             matchingFallbacks += listOf("debug")
             buildConfigField("String", "API_BASE_URL", quoted(stagingApi))
@@ -100,6 +107,9 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     // Correctness errors fail CI; version advisories remain visible in its lint report.
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = true }
+}
+androidComponents.onVariants(androidComponents.selector().withBuildType("staging")) { variant ->
+    variant.outputs.forEach { output -> output.versionCode.set(7) }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     variant.outputs.forEach { output -> output.versionCode.set(6) }
