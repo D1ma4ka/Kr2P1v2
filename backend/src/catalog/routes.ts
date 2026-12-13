@@ -21,7 +21,7 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});
  app.post<{Body:{filters:repo.CatalogQuery}}>('/v1/positions/countries',{
   schema:{...schema(s.object({items:{type:'array',items:s.object({id:{type:'string'},count:{type:'integer'}})}})),
-   body:s.object({filters:s.object(c.catalogFilters,[])})}
+   body:s.object({filters:{type:'object',additionalProperties:false,properties:c.catalogFilters}})}
  },async req=>{
   const {items}=await repo.positions(pool,req.body.filters,req.userId,{group:'countries'});
   return {items};
@@ -29,7 +29,7 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  app.post<{Body:{filters:repo.CatalogQuery}&repo.Facet}>('/v1/positions/facet-counts',{
   schema:{...schema(s.object({items:{type:'array',items:s.object({id:s.uuid,count:{type:'integer'}})}})),
    body:s.object({group:{type:'string',enum:['breweries','styles']},ids:{type:'array',items:s.uuid,minItems:1,maxItems:50},
-    filters:s.object(c.catalogFilters,[])})}
+    filters:{type:'object',additionalProperties:false,properties:c.catalogFilters}})}
  },async req=>{
   const {group,ids,filters}=req.body;
   const {items}=await repo.positions(pool,filters,req.userId,{group,ids});

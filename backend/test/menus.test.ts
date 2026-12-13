@@ -135,3 +135,33 @@ test('serving labels support litres and millilitres without changing unknown or 
  for(const value of ['Pint','0,0001 л','0.5 ml','1 litre','500mlTap','0 ml','200 L'])
   assert.deepEqual(read(value),{volumeMl:null,servingFormat:value});
 });
+
+test('078 upgrades existing draft and published rows without changing original offers', async () => {
+ const {mkdtemp, readdir, copyFile, rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const directory=await mkdtemp(join(tmpdir(),'krapiva-before-078-'));
+ const db=await testDatabase();
+ try {
+  for(const name of await readdir('migrations')) if(name<'078') await copyFile(join('migrations',name),join(directory,name));
+  await migrate(db.pool,directory);
+  const {position}=await fixtures(db.pool);
+  const venue=randomUUID(), section=randomUUID();
+  await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES ($1,'Test','bar','Test','QA','verified')",[venue]);
+  for(const state of ['draft','published']) {
+   await db.pool.query("INSERT INTO venue_menus(venue_id,state,revision,source) VALUES($1,$2,3,'QA')",[venue,state]);
+   await db.pool.query("INSERT INTO venue_menu_sections(venue_id,state,id,name,ordinal) VALUES($1,$2,$3,'Test',0)",[venue,state,section]);
+   await db.pool.query(`INSERT INTO venue_menu_items(venue_id,state,section_id,position_id,ordinal,price,currency,volume_ml,serving_format,available)
+      VALUES($1,$2,$3,$4,0,2.50,'EUR',330,'can',true)`,[venue,state,section,position]);
+  }
+  const old=await db.pool.query('SELECT * FROM venue_menu_items ORDER BY state');
+  assert.equal(old.rowCount,2);
+  await migrate(db.pool);
+  await migrate(db.pool);
+  const updated=await db.pool.query('SELECT * FROM venue_menu_items ORDER BY state');
+  assert.deepEqual(updated.rows,old.rows.map(row=>({...row,extra_offers:[]})));
+ } finally {
+  await db.close();
+  await rm(directory,{recursive:true,force:true});
+ }
+});

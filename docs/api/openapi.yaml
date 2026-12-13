@@ -11410,7 +11410,6 @@ paths:
                         - ibu_desc
                         - rating_asc
                         - popular_asc
-                  required: []
               required:
                 - filters
       security: &a4
@@ -11791,7 +11790,6 @@ paths:
                         - ibu_desc
                         - rating_asc
                         - popular_asc
-                  required: []
               required:
                 - group
                 - ids
