@@ -56,6 +56,10 @@ test('nearby finds uses published availability, individual packages, owner histo
   async function draft(id: string, ids: string[], publish = true) {
    const sectionId = randomUUID(), path = `/v1/venues/${id}/menu`;
    const items = ids.map((positionId,ordinal) => ({
+    ...(positionId===bottle && id===near ? {offers:[
+     {offerId:positionId,price:3.25,currency:'EUR',volumeMl:null,servingFormat:null,available:true},
+     {offerId:randomUUID(),price:7,currency:'EUR',volumeMl:500,servingFormat:'draft',available:true},
+    ]} : {}),
     positionId,sectionId,ordinal,price:3.25,currency:'EUR',volumeMl:null,servingFormat:null,available:positionId !== unavailable,
    }));
    await call(path+'/draft',a.token,{expectedRevision:0,source:'Fixture',sections:[{id:sectionId,name:'Menu'}],items},200,'PUT');
@@ -103,6 +107,10 @@ test('nearby finds uses published availability, individual packages, owner histo
   await search(a.token,'wishlist',{radiusKm:2},400);
   await call(`/v1/venues/${outside}/nearby-finds`,a.token,{...origin,mode:'wishlist'},404);
 
+  const large={...filter,formats:['serve:draft'],volumeMin:'500',volumeMax:'500',priceMin:'7',priceMax:'7'};
+  assert.equal((await search(a.token,'filter',{filter:large})).items[0].matches,1);
+  assert.equal((await search(a.token,'filter',{filter:{...large,formats:['pack:bottle'],priceMin:'3',priceMax:'4'}})).totals.withMatches,0);
+  assert.equal((await search(a.token,'filter',{filter:{...large,formats:['pack:draft']}})).totals.withMatches,0);
   const hits = await detail(a.token,near,'untried');
   assert.deepEqual(hits.matches,[{positionId:bottle,wished:true,reasons:['wishlist','untried','favorite']}]);
   assert.equal(hits.menu.items[0].name,'Проверенная находка');

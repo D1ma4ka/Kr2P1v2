@@ -47,10 +47,11 @@ export const positionColumns=`p.id,p.id AS "requestedId",p.id AS "canonicalId",p
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN p.image_source ELSE NULL END AS "imageSource"`;
 const joins=`JOIN beer_releases r ON r.id=p.release_id JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles s ON s.id=r.style_id LEFT JOIN media_assets a ON a.id=p.image_asset_id`;
 export interface Facet {group:'styles'|'breweries';ids:string[]}
-export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Facet) {
+export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Facet|{group:'countries'}) {
  if(facet) {
   query={...query,sort:'newest'};
   if(facet.group==='styles') {delete query.styleId;delete query.styleIds;}
+  else if(facet.group==='countries') {delete query.country;delete query.countries;}
   else {delete query.breweryId;delete query.breweryIds;}
  }
 
@@ -120,6 +121,13 @@ export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Fac
   FROM checkins x JOIN users u ON u.id=x.user_id JOIN user_profiles profile ON profile.user_id=u.id
   WHERE x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND x.visibility='public' AND profile.profile_visibility='public'
    AND u.status='active' AND (${viewer}::uuid IS NULL OR NOT users_blocked(u.id,${viewer}))) public_stats`:'';
+ if(facet?.group==='countries') {
+  where.push("length(trim(b.country))>0 AND position('|' in b.country)=0");
+  const result=await db.query(`SELECT min(trim(b.country)) AS id,count(DISTINCT p.id)::int AS count
+    FROM catalog_search c JOIN beer_positions p ON p.id=c.position_id ${joins} ${publicJoin}
+    WHERE ${where.join(' AND ')} GROUP BY catalog_normalize(b.country) ORDER BY id`,values);
+  return {items:result.rows,nextCursor:null};
+ }
  if(facet) {
   const field=facet.group==='styles'?'c.style_id':'c.brewery_id';
   where.push(`${field}=ANY(${bind(facet.ids)}::uuid[])`);

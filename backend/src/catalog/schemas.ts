@@ -35,7 +35,7 @@ export const catalogFilters={
  q:{type:'string',maxLength:120},breweryId:s.uuid,breweryIds:uuidList,styleId:s.uuid,styleIds:uuidList,
  packaging:text(80),country:text(100),
  countries:{type:'string',pattern:'^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$',maxLength:1000},
- emptyGroups:{type:'string',enum:['styles','breweries','breweries,styles']},
+ emptyGroups:{type:'string',enum:['styles','breweries','breweries,styles','countries','breweries,countries','countries,styles','breweries,countries,styles']},
  ibuMin:{type:'string',pattern:'^[0-9]{1,4}$'},ibuMax:{type:'string',pattern:'^[0-9]{1,4}$'},
  volumeMin:{type:'string',pattern:'^[0-9]{1,6}$'},volumeMax:{type:'string',pattern:'^[0-9]{1,6}$'},
  abvMin:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},

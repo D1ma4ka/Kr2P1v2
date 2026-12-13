@@ -87,6 +87,11 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
   assert.equal((await call('/v1/positions?emptyGroups=styles')).items.length,0);
   const counts=await call('/v1/positions/facet-counts','POST',{group:'breweries',ids:[card.breweryId],filters:{emptyGroups:'breweries'}});
   assert.deepEqual(counts.items,[{id:card.breweryId,count:2}]);
+  await db.pool.query("UPDATE breweries SET country='RU' WHERE id=$1",[card.breweryId]);
+  const countries=(filters:object)=>call('/v1/positions/countries','POST',{filters});
+  assert.deepEqual((await countries({countries:'US|DE',volumeMin:'330',volumeMax:'330'})).items,[{id:'RU',count:1}]);
+  assert.deepEqual((await countries({emptyGroups:'countries,styles'})).items,[]);
+  assert.equal((await call('/v1/positions?countries=ru%7CDE')).items.length,2);
   for(const sort of ['newest','oldest','name','name_desc','abv','abv_desc','ibu','ibu_desc','rating','rating_asc','popular','popular_asc','relevance']) {
    const q=`/v1/positions?limit=1&sort=${sort}`,page=await call(q);assert.ok(page.nextCursor);
    const next=await call(q+'&cursor='+page.nextCursor);assert.notEqual(next.items[0].id,page.items[0].id);assert.equal(next.nextCursor,null);

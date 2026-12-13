@@ -24,6 +24,7 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.diary.objects
 import ru.krapiva.app.menu.MenuStyles
 import java.util.UUID
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,14 +51,15 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
     }
     val applied = state.filters
     val chips = buildMap<String, CatalogFilters> {
-        for (kind in listOf("breweries", "styles")) {
+        for (kind in listOf("breweries", "styles", "countries")) {
             if (applied.summary(kind) == "Все") continue
             val cleared = applied.copy(emptyGroups = applied.emptyGroups - kind)
             put("${catalogGroups[kind]} · ${applied.summary(kind)}", if (kind == "styles")
                 cleared.copy(styleIds = emptySet(), styleId = "", styleLabel = "")
+                else if (kind == "countries") cleared.copy(country = "")
                 else cleared.copy(breweryIds = emptySet(), breweryId = "", breweryLabel = ""))
         }
-        val fields = mapOf("country" to "Страна", "countries" to "Страны", "abvMin" to "ABV от", "abvMax" to "ABV до",
+        val fields = mapOf("abvMin" to "ABV от", "abvMax" to "ABV до",
             "ibuMin" to "IBU от", "ibuMax" to "IBU до", "volumeMin" to "мл от", "volumeMax" to "мл до",
             "packaging" to "Упаковка", "tried" to "Пробовал", "wishlist" to "Хочу", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от")
         for ((key, label) in fields) {
@@ -101,7 +103,7 @@ internal fun CatalogFilters.validRanges(): Boolean {
 }
 
 private val catalogGroups = linkedMapOf("breweries" to "Пивоварни", "styles" to "Стили", "packaging" to "Упаковка",
-    "sort" to "Сортировка", "ranges" to "Другие условия")
+    "sort" to "Сортировка", "countries" to "Страны", "ranges" to "Другие условия")
 private val catalogSorts = linkedMapOf(
     "name" to "Название А–Я", "name_desc" to "Название Я–А", "newest" to "Сначала новые", "oldest" to "Сначала старые",
     "abv" to "Крепость ↑", "abv_desc" to "Крепость ↓", "ibu" to "Горечь ↑", "ibu_desc" to "Горечь ↓",
@@ -109,13 +111,14 @@ private val catalogSorts = linkedMapOf(
     "popular_asc" to "Популярность ↑", "relevance" to "Релевантность")
 
 private fun CatalogFilters.ids(kind: String) = if (kind == "styles") styleIds + listOf(styleId).filter(String::isNotBlank)
+    else if (kind == "countries") country.split('|').filter(String::isNotBlank).toSet()
     else breweryIds + listOf(breweryId).filter(String::isNotBlank)
 
 private fun CatalogFilters.summary(kind: String): String = when (kind) {
     in emptyGroups -> "Ничего"
     "sort" -> catalogSorts[sort] ?: sort
     "packaging" -> servingLabels[packaging] ?: "Все"
-    "ranges" -> listOf(country, abvMin, abvMax, ibuMin, ibuMax, volumeMin, volumeMax, ratingMin, personalRatingMin, tried, wishlist)
+    "ranges" -> listOf(abvMin, abvMax, ibuMin, ibuMax, volumeMin, volumeMax, ratingMin, personalRatingMin, tried, wishlist)
         .count(String::isNotBlank).takeIf { it > 0 }?.toString() ?: "Все"
     else -> ids(kind).size.takeIf { it > 0 }?.toString() ?: "Все"
 }
@@ -152,10 +155,11 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
                     Button({ apply(filters) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = ready && filters.validRanges()) {
                         Text(if (ready) "Показать результаты" else "Дождитесь загрузки")
                     }
-                } else if (kind == "styles" || kind == "breweries") {
+                } else if (kind == "styles" || kind == "breweries" || kind == "countries") {
                     CatalogFacetPicker(api, kind, filters, wishlist) { ids, none ->
                         val groups = if (none) filters.emptyGroups + kind else filters.emptyGroups - kind
                         update(if (kind == "styles") filters.copy(styleIds = ids, styleId = "", styleLabel = "", emptyGroups = groups)
+                            else if (kind == "countries") filters.copy(country = ids.joinToString("|"), emptyGroups = groups)
                             else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = "", emptyGroups = groups))
                     }
                 } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -171,9 +175,6 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
                                 })
                         }
                     } else {
-                        CatalogInput("Страны через запятую", filters.country.replace('|', ','), true) {
-                            update(filters.copy(country = it.split(',').joinToString("|") { name -> name.trimStart() }.take(1000)))
-                        }
                         CatalogInput("Горечь от, IBU", filters.ibuMin, true) { update(filters.copy(ibuMin = it.take(4))) }
                         CatalogInput("Горечь до, IBU", filters.ibuMax, true) { update(filters.copy(ibuMax = it.take(4))) }
                         CatalogInput("Объём от, мл", filters.volumeMin, true) { update(filters.copy(volumeMin = it.take(6))) }
@@ -204,6 +205,7 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
 @Composable
 private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFilters, wishlist: Boolean, change: (Set<String>, Boolean) -> Unit) {
     val selected = filters.ids(kind)
+    val countries = kind == "countries"
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember(kind) { mutableStateOf(emptyList<JSONObject>()) }
     var next by remember(kind) { mutableStateOf<String?>(null) }
@@ -215,6 +217,12 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
         loading = true
         error = false
         try {
+            if (countries) {
+                val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
+                val result = api.json("v1/positions/countries", "POST", JSONObject().put("filters", conditions.toJson()))
+                rows = result.getJSONArray("items").objects()
+                return
+            }
             val pathQuery = query
             val path = "v1/$kind?q=${Uri.encode(query.trim())}&limit=50" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
             val data = api.catalogGet(path, cancellableRead = true).first
@@ -226,27 +234,38 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
             error = true
         } finally { loading = false }
     }
-    LaunchedEffect(kind, query, retry, pageRequest) {
+    LaunchedEffect(kind, if (countries) "" else query, retry, pageRequest) {
         if (pageRequest != null) {
             load(pageRequest)
             return@LaunchedEffect
         }
         rows = emptyList()
         next = null
-        if (query.isNotBlank()) delay(250)
+        if (!countries && query.isNotBlank()) delay(250)
         load(null)
     }
-    val families = remember(rows, kind) {
+    val visible = if (countries) {
+        val totals = rows.associate { it.getString("id") to it.getInt("count") }
+        (selected + totals.keys).distinctBy { it.lowercase(Locale.ROOT) }.map { id ->
+            JSONObject().put("id", id).put("name", countryTitle(id))
+        }.filter { it.getString("name").contains(query.trim(), true) || it.getString("id").contains(query.trim(), true) }
+            .sortedBy { it.getString("name") }
+    } else rows
+    val families = remember(visible, kind) {
         val labels = MenuStyles.families.associate { it.id to it.title }
-        rows.groupBy { row ->
+        visible.groupBy { row ->
             if (kind == "styles") MenuStyles.classify(row.text("name"))?.family?.let(labels::get) ?: row.getString("name").substringBefore(" - ", "Другие стили") else ""
         }
     }
     var counts by remember { mutableStateOf(emptyMap<String, Int>()) }
     LaunchedEffect(rows) {
-        counts = emptyMap()
+        if (countries) {
+            counts = rows.associate { it.getString("id").lowercase(Locale.ROOT) to it.getInt("count") }
+            return@LaunchedEffect
+        }
+        if (rows.isEmpty()) counts = emptyMap()
         val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
-        for (page in rows.chunked(50)) {
+        for (page in rows.filterNot { it.getString("id") in counts }.chunked(50)) {
             val ids = page.map { it.getString("id") }
             try {
                 val result = api.json("v1/positions/facet-counts", "POST", JSONObject().put("group", kind)
@@ -268,9 +287,9 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
             items(group, key = { it.getString("id") }) { row ->
                 val id = row.getString("id")
                 val checked = id in selected
-                val enabled = checked || selected.size < 20
+                val enabled = checked || (selected.size < 20 && (!countries || (selected + id).joinToString("|").length <= 1000))
                 ListItem(headlineContent = { Text(row.getString("name")) },
-                    supportingContent = { counts[id]?.let { Text("Позиций · $it") } },
+                    supportingContent = { (if (countries) counts[id.lowercase(Locale.ROOT)] else counts[id])?.let { Text("Позиций · $it") } },
                     trailingContent = { Checkbox(checked, null, enabled = enabled) },
                     modifier = Modifier.clickable(enabled = enabled) {
                         val nextIds = if (checked) selected - id else selected + id
@@ -279,7 +298,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
             }
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (rows.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
+        if (visible.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
         if (error) item { TextButton({ retry++ }) { Text("Повторить загрузку") } }
         if (next != null && !loading && !error) item { TextButton({ pageRequest = next }) { Text("Загрузить ещё") } }
     }
@@ -407,4 +426,12 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
             } } }, enabled = !busy) { Text("Удалить") }
         }, dismissButton = { TextButton({ delete = null }) { Text("Отмена") } })
     }
+}
+
+private val isoCountries by lazy { Locale.getISOCountries().toSet() }
+
+internal fun countryTitle(raw: String): String {
+    val code = raw.trim().uppercase(Locale.ROOT)
+    if (code !in isoCountries) return raw
+    return Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.forLanguageTag("ru"))
 }

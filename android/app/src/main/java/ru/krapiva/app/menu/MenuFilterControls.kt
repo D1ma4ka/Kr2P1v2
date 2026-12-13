@@ -86,7 +86,7 @@ internal fun MenuFilter.select(group: String, ids: Set<String>, none: Boolean = 
 private fun MenuPosition.choices(group: String, labels: Map<String, String>): List<MenuChoice> = when (group) {
     "sections" -> listOf(MenuChoice(sectionId, labels[sectionId] ?: "Без раздела"))
     "breweries" -> listOf(MenuChoice(breweryId, brewery))
-    "countries" -> listOfNotNull(country?.let { MenuChoice(normalized(it), it) })
+    "countries" -> listOfNotNull(country?.let { MenuChoice(normalized(it), ru.krapiva.app.catalog.countryTitle(it)) })
     "formats" -> buildList {
         packaging?.let { formatKey(it) }?.let { add(MenuChoice("pack:$it", "Упаковка · ${formatTitle(it)}")) }
         servings.mapNotNull { it.servingFormat?.let(::formatKey) }.distinct().forEach {

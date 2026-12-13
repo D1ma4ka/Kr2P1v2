@@ -14,7 +14,8 @@ const db = await testDatabase();
 const app = buildApp(readConfig({NODE_ENV: 'test', LOG_LEVEL: 'silent'}), db.pool);
 try {
   await migrate(db.pool);
-  const {a, b} = await fixtures(db.pool);
+  const {a, b, position} = await fixtures(db.pool);
+  const visual = process.env.KRAPIVA_VISUAL_QA === 'true';
   await db.pool.query("UPDATE users SET role='moderator' WHERE id=$1", [a.id]);
   await db.pool.query('UPDATE users SET password_hash=$2, email_verified_at=now() WHERE id=$1',
     [b.id, await hashPassword('Isolated Smart Bar QA!')]);
@@ -51,11 +52,21 @@ try {
       sections: [{id: section, name: 'QA'}], items: positions.map((positionId, ordinal) => ({
         positionId, sectionId: section, ordinal, price: 5, currency: 'EUR', available: true,
         servingFormat: null, volumeMl: null,
+        ...(visual && ordinal === 0 ? {offers: [
+          {offerId:positionId,price:5,currency:'EUR',available:true,servingFormat:null,volumeMl:null},
+          {offerId:randomUUID(),price:7,currency:'EUR',available:true,servingFormat:'draft',volumeMl:500},
+        ]} : {}),
       }))});
     await write(path + '/publish', 'POST', {expectedRevision: 1});
   }
   await db.pool.query(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,visibility,occurred_at)
     SELECT $1,p,16,'','private',now()-interval '1 day' FROM unnest($2::uuid[]) p`, [b.id, offers.slice(0, 100)]);
+  if (visual) {
+    await db.pool.query("UPDATE users SET display_name='Synthetic Beta · Длинное имя для проверки' WHERE id=$1", [b.id]);
+    await db.pool.query("UPDATE breweries SET country='RU'");
+    await db.pool.query(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,visibility,occurred_at)
+      VALUES($1,$2,NULL,'','private',now()-interval '3 months'),($1,$3,NULL,'','private',now())`, [b.id, offers[0], position]);
+  }
   process.stdout.write(address + '\n');
   for await (const _ of process.stdin) { /* the parent owns the lifetime */ }
 } finally {
