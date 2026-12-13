@@ -29,7 +29,7 @@ internal data class StyleShare(val name: String, val count: Int, val id: String 
 
 internal fun compactStyleShares(styles: List<StyleShare>): List<StyleShare> {
     val ranked = styles.filter { it.count > 0 }.sortedByDescending { it.count }
-    if (ranked.size <= 6) return ranked
+    if (ranked.size <= 5) return ranked
     return ranked.take(5) + StyleShare("Другие стили", ranked.drop(5).sumOf { it.count }, "other")
 }
 
@@ -43,6 +43,7 @@ internal fun RatingHistogram(stats: JSONObject, onRating: (Int?) -> Unit) {
     var picker by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Распределение оценок", style = MaterialTheme.typography.titleMedium)
+        Text("Оценено чекинов · ${stats.getInt("ratedCheckins")}", color = KraPivaColors.Muted)
         if (maximum == 0) {
             Text("Оценок пока нет", color = KraPivaColors.Muted)
         } else {
@@ -81,7 +82,7 @@ internal fun RatingHistogram(stats: JSONObject, onRating: (Int?) -> Unit) {
             TextButton({ picker = true }) { Text("Записи по оценке") }
         }
         val unrated = stats.getInt("unratedCheckins")
-        if (unrated > 0) TextButton({ onRating(null) }) { Text("Без оценки · $unrated") }
+        TextButton({ onRating(null) }, enabled = unrated > 0) { Text("Без оценки · $unrated") }
     }
     if (picker) AlertDialog(
         onDismissRequest = { picker = false }, title = { Text("Записи по оценке") },
@@ -98,7 +99,7 @@ internal fun RatingHistogram(stats: JSONObject, onRating: (Int?) -> Unit) {
 }
 
 @Composable
-internal fun StyleDonut(styles: List<StyleShare>, total: Int, onStyle: (String) -> Unit) {
+internal fun StyleDonut(styles: List<StyleShare>, total: Int, compactLegend: Boolean = false, onStyle: (String) -> Unit) {
     if (total <= 0) {
         Text("Стилей за этот период пока нет", color = KraPivaColors.Muted)
         return
@@ -109,6 +110,7 @@ internal fun StyleDonut(styles: List<StyleShare>, total: Int, onStyle: (String) 
         MaterialTheme.colorScheme.outline,
     )
     var showOther by remember(styles) { mutableStateOf(false) }
+    Text("Уникальные позиции по стилям", style = MaterialTheme.typography.titleMedium)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(116.dp)) {
             val stroke = 16.dp.toPx()
@@ -126,7 +128,9 @@ internal fun StyleDonut(styles: List<StyleShare>, total: Int, onStyle: (String) 
         ListItem(
             headlineContent = { Text(style.name) },
             leadingContent = { Box(Modifier.size(12.dp).background(colors[index], CircleShape)) },
-            trailingContent = { Text("${style.count} · ${DiaryNumbers.average((100.0 * style.count / total).toString())}%") },
+            trailingContent = {
+                Text(if (compactLegend) style.count.toString() else "${style.count} · ${DiaryNumbers.average((100.0 * style.count / total).toString())}%")
+            },
             modifier = Modifier.clickable(role = Role.Button) {
                 if (style.id == "other") showOther = true else onStyle(style.id)
             },
@@ -142,4 +146,13 @@ internal fun StyleDonut(styles: List<StyleShare>, total: Int, onStyle: (String) 
             }
         }, confirmButton = { TextButton({ showOther = false }) { Text("Закрыть") } },
     )
+}
+
+internal fun JSONObject.ratingSummary(): String {
+    val average = text("averageRating")?.let(DiaryNumbers::average) ?: "—"
+    return "Средняя оценка · $average"
+}
+
+internal fun JSONObject.styleShares() = getJSONArray("styles").objects().map {
+    StyleShare(it.text("name") ?: "Стиль не указан", it.getInt("count"), it.text("id") ?: "unknown")
 }

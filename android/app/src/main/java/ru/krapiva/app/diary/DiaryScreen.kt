@@ -35,7 +35,8 @@ import ru.krapiva.app.account.AccountApi
 import ru.krapiva.app.account.NavigationMark
 import ru.krapiva.app.account.RatingHistogram
 import ru.krapiva.app.account.StyleDonut
-import ru.krapiva.app.account.StyleShare
+import ru.krapiva.app.account.styleShares
+import ru.krapiva.app.account.ratingSummary
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -111,12 +112,25 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
             if(state.page != DiaryPage.EDITOR) {
-                ClubHeader("Моё пиво", onCheckin = { model.new() })
+                val personal = state.page in setOf(DiaryPage.DIARY, DiaryPage.UNIQUE, DiaryPage.HOME)
+                if (personal) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((page, label) in listOf(DiaryPage.UNIQUE to "Моё пиво", DiaryPage.HOME to "Списки", DiaryPage.DIARY to "Чекины")) {
+                            FilterChip(state.page == page, {
+                                if (state.page != page) model.open(page, if (page == DiaryPage.HOME) DiaryFilters() else state.filters)
+                            }, label = { Text(label) }, enabled = !state.busy)
+                        }
+                    }
+                } else ClubHeader("Моё пиво", onCheckin = { model.new() })
                 if (state.page == DiaryPage.HOME) {
                     OutlinedButton(onBadges) { Text("Достижения") }
                     OutlinedButton(onPlaces) { Text("Места и карта") }
                 }
-                if(state.page != DiaryPage.HOME) TextButton(back,enabled = !state.busy) {Text("Назад")}
+                if (personal) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(back, enabled = !state.busy) { Text("Назад") }
+                    TextButton({ model.new() }, enabled = !state.busy) { Text("Чекин") }
+                } else TextButton(back, enabled = !state.busy) { Text("Назад") }
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it,color = KraPivaColors.Error,modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Assertive }) }
@@ -151,14 +165,6 @@ fun DiaryApp(api: AccountApi,userId: String,request: Int,entry: String,position:
 @Composable private fun DiaryList(state: DiaryState,model: DiaryViewModel,onPosition: (String) -> Unit,onSocial: (String?) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().testTag("diary-list"),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { if(state.page != DiaryPage.HOME) DiaryTitle(when(state.page) { DiaryPage.HOME -> "Мои записи";DiaryPage.DIARY,DiaryPage.UNIQUE -> "История";DiaryPage.WISHLIST -> "Хочу попробовать";DiaryPage.PICK -> "Выберите позицию для чекина";else -> "Черновики" }) }
-        if (state.page == DiaryPage.DIARY || state.page == DiaryPage.UNIQUE) item {
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.page == DiaryPage.DIARY, { model.open(DiaryPage.DIARY, state.filters) }, label = { Text("Все") }, enabled = !state.busy)
-                FilterChip(state.page == DiaryPage.UNIQUE, { model.open(DiaryPage.UNIQUE, state.filters) }, label = { Text("Уникальные") }, enabled = !state.busy)
-                FilterChip(false, { model.open(DiaryPage.HOME) }, label = { Text("Списки") }, enabled = !state.busy)
-            }
-        }
         if(state.page == DiaryPage.HOME) {
             state.statistics?.let { stats -> item { Summary(stats);Text("Получено значков: ${stats.getInt("earnedBadges")}",color = KraPivaColors.Muted) } }
             item {
@@ -336,7 +342,7 @@ private fun DiarySectionAction(title: String, icon: ClubIcon? = null, onClick: (
 private fun StatisticsScreen(state: DiaryState, model: DiaryViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DiaryTitle("Подробная статистика")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatisticsPeriod.entries.forEach { period ->
                 FilterChip(state.period == period, { model.changeStatisticsPeriod(period) },
                     label = { Text(period.label) }, enabled = !state.busy)
@@ -348,17 +354,13 @@ private fun StatisticsScreen(state: DiaryState, model: DiaryViewModel) {
             return@Column
         }
         val bounds = DiaryFilters(fromInstant = stats.text("periodStart").orEmpty(), toInstant = stats.text("periodEnd").orEmpty())
-        Text("Средняя оценка · ${DiaryNumbers.average(stats.text("averageRating"))}", style = MaterialTheme.typography.titleLarge)
+        Text(stats.ratingSummary(), style = MaterialTheme.typography.titleLarge)
+        Text("Чекины · ${stats.getInt("totalCheckins")}   Уникальные · ${stats.getInt("uniquePositions")}")
         RatingHistogram(stats) { rating ->
             val value = rating?.let(DiaryNumbers::rating).orEmpty()
             model.open(DiaryPage.DIARY, bounds.copy(ratingMin = value, ratingMax = value, unrated = rating == null))
         }
-        Text("Стили · уникальные позиции", style = MaterialTheme.typography.titleLarge)
-        val styles = remember(stats) {
-            stats.getJSONArray("styles").objects().map {
-                StyleShare(it.text("name") ?: "Стиль не указан", it.getInt("count"), it.text("id") ?: "unknown")
-            }
-        }
+        val styles = remember(stats) { stats.styleShares() }
         StyleDonut(styles, stats.getInt("uniquePositions")) { model.open(DiaryPage.UNIQUE, bounds.copy(styleId = it, sort = "name")) }
         Text("Чекины по месяцам", style = MaterialTheme.typography.titleLarge)
         MonthlyChart(stats, state.period)

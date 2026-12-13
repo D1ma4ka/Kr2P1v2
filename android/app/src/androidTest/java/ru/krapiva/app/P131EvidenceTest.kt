@@ -152,9 +152,9 @@ class P131EvidenceTest {
                 compose.runOnIdle { theme.value = walkthroughTheme }
             }
             if (!before) {
-                val hasDetails = hasText("Подробная статистика")
+                val hasDetails = hasText("Подробнее")
                 compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasDetails)
-                tap("Подробная статистика")
+                tap("Подробнее")
                 wait("Всё время")
                 wait("Распределение оценок")
                 shot("statistics")

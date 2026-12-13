@@ -8,6 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import ru.krapiva.app.offline.CollectionsRepository
+import ru.krapiva.app.offline.availablePositionLabels
+import ru.krapiva.app.diary.objects
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,41 +106,30 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, bottomBar: @Compos
                 item {
                     PinnedBadges(model.api, userId, onManage = { model.navigate(AccountScreen.BADGES) })
                 }
+                item {
+                    val data = statistics
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        ProfileMetric("Чекины", data?.text("totalCheckins") ?: "—", Modifier.weight(1f)) {
+                            model.openDiary("DIARY")
+                        }
+                        ProfileMetric("Уникальные", data?.text("uniquePositions") ?: "—", Modifier.weight(1f)) {
+                            model.openDiary("UNIQUE")
+                        }
+                        ProfileMetric("Друзья", data?.text("friendsCount") ?: "—", Modifier.weight(1f), model::openFriends)
+                    }
+                }
                 item(key = "my-beer") {
-                    FilledTonalButton({ model.openDiary("DIARY") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Button({ model.openDiary("UNIQUE") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         ClubGlyph(ClubIcon.BOTTLE)
                         Spacer(Modifier.width(8.dp))
                         Text("Моё пиво")
                     }
-                }
-                item {
-                    val data = statistics
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ProfileMetric("Всего", data?.text("totalCheckins") ?: "—", Modifier.weight(1f)) {
-                            model.openDiary("DIARY")
-                        }
-                        ProfileMetric("Уникальных", data?.text("uniquePositions") ?: "—", Modifier.weight(1f)) {
-                            model.openDiary("UNIQUE")
-                        }
-                        ProfileMetric("Средняя оценка", data?.text("averageRating")?.let(DiaryNumbers::average) ?: "—", Modifier.weight(1f)) {
-                            model.openDiary("DIARY", filters = DiaryFilters(ratedOnly = true, sort = "rating_desc"))
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton({ model.openDiary("COLLECTIONS") }, Modifier.weight(1f)) { Text("Списки") }
+                        TextButton({ model.openDiary("DRAFTS") }, Modifier.weight(1f)) { Text("Черновики") }
                     }
                 }
-                item {
-                    ListItem(
-                        headlineContent = { Text("Друзья") },
-                        leadingContent = { ClubGlyph(ClubIcon.PEOPLE) },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(statistics?.text("friendsCount") ?: "—")
-                                ClubGlyph(ClubIcon.CHEVRON)
-                            }
-                        },
-                        modifier = Modifier.clip(ClubTokens.CardShape).clickable(role = Role.Button, onClick = model::openFriends),
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                    )
-                }
+                item(key = "collection-preview") { CollectionPreview(model, userId) }
                 if (loading && statistics == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (error) item {
                     TextButton({ refresh++ }) { Text("Не удалось загрузить статистику · Повторить") }
@@ -147,26 +140,28 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, bottomBar: @Compos
                     TextButton({ model.refresh(); refresh++ }, enabled = !state.busy) { Text("Обновить профиль") }
                 }
                 statistics?.let { data ->
-                    item {
-                        RatingHistogram(data) { rating ->
-                            val value = rating?.let(DiaryNumbers::rating).orEmpty()
-                            model.openDiary("DIARY", filters = DiaryFilters(ratingMin = value, ratingMax = value, unrated = rating == null))
+                    item(key = "stats") {
+                        ClubCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Статистика", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                                TextButton({ model.openDiary("STATISTICS") }) { Text("Подробнее") }
+                            }
+                            if (data.getInt("totalCheckins") == 0) {
+                                Text("В дневнике пока нет чекинов.")
+                                TextButton({ model.navigate(AccountScreen.CATALOG) }) { Text("Найти пиво") }
+                            } else {
+                                val styles = remember(data) { data.styleShares() }
+                                StyleDonut(styles, data.getInt("uniquePositions"), compactLegend = true) {
+                                    model.openDiary("UNIQUE", filters = DiaryFilters(styleId = it, sort = "name"))
+                                }
+                                Text(data.ratingSummary(), style = MaterialTheme.typography.titleMedium)
+                                RatingHistogram(data) { rating ->
+                                    val value = rating?.let(DiaryNumbers::rating).orEmpty()
+                                    model.openDiary("DIARY", filters = DiaryFilters(ratingMin = value, ratingMax = value, unrated = rating == null))
+                                }
+                            }
                         }
                     }
-                }
-                item {
-                    OutlinedButton({ model.openDiary("STATISTICS") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text("Подробная статистика")
-                    }
-                }
-                item {
-                    ListItem(
-                        headlineContent = { Text("Мои записи") },
-                        leadingContent = { ClubGlyph(ClubIcon.BOTTLE) },
-                        trailingContent = { ClubGlyph(ClubIcon.CHEVRON) },
-                        modifier = Modifier.clip(ClubTokens.CardShape).clickable(role = Role.Button) { model.openDiary("DIARY") },
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                    )
                 }
                 item {
                     ru.krapiva.app.experience.TrainingHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.")
@@ -196,5 +191,64 @@ private fun ProfileMetric(label: String, value: String, modifier: Modifier, onCl
     ) {
         Text(value, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(label, style = MaterialTheme.typography.labelMedium, color = KraPivaColors.Muted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun CollectionPreview(model: AccountViewModel, userId: String) {
+    var collections by remember(userId) { mutableStateOf<List<JSONObject>?>(null) }
+    var selected by rememberSaveable(userId) { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    var failed by remember(userId) { mutableStateOf(false) }
+    var labels by remember(userId) { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(userId) {
+        try {
+            collections = CollectionsRepository(model.api).all()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            failed = true
+        }
+    }
+    if (failed) Text("Подборки недоступны", color = KraPivaColors.Muted)
+    val rows = collections ?: return
+    val current = rows.find { it.getString("id") == selected } ?: rows.firstOrNull()
+    val members = current?.getJSONArray("members")?.objects().orEmpty().filterNot { it.optBoolean("deleted") }
+    val ids = members.take(3).map { it.getString("positionId") }
+    LaunchedEffect(ids, userId) {
+        if (ids.isEmpty()) return@LaunchedEffect
+        try {
+            labels = availablePositionLabels(model.api).filterKeys { it in ids }
+            for (id in ids) if (id !in labels) {
+                val name = model.api.catalogGet("v1/positions/$id").first.getString("name")
+                labels = labels + (id to name)
+            }
+        } catch (e: Exception) { if (e is CancellationException) throw e }
+    }
+    ClubCard {
+        if (current != null) {
+            Box {
+                TextButton({ if (rows.size > 1) expanded = true else model.openDiary("COLLECTIONS") }) {
+                    Text("${current.getString("name")} · ${members.size}" + if (rows.size > 1) " ▾" else "")
+                }
+                DropdownMenu(expanded, { expanded = false }) {
+                    rows.forEach { row ->
+                        DropdownMenuItem({ Text(row.getString("name")) }, {
+                            selected = row.getString("id")
+                            expanded = false
+                        })
+                    }
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            Text("Соберите любимое пиво в подборку", style = MaterialTheme.typography.bodyMedium)
+            TextButton({ model.navigate(AccountScreen.CATALOG) }) { Text("Найти в каталоге") }
+        }
+        for ((index, id) in ids.withIndex()) {
+            TextButton({ model.openPosition(id) }, Modifier.fillMaxWidth()) {
+                Text(labels[id] ?: "Открыть позицию ${index + 1}", Modifier.weight(1f))
+                ClubGlyph(ClubIcon.CHEVRON)
+            }
+        }
     }
 }
