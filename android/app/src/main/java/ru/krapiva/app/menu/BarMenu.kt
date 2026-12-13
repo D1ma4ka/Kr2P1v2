@@ -7,6 +7,18 @@ import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
 
+internal data class MenuServing(
+    val offerId: String, val volumeMl: Int?, val servingFormat: String?,
+    val price: BigDecimal?, val currency: String?, val available: Boolean,
+) {
+    fun label(): String = listOfNotNull(
+        volumeMl?.let { if (it % 1000 == 0) "${it / 1000} л" else "$it мл" },
+        servingFormat?.let { formatTitle(formatKey(it)).lowercase() },
+        price?.let { "${it.toPlainString()} $currency" },
+        if (!available) "Нет в наличии" else null,
+    ).joinToString(" · ")
+}
+
 internal data class MenuPosition(
     val positionId: String,
     val sectionId: String,
@@ -31,7 +43,11 @@ internal data class MenuPosition(
     val personalAverageRating: Double? = null,
     val description: String? = null,
     val publicAverageRating: Double? = null,
-)
+    val offers: List<MenuServing> = emptyList(),
+    val imageAssetId: String? = null,
+) {
+    val servings get() = offers.ifEmpty { listOf(MenuServing(positionId, volumeMl, servingFormat, price, currency, available)) }
+}
 
 internal data class BarMenu(
     val updatedAt: Instant,
@@ -59,6 +75,12 @@ internal data class BarMenu(
                         row.text("ratedCheckins")?.toIntOrNull(), row.text("personalCheckins")?.toIntOrNull(),
                         row.text("personalAverageRating")?.toDoubleOrNull(), row.text("description")?.takeIf { it.isNotBlank() },
                         row.text("publicAverageRating")?.toDoubleOrNull(),
+                        row.optJSONArray("offers")?.objects().orEmpty().mapIndexed { index, offer ->
+                            MenuServing(offer.getString("offerId"),
+                                offer.text("volumeMl")?.toIntOrNull() ?: row.text("catalogVolumeMl")?.toIntOrNull()?.takeIf { index == 0 },
+                                offer.text("servingFormat"), offer.text("price")?.toBigDecimalOrNull(),
+                                offer.text("currency"), offer.getBoolean("available"))
+                        }, row.text("imageAssetId"),
                     )
                 },
             )

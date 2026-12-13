@@ -12,6 +12,17 @@ internal fun testPosition(
     rating, country, packaging, null, price?.let(::BigDecimal), currency, null, available, tried, publicAverageRating = rating)
 
 class MenuFilterTest {
+    @Test fun priceVolumeAndFormatMustMatchTheSameServing() {
+        val small = MenuServing("a", 250, "draft", BigDecimal("200"), "RUB", true)
+        val large = MenuServing("b", 1000, "takeaway", BigDecimal("550"), "RUB", true)
+        val row = testPosition("beer", packaging = "can").copy(offers = listOf(large, small))
+        val filter = MenuFilter(price = MenuRange(max = "250"), currency = "RUB")
+        assertTrue(filterMenu(listOf(row), filter.copy(volumeMl = MenuRange(min = "500"))).isEmpty())
+        assertTrue(filterMenu(listOf(row), filter.copy(formats = setOf("serve:can"))).isEmpty())
+        assertEquals(listOf(small), filterMenu(listOf(row), filter.copy(formats = setOf("pack:can"))).single().offers)
+        assertEquals(small.price, filterMenu(listOf(row), MenuFilter(sort = MenuSort.PRICE)).single().price)
+        assertEquals("1 л · с собой · 550 RUB", large.label())
+    }
     @Test fun sectionsAndExplicitEmptySelection() {
         val rows = listOf(testPosition("a"), testPosition("b").copy(sectionId = "other"))
         val filter = MenuFilter().select("sections", setOf("test"))

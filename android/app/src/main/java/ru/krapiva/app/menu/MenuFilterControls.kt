@@ -87,7 +87,12 @@ private fun MenuPosition.choices(group: String, labels: Map<String, String>): Li
     "sections" -> listOf(MenuChoice(sectionId, labels[sectionId] ?: "Без раздела"))
     "breweries" -> listOf(MenuChoice(breweryId, brewery))
     "countries" -> listOfNotNull(country?.let { MenuChoice(normalized(it), it) })
-    "formats" -> formatKeys().map { MenuChoice(it, formatTitle(it)) }
+    "formats" -> buildList {
+        packaging?.let { formatKey(it) }?.let { add(MenuChoice("pack:$it", "Упаковка · ${formatTitle(it)}")) }
+        servings.mapNotNull { it.servingFormat?.let(::formatKey) }.distinct().forEach {
+            add(MenuChoice("serve:$it", "Подача · ${formatTitle(it)}"))
+        }
+    }
     "styles" -> {
         val family = MenuStyles.classify(style)?.family
         listOfNotNull(MenuStyles.families.find { it.id == family }?.let { MenuChoice("family:$family", "Все · ${it.title}") },
@@ -184,14 +189,14 @@ internal fun MenuFilterDialog(
                         }
                     }
                 } else if (key == "ranges") {
-                    val currencyChoices = (rows.mapNotNull { it.currency } + listOfNotNull(initial.currency)).distinct().sorted()
+                    val currencyChoices = (rows.flatMap { it.servings }.mapNotNull { it.currency } + listOfNotNull(initial.currency)).distinct().sorted()
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Крепость, горечь, объём и рейтинг")
+                        Text("Крепость, горечь, объём и рейтинг")
                         RangeFields("ABV, %", filter.abv) { filter = filter.copy(abv = it) }
                         RangeFields("IBU", filter.ibu) { filter = filter.copy(ibu = it) }
                         RangeFields("Объём, мл", filter.volumeMl) { filter = filter.copy(volumeMl = it) }
                         NumberField("Средний рейтинг от", filter.ratingMin) { filter = filter.copy(ratingMin = it) }
-                    Text("Цена")
+                        Text("Цена")
                         if (currencyChoices.isEmpty()) Text("В меню нет цен.")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (currency in currencyChoices) {
@@ -202,7 +207,7 @@ internal fun MenuFilterDialog(
                             filter = filter.copy(price = it, currency = filter.currency ?: currencyChoices.singleOrNull())
                         }
                         if (filter.price.active && filter.currency == null) Text("Выберите валюту диапазона.")
-                    FilterChip(filter.available, { filter = filter.copy(available = !filter.available) }, { Text("Только в наличии") })
+                        FilterChip(filter.available, { filter = filter.copy(available = !filter.available) }, { Text("Только в наличии") })
 
                         if (!filter.valid()) Text("Проверьте границы диапазонов и валюту.", color = MaterialTheme.colorScheme.error)
                     }

@@ -35,6 +35,7 @@ import ru.krapiva.app.places.FindConditions
 import ru.krapiva.app.places.FindMatch
 import ru.krapiva.app.places.FindMenu
 import ru.krapiva.app.places.FindMode
+import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -241,20 +242,38 @@ internal fun BarMenuScreen(
         return
     }
 
+    val catalog = remember(api) { ru.krapiva.app.catalog.CatalogRepository(api) }
+    var searching by rememberSaveable(venueId) { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().then(if (nearby == null) Modifier else Modifier.testTag("find-menu")),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            TextButton(closeMenu) { Text(if (nearby == null) "К заведению" else "К находкам") }
-            Row(Modifier.fillMaxWidth()) {
-                Text(if (nearby == null) "Меню · $venueName" else "Находки · $venueName",
-                    Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                if (uploadCorrection != null && data?.menu != null) {
-                    ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.MENU, venueId, uploadCorrection)
+        stickyHeader {
+            Surface(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        TextButton(closeMenu) { Text(if (nearby == null) "К заведению" else "К находкам") }
+                        Spacer(Modifier.weight(1f))
+                        if (nearby == null) {
+                            TextButton({ searching = !searching }) { Text("Поиск") }
+                            TextButton({ editing = null; showFilters = true }) { Text("Фильтры") }
+                        }
+                    }
+                    if (searching && nearby == null) OutlinedTextField(filter.query, {
+                        filter = filter.copy(query = it.take(120)); defaultApplied = true
+                    }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название пива") })
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(if (nearby == null) "Меню · $venueName" else "Находки · $venueName",
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        if (uploadCorrection != null && data?.menu != null) {
+                            ru.krapiva.app.moderation.CorrectionMenu(api, ru.krapiva.app.moderation.CorrectionTarget.MENU, venueId, uploadCorrection)
+                        }
+                    }
                 }
             }
+        }
+        item {
             correctionNotice?.let { Text(it, color = KraPivaColors.Muted) }
             val loaded = data
             when {
@@ -274,6 +293,7 @@ internal fun BarMenuScreen(
                         loaded.finds?.venue?.updatedAt?.let { Text(menuDate(it), color = KraPivaColors.Muted) }
                     } else {
                         Text(menuDate(menu.updatedAt), color = KraPivaColors.Muted)
+                        Text("Позиций · ${rows.size}   Не пробовал · ${rows.count { !it.tried }}")
                         Text(menu.source, color = KraPivaColors.Muted)
                         if (menu.isOld(Instant.now())) Text("Наличие могло измениться. Уточните в заведении.")
                         if (menu.items.isEmpty()) Text(if (nearby == null) "В опубликованном меню пока нет позиций."
@@ -281,7 +301,6 @@ internal fun BarMenuScreen(
                         else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (nearby == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton({ showFilters = true; editing = null }) { Text("Фильтры") }
                                     FilterChip(filter.tried == Tried.NO, {
                                         filter = filter.copy(tried = if (filter.tried == Tried.NO) Tried.ALL else Tried.NO)
                                         defaultApplied = true
@@ -333,7 +352,7 @@ internal fun BarMenuScreen(
         }
         if (filter.sort != MenuSort.MENU || rankFinds) {
             items(rows, key = MenuPosition::positionId) { position ->
-                MenuPositionCard(position, menu?.sections?.get(position.sectionId), position.positionId in comparedIds,
+                MenuPositionCard(catalog, data?.cached == true, position, menu?.sections?.get(position.sectionId), position.positionId in comparedIds,
                     compared.size < MAX_MENU_COMPARISON, { openPosition(position.positionId) },
                     finds = reasons[position.positionId], checkin = { checkin(position) }) {
                     comparedIds = toggleComparedPosition(comparedIds, position.positionId, menu?.items.orEmpty())
@@ -345,7 +364,7 @@ internal fun BarMenuScreen(
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             items(sectionRows, key = MenuPosition::positionId) { position ->
-                MenuPositionCard(position, selected = position.positionId in comparedIds, canAdd = compared.size < MAX_MENU_COMPARISON,
+                MenuPositionCard(catalog, data?.cached == true, position, selected = position.positionId in comparedIds, canAdd = compared.size < MAX_MENU_COMPARISON,
                     open = { openPosition(position.positionId) }, finds = reasons[position.positionId],
                     checkin = { checkin(position) }) {
                     comparedIds = toggleComparedPosition(comparedIds, position.positionId, menu.items)
@@ -360,6 +379,7 @@ private fun menuDate(date: Instant): String = "Обновлено " + DateTimeFo
 
 @Composable
 private fun MenuPositionCard(
+    catalog: ru.krapiva.app.catalog.CatalogRepository, offline: Boolean,
     position: MenuPosition,
     section: String? = null,
     selected: Boolean,
@@ -372,18 +392,26 @@ private fun MenuPositionCard(
     ClubCard {
         Column(Modifier.fillMaxWidth().clickable(onClick = open)) {
             section?.let { Text(it, color = KraPivaColors.Muted) }
-            Text(position.name, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                position.imageAssetId?.let { id ->
+                    val image = remember(id, position.name) { JSONObject().put("imageAssetId", id).put("name", position.name) }
+                    ru.krapiva.app.catalog.CatalogImage(image, catalog, offline)
+                }
+                Text(position.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            }
             Text(listOfNotNull(position.brewery, position.style).joinToString(" · "))
             val details = listOfNotNull(
                 position.abv?.let { "${it}%" },
+                position.ibu?.let { "$it IBU" },
                 position.averageRating?.let { "Рейтинг ${DiaryNumbers.average(it.toString())}" },
                 position.packaging?.let { formatTitle(formatKey(it)) },
-                position.servingFormat?.let(::formatKey)?.takeUnless { it == position.packaging?.let(::formatKey) }?.let(::formatTitle),
-                position.volumeMl?.let { "$it мл" },
-                position.price?.let { "${it.toPlainString()} ${position.currency}" },
             )
             if (details.isNotEmpty()) Text(details.joinToString(" · "))
-            Text(if (position.available) "В наличии по меню" else "Нет в наличии", color = KraPivaColors.Muted)
+            for (serving in position.servings) {
+                val label = serving.label()
+                if (label.isNotBlank()) Text(label, color = if (serving.available) MaterialTheme.colorScheme.onSurface else KraPivaColors.Muted)
+            }
+            if (position.available) Text("В наличии по меню", color = KraPivaColors.Muted)
             if (finds != null) {
                 val tried = if (position.tried) "Пробовал" else "Ещё не пробовал"
                 Text(if (finds.wished) "$tried · В списке желаний" else tried)

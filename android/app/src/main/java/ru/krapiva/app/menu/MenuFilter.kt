@@ -11,7 +11,7 @@ internal enum class Tried(val title: String) {
 internal enum class MenuSort(val title: String) {
     MENU("В порядке меню"), NAME("Название А–Я"), NAME_DESC("Название Я–А"), STYLE("По стилю"), BREWERY("По пивоварне"),
     ABV_ASC("ABV ↑"), ABV_DESC("ABV ↓"), IBU_ASC("IBU ↑"), IBU_DESC("IBU ↓"),
-    RATING("Рейтинг ↓"), RATING_ASC("Рейтинг ↑"), PRICE("По цене"), NEW_FIRST("Сначала непробованные"),
+    RATING("Рейтинг ↓"), RATING_ASC("Рейтинг ↑"), PRICE("Минимальная цена по валютам"), NEW_FIRST("Сначала непробованные"),
     RELEVANCE("По персональной релевантности"),
 }
 
@@ -113,7 +113,31 @@ internal fun formatTitle(value: String): String = when (value) {
     else -> value
 }
 
-internal fun MenuPosition.formatKeys(): Set<String> = setOfNotNull(packaging?.let(::formatKey), servingFormat?.let(::formatKey))
+private fun MenuServing.matches(filter: MenuFilter, packaging: String?): Boolean {
+    val pack = packaging?.let(::formatKey)
+    val serve = servingFormat?.let(::formatKey)
+    return (!filter.available || available) &&
+        filter.volumeMl.contains(volumeMl?.toBigDecimal()) &&
+        (!filter.price.active || currency == filter.currency && filter.price.contains(price)) &&
+        (filter.formats.isEmpty() || filter.formats.any { value ->
+            when {
+                value.startsWith("pack:") -> value.removePrefix("pack:") == pack
+                value.startsWith("serve:") -> value.removePrefix("serve:") == serve
+                else -> value == pack || value == serve // Saved v1 sets matched either field.
+            }
+        })
+}
+
+private fun MenuPosition.matchingServings(filter: MenuFilter): MenuPosition? {
+    val matching = servings.filter { it.matches(filter, packaging) }
+    if (matching.isEmpty()) return null
+    if (offers.isEmpty()) return this
+    val primary = if (filter.sort == MenuSort.PRICE) matching.minWith(
+        compareBy<MenuServing> { it.price == null }.thenBy { it.currency }.thenBy { it.price }.thenBy { it.offerId }
+    ) else matching.first()
+    return copy(volumeMl = primary.volumeMl, servingFormat = primary.servingFormat, price = primary.price,
+        currency = primary.currency, available = matching.any { it.available }, offers = matching)
+}
 
 internal fun filterMenu(rows: List<MenuPosition>, filter: MenuFilter, relevance: Map<String, Int> = emptyMap()): List<MenuPosition> {
     if (filter.emptyGroups.isNotEmpty()) return emptyList()
@@ -125,16 +149,12 @@ internal fun filterMenu(rows: List<MenuPosition>, filter: MenuFilter, relevance:
             MenuStyles.classify(row.style)?.family in filter.families || MenuStyles.key(row) in filter.styles) &&
             (filter.breweries.isEmpty() || row.breweryId in filter.breweries) &&
             (filter.countries.isEmpty() || row.country?.let(::normalized) in filter.countries) &&
-            (filter.formats.isEmpty() || row.formatKeys().any { it in filter.formats }) &&
             (filter.tried == Tried.ALL || row.tried == (filter.tried == Tried.YES)) &&
-            (!filter.available || row.available) &&
             (!filter.abv.active || filter.abv.contains(row.abv?.toBigDecimal())) &&
             (!filter.ibu.active || filter.ibu.contains(row.ibu?.toBigDecimal())) &&
-            (!filter.volumeMl.active || filter.volumeMl.contains(row.volumeMl?.toBigDecimal())) &&
             (!rating.active || rating.contains(row.averageRating?.toBigDecimal())) &&
-            (!filter.price.active || row.currency == filter.currency && filter.price.contains(row.price)) &&
             query.all { it in normalized(row.name) }
-    }
+    }.mapNotNull { it.matchingServings(filter) }
     val comparator = when (filter.sort) {
         MenuSort.MENU -> return matches
         MenuSort.NAME_DESC -> compareByDescending<MenuPosition> { normalized(it.name) }
