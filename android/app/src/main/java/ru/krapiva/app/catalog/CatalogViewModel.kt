@@ -84,6 +84,8 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS, busy = !standalone))
     private var standaloneId: String? = null
     private var standaloneBrewery = false
+    // Main.immediate can refresh synchronously when history is already available.
+    private val groupJobs = mutableMapOf<CatalogPage, Job>()
     private var searchJob: Job? = null
     private var searchDelayPending = false
     private val searchWrites = Mutex()
@@ -144,8 +146,6 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         previous?.cancel()
         mutable.value = mutable.value.copy(busy = false, searching = false)
     }
-
-    private val groupJobs = mutableMapOf<CatalogPage, Job>()
 
     private fun stopGroups() {
         groupJobs.values.forEach { it.cancel() }

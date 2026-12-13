@@ -109,7 +109,7 @@ android {
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = true }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("staging")) { variant ->
-    variant.outputs.forEach { output -> output.versionCode.set(8) }
+    variant.outputs.forEach { output -> output.versionCode.set(9) }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     variant.outputs.forEach { output -> output.versionCode.set(6) }
