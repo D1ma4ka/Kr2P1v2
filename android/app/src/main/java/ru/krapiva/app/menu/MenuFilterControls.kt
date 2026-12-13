@@ -1,6 +1,12 @@
 package ru.krapiva.app.menu
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +30,10 @@ internal fun MenuFilter.chips(): List<FilterChipAction> = buildList {
     fun addCondition(active: Boolean, label: String, cleared: MenuFilter) {
         if (active) add(FilterChipAction(label, cleared))
     }
+    for (group in emptyGroups) {
+        addCondition(true, "${menuGroups[group] ?: group} · ничего", copy(emptyGroups = emptyGroups - group))
+    }
+    addCondition(sections.isNotEmpty(), "Разделы (${sections.size})", copy(sections = emptySet()))
     addCondition(query.isNotBlank(), "Поиск: $query", copy(query = ""))
     addCondition(families.isNotEmpty() || styles.isNotEmpty(), "Стили (${families.size + styles.size})", copy(families = emptySet(), styles = emptySet()))
     addCondition(breweries.isNotEmpty(), "Пивоварни (${breweries.size})", copy(breweries = emptySet()))
@@ -48,42 +58,140 @@ internal fun ActiveMenuFilters(filter: MenuFilter, update: (MenuFilter) -> Unit)
     }
 }
 
+internal val menuGroups = linkedMapOf("sections" to "Разделы меню", "breweries" to "Пивоварни", "styles" to "Стили",
+    "formats" to "Подача и упаковка", "sort" to "Сортировка", "countries" to "Страны", "ranges" to "Другие условия")
+
+internal fun MenuFilter.selection(group: String): Set<String> = when (group) {
+    "styles" -> styles + families.map { "family:$it" }
+    "sections" -> sections
+    "breweries" -> breweries
+    "formats" -> formats
+    "countries" -> countries
+    else -> emptySet()
+}
+
+internal fun MenuFilter.select(group: String, ids: Set<String>, none: Boolean = false): MenuFilter {
+    val result = when (group) {
+        "styles" -> copy(styles = ids.filterNot { it.startsWith("family:") }.toSet(),
+            families = ids.filter { it.startsWith("family:") }.map { it.removePrefix("family:") }.toSet())
+        "sections" -> copy(sections = ids)
+        "breweries" -> copy(breweries = ids)
+        "formats" -> copy(formats = ids)
+        "countries" -> copy(countries = ids)
+        else -> this
+    }
+    return result.copy(emptyGroups = if (none) emptyGroups + group else emptyGroups - group)
+}
+
+private fun MenuPosition.choices(group: String, labels: Map<String, String>): List<MenuChoice> = when (group) {
+    "sections" -> listOf(MenuChoice(sectionId, labels[sectionId] ?: "Без раздела"))
+    "breweries" -> listOf(MenuChoice(breweryId, brewery))
+    "countries" -> listOfNotNull(country?.let { MenuChoice(normalized(it), it) })
+    "formats" -> formatKeys().map { MenuChoice(it, formatTitle(it)) }
+    "styles" -> {
+        val family = MenuStyles.classify(style)?.family
+        listOfNotNull(MenuStyles.families.find { it.id == family }?.let { MenuChoice("family:$family", "Все · ${it.title}") },
+            MenuStyles.key(this)?.let { MenuChoice(it, style ?: it) })
+    }
+    else -> emptyList()
+}
+
+@Composable
+private fun MenuChoices(rows: List<MenuPosition>, labels: Map<String, String>, group: String, filter: MenuFilter, change: (MenuFilter) -> Unit) {
+    val selected = filter.selection(group)
+    val context = filter.select(group, emptySet())
+    val choices = remember(rows, labels, group) {
+        rows.flatMap { it.choices(group, labels) }.distinctBy { it.id }.sortedBy { normalized(it.title) }
+    }
+    val counts = remember(rows, group, context) {
+        filterMenu(rows, context.copy(sort = MenuSort.MENU)).flatMap { row ->
+            row.choices(group, labels).map { it.id to row.positionId }
+        }.distinct().groupingBy { it.first }.eachCount()
+    }
+    var query by rememberSaveable(group) { mutableStateOf("") }
+    OutlinedTextField(query, { query = it.take(120) }, label = { Text("Поиск по названию") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ change(context) }) { Text("Все") }
+        TextButton({ change(context.select(group, emptySet(), true)) }) { Text("Снять всё") }
+        Text(if (group in filter.emptyGroups) "Ничего" else if (selected.isEmpty()) "Все" else "Выбрано · ${selected.size}")
+    }
+    val missing = selected - choices.map { it.id }.toSet()
+    val shown = (choices + missing.map { MenuChoice(it, "Нет в этом меню · $it") }).filter { choice ->
+        normalized(query) in normalized(choice.title) || (group == "styles" && MenuStyles.styles.any { it.id == choice.id && it.matchesSearch(query) })
+    }
+    LazyColumn {
+        if (shown.isEmpty()) item { Text("Нет совпадений") }
+        items(shown, key = MenuChoice::id) { choice ->
+            val checked = choice.id in selected
+            ListItem(headlineContent = { Text(choice.title) }, supportingContent = { Text("Позиций · ${counts[choice.id] ?: 0}") },
+                trailingContent = { Checkbox(checked, null) }, modifier = Modifier.clickable {
+                    val next = if (checked) selected - choice.id else selected + choice.id
+                    change(filter.select(group, next, next.isEmpty()))
+                })
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MenuFilterDialog(
-    rows: List<MenuPosition>,
-    initial: MenuFilter,
-    relevanceAvailable: Boolean,
-    dismiss: () -> Unit,
-    apply: (MenuFilter) -> Unit,
+    rows: List<MenuPosition>, sections: Map<String, String>, initial: MenuFilter, quick: String?,
+    relevanceAvailable: Boolean, dismiss: () -> Unit, apply: (MenuFilter) -> Unit,
 ) {
-    var filter by remember { mutableStateOf(initial) }
-    val breweryChoices = rows.map { MenuChoice(it.breweryId, it.brewery) }.distinctBy(MenuChoice::id)
-    val countryChoices = rows.mapNotNull { it.country?.let { name -> MenuChoice(normalized(name), name) } }.distinctBy(MenuChoice::id)
-    val formatChoices = rows.flatMap { it.formatKeys() }.distinct().map { MenuChoice(it, formatTitle(it)) }
-    val currencyChoices = (rows.mapNotNull { it.currency } + listOfNotNull(initial.currency)).distinct().sorted()
-    Dialog(onDismissRequest = dismiss) {
-        Surface(shape = MaterialTheme.shapes.large) {
-            Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(14.dp)) {
-                Text("Фильтры", style = MaterialTheme.typography.headlineSmall)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(filter.query, { filter = filter.copy(query = it.take(120)) }, label = { Text("Название пива") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    FilterGroup("Стили") {
-                        StyleChoices(rows, filter) { filter = it }
+    var draft by rememberSaveable(stateSaver = menuFilterSaver) { mutableStateOf(initial) }
+    var group by rememberSaveable { mutableStateOf(quick) }
+    var filter by rememberSaveable(stateSaver = menuFilterSaver) { mutableStateOf(initial) }
+    val key = group
+    fun back() { if (key == null) dismiss() else group = null }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(::back) { Text(if (key == null) "Закрыть" else "Назад") }
+                    Text(menuGroups[key] ?: "Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (key == null) TextButton({ draft = MenuFilter() }) { Text("Очистить") }
+                    else TextButton({ draft = filter; group = null }, enabled = filter.valid()) { Text("Сохранить") }
+                }
+                if (key == null) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(draft.query, { draft = draft.copy(query = it.take(120)) }, label = { Text("Название пива") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        for ((id, title) in menuGroups) {
+                            val summary = when (id) {
+                                "sort" -> draft.sort.title
+                                "ranges" -> draft.chips().filter { it.label.startsWith("Цена") || it.label in listOf("Объём", "ABV", "IBU", "В наличии") || it.label.startsWith("Рейтинг") }
+                                    .joinToString { it.label }.ifBlank { "Без ограничений" }
+                                in draft.emptyGroups -> "Ничего"
+                                else -> draft.selection(id).size.takeIf { it > 0 }?.let { "Выбрано · $it" } ?: "Все"
+                            }
+                            ListItem(headlineContent = { Text(title) }, supportingContent = { Text(summary) },
+                                modifier = Modifier.clickable { filter = draft; group = id })
+                            HorizontalDivider()
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (value in Tried.entries) FilterChip(draft.tried == value, { draft = draft.copy(tried = value) }, { Text(value.title) })
+                        }
                     }
-                    ChoiceGroup("Пивоварни", breweryChoices, filter.breweries) { filter = filter.copy(breweries = it) }
-                    ChoiceGroup("Страны пивоварен", countryChoices, filter.countries) { filter = filter.copy(countries = it) }
-                    ChoiceGroup("Упаковка или подача", formatChoices, filter.formats) { filter = filter.copy(formats = it) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (value in Tried.entries) FilterChip(filter.tried == value, { filter = filter.copy(tried = value) }, { Text(value.title) })
+                    val total = remember(rows, draft) { filterMenu(rows, draft.copy(sort = MenuSort.MENU)).distinctBy { it.positionId }.size }
+                    Button({ apply(draft) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = draft.valid()) {
+                        Text("Показать результаты · $total")
                     }
-                    FilterGroup("Крепость, горечь, объём и рейтинг") {
+                } else if (key == "sort") {
+                    LazyColumn {
+                        items(MenuSort.entries.filter { it != MenuSort.RELEVANCE || relevanceAvailable || it == filter.sort }) { sort ->
+                            ListItem(headlineContent = { Text(sort.title) }, leadingContent = { RadioButton(filter.sort == sort, null) },
+                                modifier = Modifier.clickable { filter = filter.copy(sort = sort) })
+                        }
+                    }
+                } else if (key == "ranges") {
+                    val currencyChoices = (rows.mapNotNull { it.currency } + listOfNotNull(initial.currency)).distinct().sorted()
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Крепость, горечь, объём и рейтинг")
                         RangeFields("ABV, %", filter.abv) { filter = filter.copy(abv = it) }
                         RangeFields("IBU", filter.ibu) { filter = filter.copy(ibu = it) }
                         RangeFields("Объём, мл", filter.volumeMl) { filter = filter.copy(volumeMl = it) }
                         NumberField("Средний рейтинг от", filter.ratingMin) { filter = filter.copy(ratingMin = it) }
-                    }
-                    FilterGroup("Цена") {
+                    Text("Цена")
                         if (currencyChoices.isEmpty()) Text("В меню нет цен.")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (currency in currencyChoices) {
@@ -94,84 +202,15 @@ internal fun MenuFilterDialog(
                             filter = filter.copy(price = it, currency = filter.currency ?: currencyChoices.singleOrNull())
                         }
                         if (filter.price.active && filter.currency == null) Text("Выберите валюту диапазона.")
-                    }
                     FilterChip(filter.available, { filter = filter.copy(available = !filter.available) }, { Text("Только в наличии") })
-                    FilterGroup("Сортировка · ${filter.sort.title}") {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (sort in MenuSort.entries) {
-                                if (sort == MenuSort.RELEVANCE && !relevanceAvailable && filter.sort != sort) continue
-                                FilterChip(filter.sort == sort, { filter = filter.copy(sort = sort) }, { Text(sort.title) })
-                            }
-                        }
+
+                        if (!filter.valid()) Text("Проверьте границы диапазонов и валюту.", color = MaterialTheme.colorScheme.error)
                     }
-                    if (!filter.valid()) Text("Проверьте границы диапазонов и валюту.", color = MaterialTheme.colorScheme.error)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton({ filter = MenuFilter() }) { Text("Сбросить") }
-                    TextButton(dismiss) { Text("Закрыть") }
-                    Button({ apply(filter) }, enabled = filter.valid()) { Text("Применить") }
-                }
+                } else MenuChoices(rows, sections, key, filter) { filter = it }
             }
         }
     }
 }
-
-@Composable
-private fun FilterGroup(title: String, content: @Composable () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    OutlinedButton({ expanded = !expanded }, Modifier.fillMaxWidth()) { Text(title) }
-    if (expanded) content()
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StyleChoices(rows: List<MenuPosition>, filter: MenuFilter, update: (MenuFilter) -> Unit) {
-    var search by remember { mutableStateOf("") }
-    OutlinedTextField(search, { search = it.take(120) }, label = { Text("Найти стиль") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    for (family in MenuStyles.families) {
-        val styles = MenuStyles.styles.filter { it.family == family.id && (it.matchesSearch(search) || normalized(search) in normalized(family.title)) }
-        if (styles.isEmpty()) continue
-        FilterChip(family.id in filter.families, {
-            update(filter.copy(families = filter.families.toggle(family.id)))
-        }, { Text(family.title) })
-        FlowRow(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (style in styles) FilterChip(style.id in filter.styles, {
-                update(filter.copy(styles = filter.styles.toggle(style.id)))
-            }, { Text(style.title) })
-        }
-    }
-    val other = rows.filter { MenuStyles.classify(it.style) == null }.mapNotNull { row ->
-        val id = MenuStyles.key(row) ?: return@mapNotNull null
-        MenuChoice(id, row.style ?: id)
-    }.distinctBy(MenuChoice::id)
-    val knownIds = MenuStyles.styles.map(MenuStyle::id).toSet()
-    val choices = other.withSelected(filter.styles - knownIds).filter { normalized(search) in normalized(it.title) }
-    if (choices.isNotEmpty()) Text("Другие стили каталога", style = MaterialTheme.typography.titleSmall)
-    ChoiceChips(choices, filter.styles) { update(filter.copy(styles = filter.styles.toggle(it))) }
-}
-
-@Composable
-private fun ChoiceGroup(title: String, choices: List<MenuChoice>, selected: Set<String>, update: (Set<String>) -> Unit) {
-    FilterGroup(title) {
-        val available = choices.withSelected(selected)
-        if (available.isEmpty()) Text("В меню нет данных.")
-        ChoiceChips(available, selected) { update(selected.toggle(it)) }
-    }
-}
-
-private fun List<MenuChoice>.withSelected(selected: Set<String>): List<MenuChoice> =
-    (this + (selected - map(MenuChoice::id).toSet()).sorted().map { MenuChoice(it, "Вне меню · $it") })
-        .sortedBy { normalized(it.title) }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChoiceChips(choices: List<MenuChoice>, selected: Set<String>, toggle: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (choice in choices) FilterChip(choice.id in selected, { toggle(choice.id) }, { Text(choice.title) })
-    }
-}
-
-private fun Set<String>.toggle(value: String): Set<String> = if (value in this) this - value else this + value
 
 @Composable
 private fun RangeFields(label: String, range: MenuRange, update: (MenuRange) -> Unit) {

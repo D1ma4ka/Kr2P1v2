@@ -12,6 +12,16 @@ internal fun testPosition(
     rating, country, packaging, null, price?.let(::BigDecimal), currency, null, available, tried, publicAverageRating = rating)
 
 class MenuFilterTest {
+    @Test fun sectionsAndExplicitEmptySelection() {
+        val rows = listOf(testPosition("a"), testPosition("b").copy(sectionId = "other"))
+        val filter = MenuFilter().select("sections", setOf("test"))
+        assertEquals(listOf(rows.first()), filterMenu(rows, filter))
+        val none = filter.select("styles", emptySet(), true)
+        assertTrue(filterMenu(rows, none).isEmpty())
+        assertEquals(none, MenuFilter.decode(none.encode()))
+        assertEquals(filter, none.select("styles", emptySet()))
+        assertEquals(rows, filterMenu(rows, MenuFilter.decode(MenuFilter().encode())))
+    }
     @Test fun styleAliasesAndFamilies() {
         val names = listOf("IPA", "APA", "Мутный IPA", "IPA - Imperial / Double", "Session IPA", "Cold IPA", "IPA - American")
         val rows = names.mapIndexed { index, name -> testPosition(index.toString(), name) } +

@@ -2,6 +2,8 @@ package ru.krapiva.app.menu
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +64,7 @@ internal fun BarMenuScreen(
     var filter by rememberSaveable(venueId, stateSaver = menuFilterSaver) {
         mutableStateOf(MenuFilter(sort = nearby?.filter?.sort ?: MenuSort.MENU))
     }
+    var quick by rememberSaveable(venueId) { mutableStateOf<String?>(null) }
     var showFilters by rememberSaveable(venueId) { mutableStateOf(false) }
     var editing by rememberSaveable(venueId) { mutableStateOf<String?>(null) }
     var defaultApplied by rememberSaveable(venueId) { mutableStateOf(false) }
@@ -207,12 +210,14 @@ internal fun BarMenuScreen(
     }
     if (showFilters && menu != null) {
         val edit = book?.active?.firstOrNull { it.id == editing }
-        MenuFilterDialog(menu.items, edit?.filter ?: filter, relevance.isNotEmpty(), {
+        MenuFilterDialog(menu.items, menu.sections, edit?.filter ?: filter, quick, relevance.isNotEmpty(), {
+            quick = null
             showFilters = false
             editing = null
         }) { next ->
             if (edit == null) { filter = next; defaultApplied = true }
             else changePresets { it.update(edit.id, next, Instant.now()) }
+            quick = null
             showFilters = false
             editing = null
         }
@@ -275,7 +280,16 @@ internal fun BarMenuScreen(
                             else "В текущей редакции больше нет позиций по этим условиям.")
                         else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (nearby == null) OutlinedButton({ showFilters = true; editing = null }) { Text("Фильтры") }
+                                if (nearby == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton({ showFilters = true; editing = null }) { Text("Фильтры") }
+                                    FilterChip(filter.tried == Tried.NO, {
+                                        filter = filter.copy(tried = if (filter.tried == Tried.NO) Tried.ALL else Tried.NO)
+                                        defaultApplied = true
+                                    }, { Text("Не пробовал") })
+                                    for ((id, label) in menuGroups.entries.take(5)) {
+                                        AssistChip({ quick = id; editing = null; showFilters = true }, { Text(label) })
+                                    }
+                                }
                                 else OutlinedButton({ showAdvisor = true }) { Text("Советник Smart Bar") }
                                 if (compared.isNotEmpty()) {
                                     Button({ comparing = true }, enabled = compared.size >= 2) {

@@ -34,10 +34,14 @@ const rating={type:'string',pattern:'^(?:[0-4](?:\\.[0-9]{1,2})?|5(?:\\.0{1,2})?
 export const catalogFilters={
  q:{type:'string',maxLength:120},breweryId:s.uuid,breweryIds:uuidList,styleId:s.uuid,styleIds:uuidList,
  packaging:text(80),country:text(100),
+ countries:{type:'string',pattern:'^[^|]{1,100}(?:[|][^|]{1,100}){0,19}$',maxLength:1000},
+ emptyGroups:{type:'string',enum:['styles','breweries','breweries,styles']},
+ ibuMin:{type:'string',pattern:'^[0-9]{1,4}$'},ibuMax:{type:'string',pattern:'^[0-9]{1,4}$'},
+ volumeMin:{type:'string',pattern:'^[0-9]{1,6}$'},volumeMax:{type:'string',pattern:'^[0-9]{1,6}$'},
  abvMin:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},
  abvMax:{type:'string',pattern:'^(?:100|[0-9]{1,2})(?:\\.[0-9]{1,2})?$'},
  ratingMin:rating,personalRatingMin:rating,
  tried:{type:'string',enum:['yes','no']},wishlist:{type:'string',enum:['yes','no']},
- sort:{type:'string',enum:['newest','name','abv','rating','popular','relevance']},
+ sort:{type:'string',enum:['newest','name','abv','rating','popular','relevance','oldest','name_desc','abv_desc','ibu','ibu_desc','rating_asc','popular_asc']},
 };
 export const query=s.object({limit:s.pageQuery.properties.limit,cursor:{type:'string',maxLength:2048,pattern:'^[A-Za-z0-9_-]+$'},...catalogFilters},[]);

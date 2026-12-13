@@ -6,8 +6,9 @@ import {normalizeGtin} from './gtin.js';
 export type Db=pg.Pool|pg.PoolClient;
 export interface CatalogQuery {
  limit?:string;cursor?:string;q?:string;breweryId?:string;breweryIds?:string;styleId?:string;styleIds?:string;
+ emptyGroups?:string;countries?:string;ibuMin?:string;ibuMax?:string;volumeMin?:string;volumeMax?:string;
  packaging?:string;country?:string;abvMin?:string;abvMax?:string;ratingMin?:string;personalRatingMin?:string;
- tried?:'yes'|'no';wishlist?:'yes'|'no';sort?:'newest'|'name'|'abv'|'rating'|'popular'|'relevance';
+ tried?:'yes'|'no';wishlist?:'yes'|'no';sort?:'newest'|'name'|'abv'|'rating'|'popular'|'relevance'|'oldest'|'name_desc'|'abv_desc'|'ibu'|'ibu_desc'|'rating_asc'|'popular_asc';
 }
 export const normalize=(s:string)=>s.normalize('NFKC').toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const latinKeys = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
@@ -28,8 +29,8 @@ function cursorFor(query:CatalogQuery,scope:string):[string,string]|null {
  try {
   const [sig,key,id]=JSON.parse(Buffer.from(query.cursor,'base64url').toString('utf8')) as unknown[];
   if(sig!==signature(query,scope)||typeof key!=='string'||key.length>600||typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw Error();
-  if((query.sort??'newest')==='newest' && !validCursorTimestamp(key)) throw Error();
-  if(['abv','rating','popular','relevance'].includes(query.sort??'') && (!/^-?\d+(?:\.\d+)?$/.test(key)||Number(key)<-1||!Number.isFinite(Number(key)))) throw Error();
+  if(['newest','oldest'].includes(query.sort??'newest') && !validCursorTimestamp(key)) throw Error();
+  if(['abv','abv_desc','ibu','ibu_desc','rating','rating_asc','popular','popular_asc','relevance'].includes(query.sort??'') && (!/^-?\d+(?:\.\d+)?$/.test(key)||Number(key)<-1||!Number.isFinite(Number(key)))) throw Error();
   return [key,id];
  } catch {throw new ApiError(400,'INVALID_CURSOR','Курсор не соответствует запросу. Обновите список.');}
 }
@@ -45,7 +46,14 @@ export const positionColumns=`p.id,p.id AS "requestedId",p.id AS "canonicalId",p
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN a.id ELSE NULL END AS "imageAssetId",
  CASE WHEN a.moderation_status='approved' AND a.deleted_at IS NULL THEN p.image_source ELSE NULL END AS "imageSource"`;
 const joins=`JOIN beer_releases r ON r.id=p.release_id JOIN breweries b ON b.id=r.brewery_id LEFT JOIN styles s ON s.id=r.style_id LEFT JOIN media_assets a ON a.id=p.image_asset_id`;
-export async function positions(db:Db,query:CatalogQuery,user?:string) {
+export interface Facet {group:'styles'|'breweries';ids:string[]}
+export async function positions(db:Db,query:CatalogQuery,user?:string,facet?:Facet) {
+ if(facet) {
+  query={...query,sort:'newest'};
+  if(facet.group==='styles') {delete query.styleId;delete query.styleIds;}
+  else {delete query.breweryId;delete query.breweryIds;}
+ }
+
  if(Number(query.abvMin??0)>Number(query.abvMax??100)||Number(query.abvMax??100)>100) throw new ApiError(422,'INVALID_RANGE','Некорректный диапазон ABV');
  const values:unknown[]=[],where:string[]=[];
  const bind=(value:unknown)=>{values.push(value);return `$${values.length}`;};
@@ -54,7 +62,7 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
  const alternate = words(Array.from(input.toLocaleLowerCase('ru'), character => keywordLayout.get(character) ?? character).join(''));
  const sort=query.sort??'newest';
  const personal=Boolean(query.personalRatingMin||query.tried||query.wishlist);
- const publicStats=Boolean(query.ratingMin||sort==='rating'||sort==='popular');
+ const publicStats=Boolean(query.ratingMin||sort.startsWith('rating')||sort.startsWith('popular'));
  const viewer=personal||publicStats?bind(user??null):null;
  if(terms.length>8) throw new ApiError(422,'QUERY_TOO_LONG','Введите не более восьми слов');
  const exactTerms = terms.map(term => `c.search_text LIKE ${bind('%'+term+'%')}`);
@@ -78,6 +86,13 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
  }
  if(query.packaging) where.push(`(CASE catalog_normalize(c.packaging) WHEN 'банка' THEN 'can' WHEN 'бутылка' THEN 'bottle'
   WHEN 'разливное' THEN 'draft' ELSE catalog_normalize(c.packaging) END)=catalog_normalize(${bind(query.packaging)})`);
+ if(query.emptyGroups?.split(',').some(group=>group!==facet?.group)) where.push('false');
+ if(query.countries) where.push(`catalog_normalize(b.country) IN (SELECT catalog_normalize(x) FROM unnest(${bind(query.countries.split('|'))}::text[]) x)`);
+ for(const [low,high,column] of [[query.ibuMin,query.ibuMax,'r.ibu'],[query.volumeMin,query.volumeMax,'p.volume_ml']] as const) {
+  if(low && high && Number(low)>Number(high)) throw new ApiError(422,'INVALID_RANGE','Проверьте границы диапазона');
+  if(low) where.push(`${column}>=${bind(Number(low))}`);
+  if(high) where.push(`${column}<=${bind(Number(high))}`);
+ }
  if(query.country) where.push(`catalog_normalize(b.country)=catalog_normalize(${bind(query.country)})`);
  if(query.abvMin!==undefined) where.push(`c.abv>=${bind(Number(query.abvMin))}`);
  if(query.abvMax!==undefined) where.push(`c.abv>=0 AND c.abv<=${bind(Number(query.abvMax))}`);
@@ -90,24 +105,37 @@ export async function positions(db:Db,query:CatalogQuery,user?:string) {
   ? `(CASE WHEN ${exactTerms.join(' AND ') || 'true'} THEN 2 WHEN ${layoutMatch ?? 'false'} THEN 1 ELSE 0 END
       + similarity(c.name_key,${bind(terms.join(' '))}) / 2)::real`
   : null;
- const col=sort==='name'?'c.name_key COLLATE "C"':sort==='abv'?'c.abv':sort==='rating'?'coalesce(public_stats.rating,-1)':
-  sort==='popular'?'public_stats.popularity':sort==='relevance'?rank!:'c.created_at';
- const desc=!['name','abv'].includes(sort);
+ const dateSort=sort==='newest'||sort==='oldest';
+ const desc=!['oldest','name','abv','ibu','rating_asc','popular_asc'].includes(sort);
+ // Sentinel values are outside the permitted domain and sort unknowns last in both directions.
+ const numeric=(column:string)=>`coalesce(${column},${desc?-1:1000000})`;
+ const col=sort.startsWith('name')?'c.name_key COLLATE "C"':sort.startsWith('abv')?numeric('c.abv'):
+  sort.startsWith('ibu')?numeric('r.ibu'):sort.startsWith('rating')?numeric('public_stats.rating'):
+  sort.startsWith('popular')?'public_stats.popularity':sort==='relevance'?rank!:'c.created_at';
  const after=cursorFor(query,personal||publicStats?`positions:${user??'none'}`:'positions');
- const cast=sort==='name'?'::text COLLATE "C"':sort==='newest'?'::timestamptz':sort==='relevance'?'::real':'::numeric';
+ const cast=sort.startsWith('name')?'::text COLLATE "C"':dateSort?'::timestamptz':sort==='relevance'?'::real':'::numeric';
  if(after) where.push(`(${col},c.position_id)${desc?'<':'>'}(${bind(after[0])}${cast},${bind(after[1])}::uuid)`);
- const key=sort==='newest'?`to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`:`(${col})::text`;
+ const key=dateSort?`to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`:`(${col})::text`;
  const publicJoin=publicStats?`CROSS JOIN LATERAL (SELECT avg(x.rating_quarters)/4 AS rating,count(*) AS popularity
   FROM checkins x JOIN users u ON u.id=x.user_id JOIN user_profiles profile ON profile.user_id=u.id
   WHERE x.position_id=p.id AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND x.visibility='public' AND profile.profile_visibility='public'
    AND u.status='active' AND (${viewer}::uuid IS NULL OR NOT users_blocked(u.id,${viewer}))) public_stats`:'';
+ if(facet) {
+  const field=facet.group==='styles'?'c.style_id':'c.brewery_id';
+  where.push(`${field}=ANY(${bind(facet.ids)}::uuid[])`);
+  const result=await db.query(`SELECT ${field} AS id,count(DISTINCT p.id)::int AS count
+    FROM catalog_search c JOIN beer_positions p ON p.id=c.position_id ${joins} ${publicJoin}
+    WHERE ${where.join(' AND ')} GROUP BY ${field}`,values);
+  return catalogPage(result.rows,{limit:'50'},'facet');
+ }
  const direction=desc?'DESC':'ASC';
  const order=`ORDER BY ${col} ${direction},c.position_id ${direction}`;
  const criteria=where.length?'WHERE '+where.join(' AND '):'';
  const limit=bind(Number(query.limit??20)+1);
  // Joined filters and viewer statistics have to run before the limit. Other
  // searches can page the indexed projection before fetching their card fields.
- const projectedPage=searchMatches.length>0&&!query.country&&!personal&&!publicStats;
+ const projectedPage=searchMatches.length>0&&!query.country&&!query.countries&&!personal&&!publicStats&&
+  !sort.startsWith('ibu')&&!query.ibuMin&&!query.ibuMax&&!query.volumeMin&&!query.volumeMax;
  const source=projectedPage?`(SELECT c.* FROM catalog_search c ${criteria} ${order} LIMIT ${limit}) c`:'catalog_search c';
  const tail=projectedPage?order:`${criteria} ${order} LIMIT ${limit}`;
  const result=await db.query(`SELECT ${positionColumns},${key} AS _key FROM ${source}

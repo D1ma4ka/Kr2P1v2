@@ -84,7 +84,10 @@ test('P4 real HTTP/PostgreSQL: empty catalog, proposals, ACL, search, GTIN, dupl
   await decision(second.id,{breweryId:card.breweryId},409);
   const secondId=(await decision(second.id,{breweryId:card.breweryId,releaseId:card.releaseId,allowDuplicate:true})).positionId;
   const all=new Set([id,secondId]);
-  for(const sort of ['newest','name','abv','relevance']) {
+  assert.equal((await call('/v1/positions?emptyGroups=styles')).items.length,0);
+  const counts=await call('/v1/positions/facet-counts','POST',{group:'breweries',ids:[card.breweryId],filters:{emptyGroups:'breweries'}});
+  assert.deepEqual(counts.items,[{id:card.breweryId,count:2}]);
+  for(const sort of ['newest','oldest','name','name_desc','abv','abv_desc','ibu','ibu_desc','rating','rating_asc','popular','popular_asc','relevance']) {
    const q=`/v1/positions?limit=1&sort=${sort}`,page=await call(q);assert.ok(page.nextCursor);
    const next=await call(q+'&cursor='+page.nextCursor);assert.notEqual(next.items[0].id,page.items[0].id);assert.equal(next.nextCursor,null);
    assert.deepEqual(new Set([page.items[0].id,next.items[0].id]),all);

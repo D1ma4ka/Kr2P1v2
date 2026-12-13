@@ -27,9 +27,13 @@ private const val pickerSearchDebounceMillis = 300L
 data class CatalogFilters(val q: String = "", val sort: String = "newest", val breweryId: String = "", val breweryLabel: String = "",
     val styleId: String = "", val styleLabel: String = "", val packaging: String = "", val abvMin: String = "", val abvMax: String = "",
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
-    val ratingMin: String = "", val personalRatingMin: String = "", val tried: String = "", val wishlist: String = "") {
+    val ratingMin: String = "", val personalRatingMin: String = "", val tried: String = "", val wishlist: String = "",
+    val emptyGroups: Set<String> = emptySet(), val ibuMin: String = "", val ibuMax: String = "",
+    val volumeMin: String = "", val volumeMax: String = "") {
     private fun values() = mapOf("q" to q, "sort" to sort, "breweryId" to breweryId, "styleId" to styleId,
-        "packaging" to packaging, "abvMin" to abvMin, "abvMax" to abvMax, "country" to country, "ratingMin" to ratingMin,
+        "packaging" to packaging, "abvMin" to abvMin, "abvMax" to abvMax, "country" to country.takeUnless { '|' in it }.orEmpty(),
+        "countries" to country.takeIf { '|' in it }.orEmpty(), "emptyGroups" to emptyGroups.sorted().joinToString(","),
+        "ibuMin" to ibuMin, "ibuMax" to ibuMax, "volumeMin" to volumeMin, "volumeMax" to volumeMax, "ratingMin" to ratingMin,
         "personalRatingMin" to personalRatingMin, "styleIds" to styleIds.sorted().joinToString(","),
         "breweryIds" to breweryIds.sorted().joinToString(","), "tried" to tried, "wishlist" to wishlist)
 
@@ -44,7 +48,9 @@ data class CatalogFilters(val q: String = "", val sort: String = "newest", val b
             data.optString("q"), data.optString("sort", "newest"), data.optString("breweryId"), data.optString("breweryLabel"),
             data.optString("styleId"), data.optString("styleLabel"), data.optString("packaging"), data.optString("abvMin"), data.optString("abvMax"),
             data.optString("styleIds").split(',').filter(String::isNotBlank).toSet(), data.optString("breweryIds").split(',').filter(String::isNotBlank).toSet(),
-            data.optString("country"), data.optString("ratingMin"), data.optString("personalRatingMin"), data.optString("tried"), data.optString("wishlist"),
+            data.optString("countries", data.optString("country")), data.optString("ratingMin"), data.optString("personalRatingMin"), data.optString("tried"), data.optString("wishlist"),
+            data.optString("emptyGroups").split(',').filter(String::isNotEmpty).toSet(),
+            data.optString("ibuMin"), data.optString("ibuMax"), data.optString("volumeMin"), data.optString("volumeMax"),
         )
     }
 }

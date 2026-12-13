@@ -9,9 +9,9 @@ internal enum class Tried(val title: String) {
 }
 
 internal enum class MenuSort(val title: String) {
-    MENU("В порядке меню"), NAME("По названию"), STYLE("По стилю"), BREWERY("По пивоварне"),
+    MENU("В порядке меню"), NAME("Название А–Я"), NAME_DESC("Название Я–А"), STYLE("По стилю"), BREWERY("По пивоварне"),
     ABV_ASC("ABV ↑"), ABV_DESC("ABV ↓"), IBU_ASC("IBU ↑"), IBU_DESC("IBU ↓"),
-    RATING("По рейтингу"), PRICE("По цене"), NEW_FIRST("Сначала непробованные"),
+    RATING("Рейтинг ↓"), RATING_ASC("Рейтинг ↑"), PRICE("По цене"), NEW_FIRST("Сначала непробованные"),
     RELEVANCE("По персональной релевантности"),
 }
 
@@ -46,6 +46,8 @@ internal data class MenuFilter(
     val available: Boolean = false,
     val sort: MenuSort = MenuSort.MENU,
     val volumeMl: MenuRange = MenuRange(),
+    val sections: Set<String> = emptySet(),
+    val emptyGroups: Set<String> = emptySet(),
 ) {
     fun valid(): Boolean = abv.valid(100.toBigDecimal()) && ibu.valid(1000.toBigDecimal()) &&
         MenuRange(min = ratingMin).valid(5.toBigDecimal()) &&
@@ -53,6 +55,8 @@ internal data class MenuFilter(
 
     fun encode(): JSONObject = JSONObject().apply {
         put("version", 1)
+        if (sections.isNotEmpty()) put("sections", JSONArray(sections.sorted()))
+        if (emptyGroups.isNotEmpty()) put("emptyGroups", JSONArray(emptyGroups.sorted()))
         put("query", query)
         put("families", JSONArray(families.sorted()))
         put("styles", JSONArray(styles.sorted()))
@@ -78,6 +82,8 @@ internal data class MenuFilter(
             }
             return MenuFilter(
                 query = data.getString("query"),
+                sections = if (data.has("sections")) set("sections") else emptySet(),
+                emptyGroups = if (data.has("emptyGroups")) set("emptyGroups") else emptySet(),
                 families = set("families"), styles = set("styles"), breweries = set("breweries"),
                 countries = set("countries"), formats = set("formats"), tried = Tried.valueOf(data.getString("tried")),
                 abv = MenuRange(data.getString("abvMin"), data.getString("abvMax")),
@@ -92,6 +98,7 @@ internal data class MenuFilter(
 }
 
 internal fun formatKey(value: String): String = when (val key = normalized(value)) {
+    "с собой", "takeaway", "take away" -> "takeaway"
     "банка", "can" -> "can"
     "бутылка", "bottle" -> "bottle"
     "кран", "разливное", "draft", "draught", "tap", "keg" -> "draft"
@@ -99,6 +106,7 @@ internal fun formatKey(value: String): String = when (val key = normalized(value
 }
 
 internal fun formatTitle(value: String): String = when (value) {
+    "takeaway" -> "С собой"
     "can" -> "Банка"
     "bottle" -> "Бутылка"
     "draft" -> "Кран"
@@ -108,9 +116,11 @@ internal fun formatTitle(value: String): String = when (value) {
 internal fun MenuPosition.formatKeys(): Set<String> = setOfNotNull(packaging?.let(::formatKey), servingFormat?.let(::formatKey))
 
 internal fun filterMenu(rows: List<MenuPosition>, filter: MenuFilter, relevance: Map<String, Int> = emptyMap()): List<MenuPosition> {
+    if (filter.emptyGroups.isNotEmpty()) return emptyList()
     val query = normalized(filter.query).split(' ').filter(String::isNotEmpty)
     val rating = MenuRange(min = filter.ratingMin)
     val matches = rows.filter { row ->
+        (filter.sections.isEmpty() || row.sectionId in filter.sections) &&
         (filter.families.isEmpty() && filter.styles.isEmpty() ||
             MenuStyles.classify(row.style)?.family in filter.families || MenuStyles.key(row) in filter.styles) &&
             (filter.breweries.isEmpty() || row.breweryId in filter.breweries) &&
@@ -127,6 +137,8 @@ internal fun filterMenu(rows: List<MenuPosition>, filter: MenuFilter, relevance:
     }
     val comparator = when (filter.sort) {
         MenuSort.MENU -> return matches
+        MenuSort.NAME_DESC -> compareByDescending<MenuPosition> { normalized(it.name) }
+        MenuSort.RATING_ASC -> ascending { it.averageRating }
         MenuSort.NAME -> compareBy<MenuPosition> { normalized(it.name) }
         MenuSort.STYLE -> ascending { it.style?.let(::normalized) }
         MenuSort.BREWERY -> compareBy<MenuPosition> { normalized(it.brewery) }

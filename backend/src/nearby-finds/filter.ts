@@ -2,7 +2,7 @@ import {ApiError} from '../http/errors.js';
 import {object,nullableText} from '../http/schemas.js';
 import {classify,normalize,styleVocabulary} from './styles.js';
 
-const sorts = ['MENU','NAME','STYLE','BREWERY','ABV_ASC','ABV_DESC','IBU_ASC','IBU_DESC','RATING','PRICE','NEW_FIRST','RELEVANCE'] as const;
+const sorts = ['MENU','NAME','STYLE','BREWERY','ABV_ASC','ABV_DESC','IBU_ASC','IBU_DESC','RATING','PRICE','NEW_FIRST','RELEVANCE','NAME_DESC','RATING_ASC'] as const;
 type MenuSort = typeof sorts[number];
 type RangeKind = 'abv' | 'ibu' | 'volume' | 'price';
 export type MenuFilter = {
@@ -13,6 +13,8 @@ export type MenuFilter = {
  breweries: string[];
  countries: string[];
  formats: string[];
+ sections?: string[];
+ emptyGroups?: string[];
  tried: 'ALL' | 'YES' | 'NO';
  ratingMin: string;
  currency?: string | null;
@@ -23,6 +25,7 @@ export type MenuFilter = {
 
 export interface Offer {
  positionId: string;
+ sectionId?: string;
  name: string;
  breweryId: string;
  breweryName: string;
@@ -47,12 +50,13 @@ const values = (maxLength: number) => ({type:'array',maxItems:250,items:{type:'s
 const bound = {type:'string',maxLength:40};
 const properties = {
  version:{type:'integer',enum:[1]},query:{type:'string',maxLength:250},
+ sections:values(40),emptyGroups:values(20),
  families:values(80),styles:values(80),breweries:values(40),countries:values(120),formats:values(120),
  tried:{type:'string',enum:['ALL','YES','NO']},abvMin:bound,abvMax:bound,ibuMin:bound,ibuMax:bound,
  volumeMin:bound,volumeMax:bound,ratingMin:bound,priceMin:bound,priceMax:bound,currency:nullableText(3),
  available:{type:'boolean'},sort:{type:'string',enum:sorts},
 };
-export const filterSchema = object(properties,Object.keys(properties).filter(key => !['volumeMin','volumeMax','currency'].includes(key)));
+export const filterSchema = object(properties,Object.keys(properties).filter(key => !['sections','emptyGroups','volumeMin','volumeMax','currency'].includes(key)));
 const invalidFilter = () => new ApiError(422,'INVALID_MENU_FILTER','Проверьте условия фильтра Smart Bar');
 
 function range(min: string | undefined,max: string | undefined,limit: number) {
@@ -94,7 +98,8 @@ export function menuPredicate(filter: MenuFilter | undefined) {
   const style = classify(row.styleName);
   const name = words.length ? normalize(row.name) : "";
   const key = style?.key ?? (row.styleId === null ? null : `catalog:${row.styleId}`);
-  return ((!filter.families.length && !filter.styles.length) ||
+  return !filter.emptyGroups?.length && (!filter.sections?.length || !!row.sectionId && filter.sections.includes(row.sectionId)) &&
+   ((!filter.families.length && !filter.styles.length) ||
     (style !== undefined && filter.families.includes(style.family)) || (key !== null && filter.styles.includes(key))) &&
    (!filter.breweries.length || filter.breweries.includes(row.breweryId)) &&
    (!filter.countries.length || (row.country !== null && filter.countries.includes(normalize(row.country)))) &&

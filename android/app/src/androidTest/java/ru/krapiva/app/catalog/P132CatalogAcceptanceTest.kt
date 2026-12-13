@@ -35,9 +35,10 @@ class P132CatalogAcceptanceTest {
         search.performImeAction()
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.q == query }
         tap("Фильтры")
-        tap("Название")
-        compose.onNodeWithText("Название").assertIsSelected()
-        tap("Применить фильтры")
+        tap("Сортировка")
+        tap("Название А–Я")
+        tap("Сохранить")
+        tap("Показать результаты")
         compose.waitUntil(20_000) { !catalog.state.value.busy && catalog.state.value.appliedFilters.sort == "name" }
         val names = catalog.state.value.items.map { it.getString("name") }
         val ids = catalog.state.value.items.map { it.getString("id") }

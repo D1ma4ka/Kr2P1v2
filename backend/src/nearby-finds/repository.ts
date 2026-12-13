@@ -61,7 +61,7 @@ interface VenueResult {
 }
 interface Evaluated {summary: VenueResult; rows: Match[]}
 
-type PublishedOffer = Pick<Offer,'positionId'|'price'|'currency'|'volumeMl'|'servingFormat'|'available'> & {venueId: string};
+type PublishedOffer = Pick<Offer,'positionId'|'sectionId'|'price'|'currency'|'volumeMl'|'servingFormat'|'available'> & {venueId: string};
 type CatalogPosition = Omit<CatalogOffer,keyof PublishedOffer> & {positionId: string; catalogVolumeMl: number | null};
 
 async function candidateMenus(db: pg.PoolClient,user: string,query: SearchConditions,allowTest: boolean,id: string | null) {
@@ -83,7 +83,7 @@ async function candidateMenus(db: pg.PoolClient,user: string,query: SearchCondit
  `,[query.latitude,query.longitude,query.radiusKm,allowTest,id,query.latitude-delta,query.latitude+delta]);
  const venueIds = menus.rows.filter(row => row.status === 'current').map(row => row.id);
  const offers = (await db.query<PublishedOffer>(`
-  SELECT venue_id AS "venueId",position_id AS "positionId",price::float8,currency,
+  SELECT venue_id AS "venueId",section_id AS "sectionId",position_id AS "positionId",price::float8,currency,
    volume_ml AS "volumeMl",serving_format AS "servingFormat",available
   FROM venue_menu_items WHERE state='published' AND venue_id=ANY($1::uuid[])
  `,[venueIds])).rows;

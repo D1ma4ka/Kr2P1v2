@@ -18,6 +18,15 @@ export async function catalogRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:b
  const secure={security:[{bearerAuth:[]}],response:s.errors};
  const simpleQuery=s.object({limit:s.pageQuery.properties.limit,cursor:c.query.properties.cursor,q:c.query.properties.q},[]);
  const schema=(response:unknown)=>({...secure,response:{...s.errors,200:response}});
+ app.post<{Body:{filters:repo.CatalogQuery}&repo.Facet}>('/v1/positions/facet-counts',{
+  schema:{...schema(s.object({items:{type:'array',items:s.object({id:s.uuid,count:{type:'integer'}})}})),
+   body:s.object({group:{type:'string',enum:['breweries','styles']},ids:{type:'array',items:s.uuid,minItems:1,maxItems:50},
+    filters:s.object(c.catalogFilters,[])})}
+ },async req=>{
+  const {group,ids,filters}=req.body;
+  const {items}=await repo.positions(pool,filters,req.userId,{group,ids});
+  return {items};
+ });
  app.get<{Querystring:repo.CatalogQuery}>('/v1/positions',{schema:{...schema(s.page(c.searchPosition)),querystring:c.query}},async request=>{
   const result=await repo.positions(pool,request.query,request.userId);
   if(request.query.q?.trim()&&!request.query.cursor)

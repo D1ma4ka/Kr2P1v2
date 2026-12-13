@@ -1,6 +1,7 @@
 package ru.krapiva.app.catalog
 
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.window.Dialog
@@ -36,7 +37,45 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
             Text(if (expanded) "Скрыть фильтры" else "Фильтры")
         }
     }
-    if (expanded) CatalogFilterDialog(state.filters, api, state.page == CatalogPage.WISHLIST, { expanded = false }) {
+    var quick by rememberSaveable { mutableStateOf<String?>(null) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((key, title) in catalogGroups) {
+            val value = state.filters.summary(key)
+            AssistChip({ quick = key; expanded = true }, { Text(if (value == "Все") title else "$title · $value") })
+        }
+        FilterChip(state.filters.tried == "no", {
+            model.filters(state.filters.copy(tried = if (state.filters.tried == "no") "" else "no"))
+            onSearch()
+        }, { Text("Не пробовал") }, enabled = !state.busy || state.searching)
+    }
+    val applied = state.filters
+    val chips = buildMap<String, CatalogFilters> {
+        for (kind in listOf("breweries", "styles")) {
+            if (applied.summary(kind) == "Все") continue
+            val cleared = applied.copy(emptyGroups = applied.emptyGroups - kind)
+            put("${catalogGroups[kind]} · ${applied.summary(kind)}", if (kind == "styles")
+                cleared.copy(styleIds = emptySet(), styleId = "", styleLabel = "")
+                else cleared.copy(breweryIds = emptySet(), breweryId = "", breweryLabel = ""))
+        }
+        val fields = mapOf("country" to "Страна", "countries" to "Страны", "abvMin" to "ABV от", "abvMax" to "ABV до",
+            "ibuMin" to "IBU от", "ibuMax" to "IBU до", "volumeMin" to "мл от", "volumeMax" to "мл до",
+            "packaging" to "Упаковка", "tried" to "Пробовал", "wishlist" to "Хочу", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от")
+        for ((key, label) in fields) {
+            val json = applied.toJson()
+            val value = json.remove(key)?.toString() ?: continue
+            val title = when (value) { "yes" -> "да"; "no" -> "нет"; else -> servingLabels[value] ?: value.replace("|", ", ") }
+            put("$label · $title", CatalogFilters.read(json))
+        }
+    }
+    if (chips.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        chips.forEach { (name, value) ->
+            InputChip(true, { model.filters(value); onSearch() }, { Text("$name ×") }, enabled = !state.busy || state.searching)
+        }
+    }
+    if (expanded) CatalogFilterDialog(state.filters, api, state.page == CatalogPage.WISHLIST, {
+        expanded = false; quick = null
+    }, quick, !state.busy || state.searching) {
+        quick = null
         expanded = false
         model.filters(it)
         onSearch()
@@ -50,88 +89,112 @@ internal fun CatalogFilters.validRanges(): Boolean {
     fun valid(value: String, max: Int) = value.isEmpty() ||
         (value.matches(Regex("[0-9]{1,3}([.][0-9]{1,2})?")) && value.toDouble() <= max &&
             (value.substringBefore('.').length <= max.toString().length))
-    return valid(abvMin, 100) && valid(abvMax, 100) &&
+    fun wholeRange(min: String, max: String, limit: Int): Boolean {
+        fun bound(s: String) = s.isEmpty() || (s.all(Char::isDigit) && (s.toIntOrNull() ?: -1) in 0..limit)
+        return bound(min) && bound(max) && (min.isEmpty() || max.isEmpty() || min.toInt() <= max.toInt())
+    }
+    return wholeRange(ibuMin, ibuMax, 1000) && wholeRange(volumeMin, volumeMax, 100000) &&
+        country.split('|').let { it.size <= 20 && it.all { c -> c.length <= 100 && (country.isEmpty() || c.isNotBlank()) } } &&
+        valid(abvMin, 100) && valid(abvMax, 100) &&
         (abvMin.isEmpty() || abvMax.isEmpty() || abvMin.toDouble() <= abvMax.toDouble()) &&
         valid(ratingMin, 5) && valid(personalRatingMin, 5)
+}
+
+private val catalogGroups = linkedMapOf("breweries" to "Пивоварни", "styles" to "Стили", "packaging" to "Упаковка",
+    "sort" to "Сортировка", "ranges" to "Другие условия")
+private val catalogSorts = linkedMapOf(
+    "name" to "Название А–Я", "name_desc" to "Название Я–А", "newest" to "Сначала новые", "oldest" to "Сначала старые",
+    "abv" to "Крепость ↑", "abv_desc" to "Крепость ↓", "ibu" to "Горечь ↑", "ibu_desc" to "Горечь ↓",
+    "rating" to "Рейтинг ↓", "rating_asc" to "Рейтинг ↑", "popular" to "Популярность ↓",
+    "popular_asc" to "Популярность ↑", "relevance" to "Релевантность")
+
+private fun CatalogFilters.ids(kind: String) = if (kind == "styles") styleIds + listOf(styleId).filter(String::isNotBlank)
+    else breweryIds + listOf(breweryId).filter(String::isNotBlank)
+
+private fun CatalogFilters.summary(kind: String): String = when (kind) {
+    in emptyGroups -> "Ничего"
+    "sort" -> catalogSorts[sort] ?: sort
+    "packaging" -> servingLabels[packaging] ?: "Все"
+    "ranges" -> listOf(country, abvMin, abvMax, ibuMin, ibuMax, volumeMin, volumeMax, ratingMin, personalRatingMin, tried, wishlist)
+        .count(String::isNotBlank).takeIf { it > 0 }?.toString() ?: "Все"
+    else -> ids(kind).size.takeIf { it > 0 }?.toString() ?: "Все"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishlist: Boolean,
-    dismiss: () -> Unit, apply: (CatalogFilters) -> Unit) {
+    dismiss: () -> Unit, quick: String? = null, ready: Boolean = true, apply: (CatalogFilters) -> Unit) {
     var draft by rememberSaveable { mutableStateOf(initial.toJson().toString()) }
-    val filters = remember(draft) { CatalogFilters.read(JSONObject(draft)) }
-    fun update(next: CatalogFilters) { draft = next.toJson().toString() }
-    var facet by rememberSaveable { mutableStateOf<String?>(null) }
-    val enabled = true
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    var category by rememberSaveable { mutableStateOf(quick) }
+    var editing by rememberSaveable { mutableStateOf(draft) }
+    val kind = category
+    val current = if (kind == null) draft else editing
+    val filters = remember(current) { CatalogFilters.read(JSONObject(current)) }
+    fun update(next: CatalogFilters) { editing = next.toJson().toString() }
+    fun back() { if (kind != null) category = null else dismiss() }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Фильтры пива", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    OutlinedButton(dismiss) { Text("Отмена") }
+                    TextButton(::back) { Text(if (kind == null) "Закрыть" else "Назад") }
+                    Text(catalogGroups[kind] ?: "Фильтры", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (kind == null) TextButton({ draft = CatalogFilters(q = initial.q).toJson().toString() }) { Text("Очистить") }
+                    else TextButton({ draft = editing; category = null }, enabled = filters.validRanges()) { Text("Сохранить") }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val labels = mapOf("country" to "Страна", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от",
-                            "abvMin" to "ABV от", "abvMax" to "ABV до", "packaging" to "Подача", "tried" to "Пробовал", "wishlist" to "Хочу")
-                        val values = filters.toJson()
-                        for ((key, title) in labels) {
-                            val value = values.text(key) ?: continue
-                            val label = when (value) { "yes" -> "да"; "no" -> "нет"; else -> servingLabels[value] ?: value }
-                            InputChip(true, { values.remove(key); update(CatalogFilters.read(values)) }, { Text("$title · $label ×") })
+                if (kind == null) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        catalogGroups.forEach { (key, title) ->
+                            ListItem(headlineContent = { Text(title) }, supportingContent = { Text(filters.summary(key)) },
+                                modifier = Modifier.clickable { editing = draft; category = key })
+                            HorizontalDivider()
                         }
                     }
-                    val selectedStyles = filters.styleIds + listOf(filters.styleId).filter(String::isNotBlank)
-                    val selectedBreweries = filters.breweryIds + listOf(filters.breweryId).filter(String::isNotBlank)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton({ facet = "styles" }, enabled = enabled) { Text("Стили${if (selectedStyles.isEmpty()) "" else " · ${selectedStyles.size}"}") }
-                        OutlinedButton({ facet = "breweries" }, enabled = enabled) { Text("Пивоварни${if (selectedBreweries.isEmpty()) "" else " · ${selectedBreweries.size}"}") }
+                    Button({ apply(filters) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = ready && filters.validRanges()) {
+                        Text(if (ready) "Показать результаты" else "Дождитесь загрузки")
                     }
-                    facet?.let { kind ->
-                        val styles = kind == "styles"
-                        CatalogFacetPicker(api, kind, if (styles) selectedStyles else selectedBreweries, { facet = null }) { ids ->
-                            update(if (styles) filters.copy(styleIds = ids, styleId = "", styleLabel = "")
-                                else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = ""))
-                            facet = null
+                } else if (kind == "styles" || kind == "breweries") {
+                    CatalogFacetPicker(api, kind, filters, wishlist) { ids, none ->
+                        val groups = if (none) filters.emptyGroups + kind else filters.emptyGroups - kind
+                        update(if (kind == "styles") filters.copy(styleIds = ids, styleId = "", styleLabel = "", emptyGroups = groups)
+                            else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = "", emptyGroups = groups))
+                    }
+                } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val enabled = true
+                    if (kind == "sort" || kind == "packaging") {
+                        val options = if (kind == "sort") catalogSorts else mapOf("" to "Все") + servingLabels.entries.take(3).associate { it.toPair() }
+                        for ((key, name) in options) {
+                            val active = if (kind == "sort") filters.sort == key else filters.packaging == key
+                            val allowed = key != "relevance" || filters.q.isNotBlank()
+                            ListItem(headlineContent = { Text(name) }, leadingContent = { RadioButton(active, null, enabled = allowed) },
+                                modifier = Modifier.clickable(enabled = allowed) {
+                                    update(if (kind == "sort") filters.copy(sort = key) else filters.copy(packaging = key))
+                                })
                         }
-                    }
-                    Text("Сортировка", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("newest" to "Новые", "name" to "Название", "abv" to "Крепость", "rating" to "Рейтинг",
-                            "popular" to "Популярность", "relevance" to "Релевантность").forEach { (key, label) ->
-                            FilterChip(filters.sort == key, { update(filters.copy(sort = key)) }, label = { Text(label) },
-                                enabled = enabled && (key != "relevance" || filters.q.isNotBlank()))
+                    } else {
+                        CatalogInput("Страны через запятую", filters.country.replace('|', ','), true) {
+                            update(filters.copy(country = it.split(',').joinToString("|") { name -> name.trimStart() }.take(1000)))
                         }
-                    }
-                    Text("Формат подачи", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        servingLabels.entries.take(3).forEach { (key, label) ->
-                            FilterChip(filters.packaging == key, { update(filters.copy(packaging = key.takeUnless { filters.packaging == key }.orEmpty())) },
-                                label = { Text(label) }, enabled = enabled)
+                        CatalogInput("Горечь от, IBU", filters.ibuMin, true) { update(filters.copy(ibuMin = it.take(4))) }
+                        CatalogInput("Горечь до, IBU", filters.ibuMax, true) { update(filters.copy(ibuMax = it.take(4))) }
+                        CatalogInput("Объём от, мл", filters.volumeMin, true) { update(filters.copy(volumeMin = it.take(6))) }
+                        CatalogInput("Объём до, мл", filters.volumeMax, true) { update(filters.copy(volumeMax = it.take(6))) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { update(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
+                            Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { update(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
                         }
-                    }
-                    CatalogInput("Страна пивоварни", filters.country, enabled) { update(filters.copy(country = it.take(100))) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { update(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
-                        Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { update(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
-                    }
-                    CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { update(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
-                    CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { update(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("yes" to "Попробовано", "no" to "Не пробовал").forEach { (key, label) ->
-                            FilterChip(filters.tried == key, { update(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
-                                label = { Text(label) }, enabled = enabled)
+                        CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { update(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
+                        CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { update(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("yes" to "Попробовано", "no" to "Не пробовал").forEach { (key, label) ->
+                                FilterChip(filters.tried == key, { update(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
+                                    label = { Text(label) }, enabled = enabled)
+                            }
+                            if (!wishlist) FilterChip(filters.wishlist == "yes", {
+                                update(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
+                            }, label = { Text("В списке желаний") }, enabled = enabled)
                         }
-                        if (!wishlist) FilterChip(filters.wishlist == "yes", {
-                            update(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
-                        }, label = { Text("В списке желаний") }, enabled = enabled)
+                        if (!filters.validRanges()) Text("Проверьте страны, диапазоны и оценки.", color = MaterialTheme.colorScheme.error)
                     }
-                    if (!filters.validRanges()) Text("Проверьте крепость (0–100%) и оценки (0–5).", color = MaterialTheme.colorScheme.error)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ update(CatalogFilters(q = initial.q)) }, Modifier.weight(1f)) { Text("Сбросить") }
-                    Button({ apply(filters) }, Modifier.weight(1.4f), enabled = filters.validRanges()) { Text("Применить фильтры") }
                 }
             }
         }
@@ -139,15 +202,15 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
 }
 
 @Composable
-private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<String>, close: () -> Unit, apply: (Set<String>) -> Unit) {
-    var selected by remember(initial) { mutableStateOf(initial) }
+private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFilters, wishlist: Boolean, change: (Set<String>, Boolean) -> Unit) {
+    val selected = filters.ids(kind)
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember(kind) { mutableStateOf(emptyList<JSONObject>()) }
     var next by remember(kind) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var pageRequest by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
     suspend fun load(cursor: String?) {
         loading = true
         error = false
@@ -163,7 +226,11 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
             error = true
         } finally { loading = false }
     }
-    LaunchedEffect(kind, query, retry) {
+    LaunchedEffect(kind, query, retry, pageRequest) {
+        if (pageRequest != null) {
+            load(pageRequest)
+            return@LaunchedEffect
+        }
         rows = emptyList()
         next = null
         if (query.isNotBlank()) delay(250)
@@ -175,42 +242,47 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
             if (kind == "styles") MenuStyles.classify(row.text("name"))?.family?.let(labels::get) ?: row.getString("name").substringBefore(" - ", "Другие стили") else ""
         }
     }
-    AlertDialog(
-        onDismissRequest = close, title = { Text(if (kind == "styles") "Стили" else "Пивоварни") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                item { CatalogInput("Поиск по названию", query, true) { query = it.take(120) } }
-                families.forEach { (family, group) ->
-                    if (family.isNotEmpty()) item {
-                        val ids = group.map { it.getString("id") }.toSet()
-                        val checked = selected.containsAll(ids)
-                        OutlinedButton({
-                            selected = if (checked) selected - ids else selected + ids
-                        }, enabled = checked || (selected + ids).size <= 20) {
-                            Text("$family · ${selected.intersect(ids).size}/${ids.size} на странице")
-                        }
-                    }
-                    items(group, key = { it.getString("id") }) { row ->
-                        val id = row.getString("id")
-                        val checked = id in selected
-                        val enabled = checked || selected.size < 20
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled) {
-                            selected = if (checked) selected - id else selected + id
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp), enabled = enabled)
-                            Text(row.getString("name"))
-                        }
-                    }
-                }
-                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                if (rows.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
-                if (error) item { TextButton({ retry++ }) { Text("Повторить загрузку") } }
-                if (next != null && !loading) item { TextButton({ scope.launch { load(next) } }) { Text("Загрузить ещё") } }
+    var counts by remember { mutableStateOf(emptyMap<String, Int>()) }
+    LaunchedEffect(rows) {
+        counts = emptyMap()
+        val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
+        for (page in rows.chunked(50)) {
+            val ids = page.map { it.getString("id") }
+            try {
+                val result = api.json("v1/positions/facet-counts", "POST", JSONObject().put("group", kind)
+                    .put("ids", org.json.JSONArray(ids)).put("filters", conditions.toJson()))
+                val totals = result.getJSONArray("items").objects().associate { it.getString("id") to it.getInt("count") }
+                counts = counts + ids.associateWith { totals[it] ?: 0 }
+            } catch (e: Exception) { if (e is CancellationException) throw e }
+        }
+    }
+    CatalogInput("Поиск по названию", query, true) { pageRequest = null; query = it.take(120) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ change(emptySet(), false) }) { Text("Все") }
+        TextButton({ change(emptySet(), true) }) { Text("Снять всё") }
+        Text("${filters.summary(kind)} · до 20")
+    }
+    LazyColumn(Modifier.fillMaxWidth()) {
+        families.forEach { (family, group) ->
+            if (family.isNotEmpty()) item { Text(family, style = MaterialTheme.typography.titleSmall) }
+            items(group, key = { it.getString("id") }) { row ->
+                val id = row.getString("id")
+                val checked = id in selected
+                val enabled = checked || selected.size < 20
+                ListItem(headlineContent = { Text(row.getString("name")) },
+                    supportingContent = { counts[id]?.let { Text("Позиций · $it") } },
+                    trailingContent = { Checkbox(checked, null, enabled = enabled) },
+                    modifier = Modifier.clickable(enabled = enabled) {
+                        val nextIds = if (checked) selected - id else selected + id
+                        change(nextIds, nextIds.isEmpty())
+                    })
             }
-        },
-        confirmButton = { TextButton({ apply(selected) }) { Text("Выбрать · ${selected.size}") } },
-        dismissButton = { TextButton({ selected = emptySet() }) { Text("Очистить") } },
-    )
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (rows.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
+        if (error) item { TextButton({ retry++ }) { Text("Повторить загрузку") } }
+        if (next != null && !loading && !error) item { TextButton({ pageRequest = next }) { Text("Загрузить ещё") } }
+    }
 }
 
 @Composable
