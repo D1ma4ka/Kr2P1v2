@@ -104,13 +104,17 @@ class P131EvidenceTest {
                 }
                 compose.onNodeWithTag("home-new-checkin").assertIsDisplayed()
                 compose.onNodeWithTag("home-scanner").assertIsDisplayed()
-                compose.onNodeWithTag("home-notifications").assertIsDisplayed()
+                compose.onNodeWithTag("home-notifications").assertDoesNotExist()
                 for (destination in listOf("HOME", "CATALOG", "COLLECTION", "FEED", "PETS", "PROFILE")) {
                     compose.onNodeWithTag("nav-$destination").assertIsDisplayed()
                 }
                 shot("home", dark = darkWalkthrough)
-                compose.onNodeWithTag("home-notifications").performClick()
+                compose.onNodeWithTag("home-notifications").assertDoesNotExist()
+                compose.onNodeWithTag("home-settings").performClick()
+                compose.onNodeWithText("Открыть центр уведомлений").performScrollTo().performClick()
                 wait("Уведомления")
+                device.pressBack()
+                compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.SETTINGS }
                 device.pressBack()
                 compose.waitUntil(15_000) { model.state.value.screen == AccountScreen.HOME }
 

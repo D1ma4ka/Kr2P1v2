@@ -152,7 +152,7 @@ export async function feed(pool:pg.Pool,user:string,q:PageQuery,owner?:string) {
  [user,after?.[0]??null,after?.[1]??null,limit+1,...(owner?[owner]:[])])).rows;
  return page(rows,limit,hash);
 }
-export interface ActivityQuery extends PageQuery {scope?: 'all'|'friends'|'subscriptions'}
+export interface ActivityQuery extends PageQuery {scope?: 'all'|'friends'|'subscriptions'|'breweries'}
 export async function activity(pool:pg.Pool,user:string,q:ActivityQuery,allowTest:boolean) {
  const scope=q.scope??'all',limit=Number(q.limit??20),hash=d.fingerprint({},`activity:${user}:${scope}`);
  const rank=q.cursor ? Number(q.cursor[0]) : null;
@@ -162,9 +162,9 @@ export async function activity(pool:pg.Pool,user:string,q:ActivityQuery,allowTes
  const {rows}=await pool.query(`WITH sources AS (
    SELECT 0 AS rank,c.id,c.created_at AS at,NULL::text AS kind,NULL::uuid AS org_id,
     NULL::text AS org_name,NULL::text AS title,NULL::text AS description,NULL::timestamptz AS starts_at,NULL::uuid AS image_id,NULL::boolean AS verified
-   ${accessFrom} WHERE $6<>'subscriptions' AND ${socialVisible} AND ${friends}
+   ${accessFrom} WHERE $6 IN ('all','friends') AND ${socialVisible} AND ${friends}
    UNION ALL
-   SELECT * FROM (${publications(false,'$7')}) org WHERE $6<>'friends'
+   SELECT * FROM (${publications(false,'$7')}) org WHERE $6<>'friends' AND ($6<>'breweries' OR org.kind='brewery')
  ), selected AS MATERIALIZED (
    SELECT * FROM sources WHERE ($2::timestamptz IS NULL OR (at,id,rank)<($2,$3::uuid,$4::int))
    ORDER BY at DESC,id DESC,rank DESC LIMIT $5

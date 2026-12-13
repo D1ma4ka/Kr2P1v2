@@ -40,6 +40,7 @@ internal enum class TrainingPage { INTRO, PREFERENCES }
 internal class Training(private val api: AccountApi, private val owner: String) {
     private val path = "v1/me/experience"
     private val localKey = "training-v1"
+    private var dismissedVersion = -1
     private var version = 0
     private var hidden by mutableStateOf(false)
     private var visited by mutableStateOf(emptySet<String>())
@@ -55,18 +56,18 @@ internal class Training(private val api: AccountApi, private val owner: String) 
     suspend fun load() {
         val response = api.json(path)
         val local = api.localDocument(localKey, owner)
+        dismissedVersion = local.optInt("skippedIntro", -1)
         apply(response)
         if (local.optInt("version") == version) {
             hidden = local.optBoolean("hidden")
             visited = local.optJSONArray("visited")?.strings().orEmpty().toSet()
         }
-        if (offerIntro && local.optInt("skippedIntro") >= version) offerIntro = false
     }
 
     private fun apply(response: JSONObject) {
         enabled = response.getBoolean("trainingEnabled")
         version = response.getInt("trainingVersion")
-        offerIntro = response.getBoolean("offerIntro")
+        offerIntro = response.getBoolean("offerIntro") && dismissedVersion < version
         preferences = TrainingPreferences(
             response.getJSONArray("styles").objects().map {
                 TrainingStyle(it.getString("id"), it.getString("name"))
@@ -83,6 +84,13 @@ internal class Training(private val api: AccountApi, private val owner: String) 
         val request = JSONObject().put("styleIds", JSONArray(selection.styles.map { it.id }))
             .put("city", city ?: JSONObject.NULL)
             .put("finishIntro", finishIntro)
+        // Persist the choice before a network round trip, even if the screen is closed.
+        // This only dismisses the introduction. Preference writes still report failures.
+        if (finishIntro && dismissedVersion < version) {
+            api.editLocalDocument(localKey, owner) { it.put("skippedIntro", version) }
+            dismissedVersion = version
+            offerIntro = false
+        }
         apply(api.json(path, "PUT", request))
         close()
     }
@@ -92,8 +100,7 @@ internal class Training(private val api: AccountApi, private val owner: String) 
             save(preferences, finishIntro = true)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            api.editLocalDocument(localKey, owner) { it.put("skippedIntro", version) }
-            offerIntro = false
+            if (dismissedVersion < version) throw error
             close()
         }
     }

@@ -84,14 +84,18 @@ class HomeIntegrationTest {
             compose.onNodeWithText(label).performScrollTo().performClick()
             compose.onNodeWithTag("nav-HOME").performClick()
             awaitNode("home-latest")
-            for (tag in listOf("home-new-checkin", "home-scanner", "home-notifications", "home-settings")) {
+            for (tag in listOf("home-new-checkin", "home-scanner", "home-settings")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
             }
             assertNavigationLayout()
             if (width == 320 && fontScale == 1f && theme == "light") {
-                compose.onNodeWithTag("home-notifications").performClick()
+                compose.onNodeWithTag("home-notifications").assertDoesNotExist()
+                compose.onNodeWithTag("home-settings").performClick()
+                compose.onNodeWithText("Открыть центр уведомлений").performScrollTo().performClick()
                 compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY && root.diaryEntry == "NOTIFICATIONS" }
                 compose.waitUntil(15_000) { compose.onAllNodesWithText("Уведомления").fetchSemanticsNodes().isNotEmpty() }
+                device.pressBack()
+                compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.SETTINGS }
                 device.pressBack()
                 compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.HOME }
                 awaitNode("home-new-checkin")

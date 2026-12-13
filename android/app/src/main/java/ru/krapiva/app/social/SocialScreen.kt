@@ -44,7 +44,7 @@ import ru.krapiva.app.diary.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onCheckin: (() -> Unit)? = null,onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onNotifications: (() -> Unit)? = null, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null, feedTab: Boolean = false, onExitEntry: (() -> Unit)? = null) {
+fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () -> Unit,onPosition: (String) -> Unit,expired: () -> Unit,initialTarget: String? = null,request: Int = 0,providedModel: SocialViewModel? = null, initialPage: SocialPage = SocialPage.FEED, bottomBar: @Composable () -> Unit = {},onSettings: () -> Unit = onProfile,onVenue: (String)->Unit={}, onInviteFriends: (() -> Unit)? = null, onBrewery: ((String) -> Unit)? = null, feedTab: Boolean = false, onExitEntry: (() -> Unit)? = null) {
     val model = providedModel ?: viewModel<SocialViewModel>(key = if (feedTab) "feed-$userId" else "social-$userId",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = SocialViewModel(api,expired) as T
     })
@@ -54,10 +54,12 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     val allFeedScroll = rememberLazyListState()
     val friendsFeedScroll = rememberLazyListState()
     val subscriptionsFeedScroll = rememberLazyListState()
+    val breweriesFeedScroll = rememberLazyListState()
     val feedScroll = when (state.feedScope) {
         FeedScope.ALL -> allFeedScroll
         FeedScope.FRIENDS -> friendsFeedScroll
         FeedScope.SUBSCRIPTIONS -> subscriptionsFeedScroll
+        FeedScope.BREWERIES -> breweriesFeedScroll
     }
     var returnIndex by rememberSaveable { mutableIntStateOf(-1) }
     var returnOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -93,6 +95,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         if (model.back()) {
             returningToFeed = returnIndex >= 0 && model.state.value.page == SocialPage.FEED
         } else when {
+            state.page in setOf(SocialPage.SEARCH, SocialPage.REQUESTS) && initialPage == SocialPage.FRIENDS -> model.open(SocialPage.FRIENDS)
             onExitEntry != null -> onExitEntry()
             state.page == SocialPage.FEED -> onHome()
             state.page == SocialPage.TASTE -> model.leaveTaste()
@@ -104,14 +107,35 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
     var blockTarget by remember(userId) { mutableStateOf<String?>(null) }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            ClubHeader(if(state.page == SocialPage.FEED) "Лента KraPiva" else null,onSettings,if(state.page == SocialPage.FEED) onCheckin else null)
-            Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for((page,label) in listOf(SocialPage.FEED to "Лента",SocialPage.FRIENDS to "Друзья",SocialPage.SEARCH to "Поиск",SocialPage.REQUESTS to "Заявки",SocialPage.BLOCKS to "Блокировки")) FilterChip(state.page == page,{model.open(page)},label = {Text(label)},enabled = !state.busy)
+            val friendsPages = listOf(SocialPage.FRIENDS to "Друзья", SocialPage.REQUESTS to "Заявки", SocialPage.SEARCH to "Поиск")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state.page != SocialPage.FEED) TextButton(back) { Text("Назад") }
+                val title = when (state.page) {
+                    SocialPage.FEED -> "Лента KraPiva"
+                    SocialPage.FRIENDS -> "Мои друзья"
+                    SocialPage.REQUESTS -> "Заявки в друзья"
+                    SocialPage.SEARCH -> "Найти друзей"
+                    SocialPage.BLOCKS -> "Заблокированные пользователи"
+                    SocialPage.PROFILE -> "Профиль пользователя"
+                    SocialPage.DETAIL -> "Обсуждение чекина"
+                    SocialPage.TASTE -> "Наши вкусы"
+                }
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (state.page == SocialPage.FEED) IconButton(onSettings) {
+                    ClubGlyph(ClubIcon.SETTINGS, description = "Настройки")
+                }
+                if (state.page != SocialPage.TASTE) IconButton({ model.refresh() }, enabled = !state.busy &&
+                    (state.page != SocialPage.SEARCH || state.query.trim().length >= 2)) {
+                    ClubGlyph(ClubIcon.REFRESH, description = "Обновить")
+                }
             }
-            if (state.page == SocialPage.FEED && onNotifications != null) {
-                TextButton(onNotifications, Modifier.padding(horizontal = 12.dp)) { Text("Уведомления") }
+            if (friendsPages.any { it.first == state.page }) {
+                Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((page, label) in friendsPages) FilterChip(state.page == page, { model.open(page) },
+                        label = { Text(label) }, enabled = !state.busy)
+                }
             }
-            if (state.page in setOf(SocialPage.DETAIL, SocialPage.PROFILE)) TextButton(back) { Text("Назад") }
             if (state.busy && state.page != SocialPage.FEED) LinearProgressIndicator(Modifier.fillMaxWidth())
             val list: @Composable () -> Unit = {
                 if (!state.busy || state.data != null || state.items.isNotEmpty()) {
@@ -119,8 +143,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
             val scroll = if (state.page == SocialPage.FEED) feedScroll else rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize().testTag("social-content"), state = scroll,
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { if(state.page != SocialPage.FEED) DiaryTitle(when(state.page) { SocialPage.FEED -> "Лента друзей";SocialPage.SEARCH -> "Найти друзей";SocialPage.FRIENDS -> "Мои друзья";SocialPage.BLOCKS -> "Заблокированные пользователи";SocialPage.REQUESTS -> "Заявки в друзья";SocialPage.PROFILE -> "Профиль пользователя";SocialPage.DETAIL -> "Обсуждение чекина";SocialPage.TASTE -> "Наши вкусы" }) }
-                item { TextButton({ model.refresh() },enabled = !state.busy) { Text("Обновить") } }
+                if (state.page == SocialPage.BLOCKS) item {
+                    Text("Вы не видите профили, записи и комментарии друг друга. Разблокировка не восстановит дружбу.")
+                }
                 state.error?.let { error -> item {
                     Text(error,color = MaterialTheme.colorScheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
                     ru.krapiva.app.support.FeedbackEntry(api)
@@ -131,7 +156,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 }
                 if (state.page == SocialPage.FEED) item {
                     ru.krapiva.app.experience.TrainingHint("feed", "Фильтры над лентой показывают записи друзей, публикации подписок или оба вида.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (scope in FeedScope.entries) FilterChip(state.feedScope == scope,
                             { model.selectFeed(scope) }, enabled = !state.busy, label = { Text(scope.label) })
                     }
@@ -140,9 +165,11 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     FilledTonalButton(onInviteFriends, Modifier.heightIn(min = 48.dp), enabled = !state.busy) { Text("Пригласить друзей") }
                 }
                 if(state.page == SocialPage.SEARCH) item {
-                    OutlinedTextField(state.query,model::query,label = { Text("Имя или никнейм") },singleLine = true,enabled = !state.busy,modifier = Modifier.fillMaxWidth())
-                    DiaryButton("Найти",!state.busy && state.query.trim().length >= 2) { model.refresh() }
-                    Text("Поиск учитывает публичность профиля. Для новых знакомств откройте свой профиль всем пользователям в настройках.",color = KraPivaColors.Muted)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(state.query,model::query,label = { Text("Имя пользователя") },singleLine = true,enabled = !state.busy,modifier = Modifier.fillMaxWidth())
+                        DiaryButton("Найти",!state.busy && state.query.trim().length >= 2) { model.refresh() }
+                        Text("В поиске видны только доступные вам профили.", color = KraPivaColors.Muted)
+                    }
                 }
                 if(state.page == SocialPage.PROFILE) state.data?.let { p -> item {
                     key(state.revision) {

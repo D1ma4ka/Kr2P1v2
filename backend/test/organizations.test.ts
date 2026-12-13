@@ -49,6 +49,16 @@ test('organization subscriptions: concurrency, permissions, mixed feed, preferen
   assert.ok((await call(feed+'?scope=all&cursor='+first.nextCursor,a.token)).items.every((row:{publication:object|null})=>row.publication));
   await call(feed+'?scope=friends&cursor='+first.nextCursor,a.token,'GET',undefined,400);
   assert.equal((await call(feed+'?scope=friends',a.token)).items[0].checkin.id,checkin);
+  const breweries=await call(feed+'?scope=breweries&limit=1',a.token);
+  assert.equal(breweries.items.length,1);
+  assert.equal(breweries.items[0].publication.organizationId,brewery);
+  assert.ok(breweries.nextCursor);
+  const next=await call(feed+'?scope=breweries&cursor='+breweries.nextCursor,a.token);
+  assert.equal(next.items.length,1);
+  assert.equal(next.items[0].publication.organizationId,brewery);
+  assert.notEqual(next.items[0].publication.id,breweries.items[0].publication.id);
+  assert.equal(next.nextCursor,null);
+  await call(feed+'?scope=breweries&cursor='+first.nextCursor,a.token,'GET',undefined,400);
   const orgFeed=await call(feed+'?scope=subscriptions',a.token);
   assert.deepEqual(new Set(orgFeed.items.map((row:{publication:{type:string}})=>row.publication.type)),new Set(['menu','position','event']));
   assert.equal((await call(inbox,a.token)).items.length,3);

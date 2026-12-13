@@ -81,18 +81,15 @@ fun ClubProfile(state: AccountState, model: AccountViewModel, bottomBar: @Compos
                             } ?: ClubGlyph(ClubIcon.PERSON, Modifier.size(32.dp))
                         }
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(profile.getString("displayName"), Modifier.weight(1f),
-                                    style = MaterialTheme.typography.headlineSmall)
-                                FilledTonalIconButton({ model.navigate(AccountScreen.PROFILE_QR) },
-                                    Modifier.size(48.dp), enabled = !state.busy) {
-                                    ClubGlyph(ClubIcon.QR, description = "Мой QR-код")
-                                }
-                            }
+                            Text(profile.getString("displayName"), style = MaterialTheme.typography.headlineSmall)
                             profile.text("handle")?.let { Text("@$it", color = KraPivaColors.Amber) }
                             profile.text("bio")?.let { Text(it, color = KraPivaColors.Muted) }
                             val location = listOfNotNull(profile.text("city"), profile.text("country")).joinToString(", ")
                             if (location.isNotEmpty()) Text(location, color = KraPivaColors.Muted)
+                        }
+                        FilledTonalIconButton({ model.navigate(AccountScreen.PROFILE_QR) },
+                            Modifier.size(48.dp), enabled = !state.busy) {
+                            ClubGlyph(ClubIcon.QR, description = "Мой QR-код")
                         }
                     }
                 }

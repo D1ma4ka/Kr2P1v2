@@ -138,7 +138,7 @@ class SocialIntegrationTest {
             compose.onNodeWithText("Средняя разница оценок · 1,0 из 5").assertExists()
             TestEvidence.screenshot("p12-7-taste-details-dark.png")
             request(sharing, tb, "PUT", JSONObject().put("visibility", "nobody"))
-            click("Обновить")
+            compose.onNodeWithContentDescription("Обновить").performClick()
             ready(model)
             scrollTo("Сравнение доступно, когда оба друга делятся вкусовым профилем.")
             compose.onNodeWithText("100%").assertDoesNotExist()
@@ -529,8 +529,10 @@ class SocialIntegrationTest {
                 }
             }
             ready(model);compose.onNodeWithText("Лента KraPiva").assertExists()
-            compose.onNodeWithText("Поиск").performClick();ready(model)
-            compose.onNodeWithText("Имя или никнейм").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
+            compose.onNodeWithTag("social-filters").assertDoesNotExist()
+            compose.runOnIdle { model.open(SocialPage.FRIENDS) };ready(model)
+            compose.onNodeWithText("Поиск").performScrollTo().performClick();ready(model)
+            compose.onNodeWithText("Имя пользователя").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
             click("Открыть профиль");ready(model)
             val links = ProfileQrLinks("")
             val target = requireNotNull(links.target(links.link(b.getString("userId"))))
@@ -541,7 +543,7 @@ class SocialIntegrationTest {
             click("Добавить в друзья");ready(model)
             val pending = request("v1/friend-requests",tb).getJSONArray("items").getJSONObject(0)
             request("v1/friend-requests/${pending.getString("id")}/decision",tb,"PUT",JSONObject().put("status","accepted"))
-            click("Обновить");ready(model);compose.onNodeWithText("Удалить из друзей").assertExists()
+            compose.onNodeWithContentDescription("Обновить").performClick();ready(model);compose.onNodeWithText("Удалить из друзей").assertExists()
             TestEvidence.screenshot("p6-friend-profile.png")
             val bytes = ByteArrayOutputStream().also { out -> Bitmap.createBitmap(32,24,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(245,166,35));compress(Bitmap.CompressFormat.PNG,100,out);recycle() } }.toByteArray()
             val c = URL("http://10.0.2.2:53000/v1/media").openConnection() as HttpURLConnection
@@ -558,7 +560,7 @@ class SocialIntegrationTest {
             TestEvidence.screenshot("p108-companion-accepted.png")
             compose.runOnIdle { tags.value = false }
             ready(model)
-            compose.onNodeWithText("Лента").performClick();ready(model)
+            compose.runOnIdle { model.open(SocialPage.FEED) };ready(model)
             compose.onNodeWithText("P6 real shared checkin").assertExists()
             val slowPhoto = InstrumentationRegistry.getArguments().getString("p132SlowPhoto") == "true"
             val placeholder = if (slowPhoto) {
@@ -622,7 +624,7 @@ class SocialIntegrationTest {
                 shell("svc data enable"); shell("svc wifi enable")
             }
             awaitConnection()
-            click("Обновить");ready(model)
+            compose.onNodeWithContentDescription("Обновить").performClick();ready(model)
             assertTrue(checkNotNull(model.state.value.data).isNull("ownReaction"))
             click("🍻 Тост");ready(model)
             val retried = request("v1/social/checkins/${checkin.getString("id")}", ta)
@@ -651,14 +653,15 @@ class SocialIntegrationTest {
             // Direct privacy change from second account invalidates loaded detail on refresh.
             body.remove("positionId");body.put("version",1).put("visibility","private")
             request("v1/checkins/${checkin.getString("id")}",tb,"PATCH",body)
-            click("Обновить");compose.waitUntil(20_000) { !model.state.value.busy };assertNotNull(model.state.value.error);assertNull(model.state.value.data);assertTrue(model.state.value.items.isEmpty())
+            compose.onNodeWithContentDescription("Обновить").performClick();compose.waitUntil(20_000) { !model.state.value.busy };assertNotNull(model.state.value.error);assertNull(model.state.value.data);assertTrue(model.state.value.items.isEmpty())
             compose.onNodeWithText("P6 real shared checkin").assertDoesNotExist();TestEvidence.screenshot("p6-private-unavailable.png")
-            compose.onNodeWithText("Лента").performClick();ready(model);assertTrue(model.state.value.items.isEmpty())
+            compose.runOnIdle { model.open(SocialPage.FEED) };ready(model);assertTrue(model.state.value.items.isEmpty())
             // No persistent social or photo cache can reveal the revoked payload.
             assertNull(store.cachedCatalog(a.getString("userId"),"v1/feed?limit=20"));assertNull(store.photo(a.getString("userId"),photo))
             // Incoming accept is also an actual Android action.
             request("v1/friends/${a.getString("userId")}",tb,"DELETE")
             request("v1/friend-requests/${UUID.randomUUID()}",tb,"PUT",JSONObject().put("userId",a.getString("userId")))
+            compose.runOnIdle { model.open(SocialPage.FRIENDS) };ready(model)
             compose.onNodeWithText("Заявки").performScrollTo().performClick();ready(model);TestEvidence.screenshot("p6-incoming-request.png")
             click("Принять");ready(model)
             assertTrue(request("v1/users/${a.getString("userId")}/relationship",tb).getBoolean("friends"))
@@ -681,7 +684,7 @@ class SocialIntegrationTest {
             compose.runOnIdle { model.refresh() };compose.waitUntil(25_000) { !model.state.value.busy };assertNotNull(model.state.value.error);assertTrue(model.state.value.items.isEmpty());TestEvidence.screenshot("p6-offline.png")
             shell("svc wifi enable"); shell("svc data enable")
             awaitConnection()
-            click("Обновить")
+            compose.onNodeWithContentDescription("Обновить").performClick()
             ready(model)
             compose.onNodeWithText("Вы никого не заблокировали").assertExists()
             TestEvidence.screenshot("p132-social-reconnected.png")

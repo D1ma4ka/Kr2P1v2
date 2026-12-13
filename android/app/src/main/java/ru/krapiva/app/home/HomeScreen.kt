@@ -48,7 +48,7 @@ import ru.krapiva.app.places.NearbyPreference
 fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: () -> Unit,
     onCollection: () -> Unit, onOwnCheckin: (String) -> Unit, onSocial: (String?) -> Unit,
     onFriends: () -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, expired: () -> Unit,
-    onScanner: () -> Unit, onNotifications: () -> Unit,
+    onScanner: () -> Unit,
     bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onCity: (DiscoveryCity?)->Unit={},
     discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}, onSubscriptions: () -> Unit = {}) {
     val model = providedModel ?: viewModel<HomeViewModel>(key = "home-${profile.getString("userId")}",factory = object: ViewModelProvider.Factory {
@@ -94,7 +94,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     }
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
-            HomeContent(state,profile,avatar,api,onCheckin,onScanner,onNotifications,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
+            HomeContent(state,profile,avatar,api,onCheckin,onScanner,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
                 Modifier.weight(1f), update, onSubscriptions) {
                 DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, api, expired,
                     { denied = false; onCity(it) }, preference::select, locate, denied, { discoveryRefresh++ })
@@ -106,7 +106,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
 
 @Composable
 private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, api: AccountApi,
-    onCheckin: () -> Unit,onScanner: () -> Unit,onNotifications: () -> Unit,
+    onCheckin: () -> Unit,onScanner: () -> Unit,
     onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
     onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,
     update: UpdateNotice?, onSubscriptions: () -> Unit, nearby: @Composable () -> Unit) {
@@ -116,9 +116,6 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.SpaceBetween) {
                 ClubBrand()
                 Row {
-                    IconButton(onNotifications, Modifier.testTag("home-notifications")) {
-                        ClubGlyph(ClubIcon.BELL, description = "Уведомления")
-                    }
                     IconButton(onSettings, Modifier.testTag("home-settings")) {
                         ClubGlyph(ClubIcon.SETTINGS, description = "Настройки")
                     }

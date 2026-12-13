@@ -54,6 +54,7 @@ class AccountViewModel(
         socialPage = page
         navigate(AccountScreen.SOCIAL)
     }
+    fun openBlockedUsers() = openSocialShortcut(ru.krapiva.app.social.SocialPage.BLOCKS)
     fun openFriends() = openSocialShortcut(ru.krapiva.app.social.SocialPage.FRIENDS)
     fun openFriendSearch() = openSocialShortcut(ru.krapiva.app.social.SocialPage.SEARCH)
     fun openHome() = navigate(AccountScreen.HOME)

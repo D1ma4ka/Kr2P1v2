@@ -120,6 +120,7 @@ class ReleaseReadinessTest {
         val loadedDashboard = hasText("0") and hasText("друзей")
         capture("home", loadedDashboard and hasAnyAncestor(hasTestTag("club-home")), account::openHome)
         capture("feed", hasText("Лента KraPiva")) { account.openSocial() }
+        compose.runOnIdle { account.openFriends() }
         val searchChip = hasText("Поиск") and hasAnyAncestor(hasTestTag("social-filters"))
         compose.waitUntil(20_000) { compose.onAllNodes(searchChip and isEnabled()).fetchSemanticsNodes().size == 1 }
         compose.onNode(searchChip).performScrollTo().assertIsDisplayed().performClick()

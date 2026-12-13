@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -16,7 +17,8 @@ import ru.krapiva.app.diary.objects
 import java.util.UUID
 
 enum class FeedScope(val wire: String, val label: String) {
-    ALL("all", "Все"), FRIENDS("friends", "Друзья"), SUBSCRIPTIONS("subscriptions", "Подписки")
+    ALL("all", "Все"), FRIENDS("friends", "Друзья"), SUBSCRIPTIONS("subscriptions", "Подписки"),
+    BREWERIES("breweries", "Пивоварни")
 }
 enum class SocialPage { FEED, SEARCH, FRIENDS, REQUESTS, BLOCKS, PROFILE, DETAIL, TASTE }
 data class SocialState(
@@ -169,6 +171,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             next = page.text("nextCursor")
         } while (rows.isNotEmpty() && remaining > 0 && next != null)
         val distinct = items.distinctBy { it.optString("id") }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         mutable.value = mutable.value.copy(items = distinct, next = next, feedSize = distinct.size)
     }
     fun invite() = task {

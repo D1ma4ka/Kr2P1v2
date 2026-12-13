@@ -39,7 +39,7 @@ export async function socialRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:bo
  for(const requests of [false,true])app.get<{Querystring:r.PageQuery}>(requests?'/v1/friend-requests':'/v1/friends',{schema:{...secure,querystring:s.object(requests?query:{...query,q:{type:'string',maxLength:80}},[]),response:{...s.errors,200:s.page(s.object(requests?{...person,...request}:{...person,avatarAssetId:nullableUuid}))}}},req=>r.connections(pool,req.userId,req.query,requests));
  app.get<{Querystring:r.PageQuery}>('/v1/feed',{schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(socialCheckin)}}},req=>r.feed(pool,req.userId,req.query));
  app.get<{Querystring:r.ActivityQuery}>('/v1/feed/activity',{
-  schema:{...secure,querystring:s.object({...query,scope:{type:'string',enum:['all','friends','subscriptions']}},[]),
+  schema:{...secure,querystring:s.object({...query,scope:{type:'string',enum:['all','friends','subscriptions','breweries']}},[]),
    response:{...s.errors,200:s.page(s.object({checkin:{anyOf:[socialCheckin,{type:'null'}]},
     publication:{anyOf:[publication,{type:'null'}]}}))}},
  },req=>r.activity(pool,req.userId,req.query,allowTest));

@@ -321,7 +321,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             ru.krapiva.app.home.HomeApp(model.api,state.profile!!,state.avatar,
                 { model.openDiary("new") },{ model.openDiary() },model::openOwnCheckin,model::openSocial,model::openFriends,
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.SETTINGS) },model::sessionExpired,
-                onScanner = model::openScanner, onNotifications = { model.openDiary("NOTIFICATIONS") },
+                onScanner = model::openScanner,
                 bottomBar = { navigation { it() } }, onPlaces = { model.openVenues() },
                 onCity = model::selectDiscoveryCity, discoveryCity = model.discoveryCity,
                 onVenue = { model.openVenues(it) }, onSubscriptions = { model.navigate(AccountScreen.SUBSCRIPTIONS) })
@@ -374,9 +374,9 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                     initialTarget = model.socialTargetId.takeIf { shortcut },
                     request = if (shortcut) model.socialRequest else 0,
                     initialPage = if (shortcut) model.socialPage else ru.krapiva.app.social.SocialPage.FEED,
-                    bottomBar = { navigation { it() } }, onCheckin = { model.openDiary("new") },
+                    bottomBar = { navigation { it() } },
                     onSettings = { model.navigate(AccountScreen.SETTINGS) }, onVenue = { model.openVenues(it) },
-                    onNotifications = { model.openDiary("NOTIFICATIONS") }, onInviteFriends = { invitationOpen = true },
+                    onInviteFriends = { invitationOpen = true },
                     onBrewery = model::openBrewery, feedTab = !shortcut,
                     onExitEntry = (model::returnFromSocial).takeIf { shortcut })
             }
@@ -572,10 +572,6 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 autofillManager?.cancel()
                 model.navigate(AccountScreen.FORGOT)
             }
-            Link("Подтвердить почту", enabled && AuthValidation.email(email)) {
-                autofillManager?.cancel()
-                model.mail(email, false)
-            }
         }
         AccountScreen.REGISTER -> {
             registrationError?.let { Text(it, color = MaterialTheme.colorScheme.error,
@@ -593,6 +589,10 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 colors = ButtonDefaults.buttonColors(containerColor = ClubTokens.Amber, contentColor = ClubTokens.OnAmber,
                     disabledContainerColor = Color(0xFF676B69), disabledContentColor = Color.White)) {
                 Text("Зарегистрироваться")
+            }
+            Link("Продолжить регистрацию по коду", enabled && AuthValidation.email(email)) {
+                autofillManager?.cancel()
+                model.mail(email, false)
             }
         }
         AccountScreen.VERIFY -> {
@@ -731,6 +731,8 @@ private fun visibilityLabel(value: String) = when(value) { "public" -> "Все �
     }
     OutlinedButton(openPetGuide, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Знакомство с питомцем") }
     Text("Конфиденциальность", style = MaterialTheme.typography.titleLarge)
+    OutlinedButton(model::openBlockedUsers, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = !state.busy && !state.offline) { Text("Заблокированные пользователи") }
     TrainingHint("privacy", "Настрой видимость профиля и отдельно выбери, кто видит новые записи дневника.")
     OutlinedButton({ model.navigate(AccountScreen.EDIT) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = !state.busy && !state.offline) { Text("Видимость профиля и фото") }
