@@ -1,3 +1,7 @@
+# P13.3 · Зафиксировать результаты проверки P13.3 и условия обновления · 13 декабря 2026
+
+Приложение f6a88b9, ARM64 v7. [Отчёт](docs/audits/P13_3_REPORT.md). Backend 100/100, Android JVM 58/58, lint без ошибок, Compose на двух ширинах и восстановление после 503 прошли. Для штатного обновления нужны прежняя подпись, для тайлов — ключ MapKit. Действующий сервер недоступен из среды, проверить импорт по docs/deployment/P13_3_PETS.md. Пройти проверки на телефоне и полный CI.
+
 # P13.3 · Выделить параллельную ARM64 сборку для проверки на Galaxy S9+ · 13 декабря 2026
 
 Staging versionCode 7, явное подписание вне Gradle. Для параллельной установки добавить -PkrapivaParallelTest=true -PkrapivaSplitApks=true к :app:assembleStaging. APK ru.krapiva.app.staging.p133 подписан отдельным закрытым QA-ключом вне Git. Проверены v2/v3, zipalign, ARM64, manifest, адрес в DEX и отсутствие ключа MapKit. Для обновления ru.krapiva.app.staging нужен исходный архив P13.2.
