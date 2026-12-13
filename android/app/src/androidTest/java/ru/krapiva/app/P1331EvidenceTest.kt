@@ -68,6 +68,15 @@ class P1331EvidenceTest {
             checkNotNull(root.state.value.profile) { "Isolated account login failed. Check the stand and adb reverse." }
         }
         check(root.state.value.profile?.optString("displayName")?.startsWith("Synthetic") == true)
+        val owner = checkNotNull(root.api.ownerId())
+        val later = runBlocking { root.api.localDocument(HANDLE_PROMPT, owner).optBoolean("dismissed") }
+        if (args.getString("expectDismissed") == "true") check(later)
+        if (!later && root.state.value.profile!!.isNull("handle")) {
+            waitFor("Твой никнейм")
+            tap("Позже")
+            compose.waitUntil(60_000) { compose.onAllNodesWithText("Твой никнейм").fetchSemanticsNodes().isEmpty() }
+            check(runBlocking { root.api.localDocument(HANDLE_PROMPT, owner).optBoolean("dismissed") })
+        }
         compose.runOnIdle {
             root.selectDiscoveryCity(DiscoveryCity("QA", Coordinates(55.7, 37.6)))
         }
@@ -75,6 +84,8 @@ class P1331EvidenceTest {
             compose.runOnIdle { root.openHome() }
             compose.waitForIdle()
             if (compose.onAllNodesWithText("Пропустить").fetchSemanticsNodes().isNotEmpty()) tap("Пропустить")
+            waitFor("Места рядом")
+            compose.onNodeWithText("Твой никнейм").assertDoesNotExist()
             shot("home")
             compose.runOnIdle { root.navigate(AccountScreen.PROFILE) }
             waitFor("Редактировать профиль")
@@ -82,6 +93,9 @@ class P1331EvidenceTest {
             shot("profile")
             compose.onNodeWithContentDescription("Мой QR-код").performClick()
             waitFor("Сканировать QR-код")
+            compose.waitUntil(60_000) {
+                compose.onAllNodesWithContentDescription("QR-код профиля KraPiva").fetchSemanticsNodes().isNotEmpty()
+            }
             shot("qr")
             compose.runOnIdle { root.openDiary("STATISTICS") }
             waitFor("Распределение оценок")
@@ -92,10 +106,11 @@ class P1331EvidenceTest {
         if (include("social")) {
             compose.runOnIdle { root.openFriends() }
             waitFor("Мои друзья")
-            compose.waitUntil(60_000) { compose.onAllNodes(hasText("Поиск") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            val peopleSearch = hasText("Поиск") and hasAnyAncestor(hasTestTag("social-filters"))
+            compose.waitUntil(60_000) { compose.onAllNodes(peopleSearch and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Обновить").assertExists()
             shot("friends")
-            tap("Поиск")
+            compose.onNode(peopleSearch).performClick()
             waitFor("Имя пользователя")
             shot("people")
             compose.runOnIdle { root.openFeedTab() }
@@ -109,16 +124,16 @@ class P1331EvidenceTest {
             tap("Фильтры")
             waitFor("Показать результаты")
             shot("catalog")
-            tap("Стили")
+            compose.onNode(hasText("Стили") and hasAnyAncestor(isDialog())).performClick()
             waitFor("Снять всё")
             shot("styles")
             tap("Снять всё")
             tap("Сохранить")
             waitFor("Ничего")
-            tap("Сортировка")
+            compose.onNode(hasText("Сортировка") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
             waitFor("Название А–Я")
             shot("sort")
-            tap("Назад")
+            compose.onNode(hasText("Назад") and hasAnyAncestor(isDialog())).performClick()
             tap("Закрыть")
         }
         if (include("menu")) {

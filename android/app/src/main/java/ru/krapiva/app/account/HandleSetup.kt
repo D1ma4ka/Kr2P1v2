@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable internal fun HandleEntry(state: AccountState, model: AccountViewModel) {
     var handle by rememberSaveable { mutableStateOf("") }
@@ -19,13 +21,48 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-/** A legacy account remains fully accessible through Later, including its existing drafts. */
+internal const val HANDLE_PROMPT = "handle-prompt-v1"
+
+/** Later hides the automatic prompt for this account. The profile retains HandleEntry. */
 @Composable internal fun HandleSetup(state: AccountState, model: AccountViewModel) {
-    val profile=state.profile ?: return
-    var dismissed by rememberSaveable(profile.getString("userId")) { mutableStateOf(false) }
-    if (!dismissed && (profile.isNull("handle") || profile.optString("handle").isBlank())) {
-        AlertDialog(onDismissRequest={dismissed=true},title={Text("Твой никнейм")},
-            text={Column(Modifier.verticalScroll(rememberScrollState())) {HandleEntry(state,model)}},confirmButton={},
-            dismissButton={TextButton({dismissed=true}){Text("Позже")}})
+    val profile = state.profile ?: return
+    if (!profile.isNull("handle") && profile.optString("handle").isNotBlank()) return
+    val owner = profile.getString("userId")
+    key(owner) {
+        var visible by remember { mutableStateOf(false) }
+        var saving by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(model.api) {
+            try {
+                visible = !model.api.localDocument(HANDLE_PROMPT, owner).optBoolean("dismissed")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed read must not turn a voluntary setup into a repeated prompt.
+            }
+        }
+        fun later() {
+            if (saving) return
+            saving = true
+            scope.launch {
+                try {
+                    model.api.editLocalDocument(HANDLE_PROMPT, owner) { it.put("dismissed", true) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Storage unavailable: keep the current session usable.
+                } finally {
+                    visible = false
+                    saving = false
+                }
+            }
+        }
+        if (visible) AlertDialog(
+            onDismissRequest = ::later,
+            title = { Text("Твой никнейм") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { HandleEntry(state, model) } },
+            confirmButton = {},
+            dismissButton = { TextButton(::later, enabled = !saving) { Text("Позже") } },
+        )
     }
 }
