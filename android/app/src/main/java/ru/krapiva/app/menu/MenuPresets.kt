@@ -109,7 +109,7 @@ internal class MenuPresetRepository(private val api: AccountApi, private val own
         val records = document.getJSONArray("records").objects().map { row ->
             SavedMenuFilter(
                 row.getString("id"), row.getString("name"), MenuFilter.decode(row.getJSONObject("filter")),
-                Instant.parse(row.getString("updatedAt")), row.getInt("version"), row.getBoolean("deleted"),
+                menuTimestamp(row.getString("updatedAt")), row.getInt("version"), row.getBoolean("deleted"),
             )
         }
         val recent = document.getJSONArray("recentIds")

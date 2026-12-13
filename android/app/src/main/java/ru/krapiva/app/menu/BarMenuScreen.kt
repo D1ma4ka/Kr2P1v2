@@ -136,9 +136,10 @@ internal fun BarMenuScreen(
         try {
             val loaded = if (nearby == null) {
                 val (body, cached) = api.catalogGet("v1/venues/$venueId/menu")
-                MenuLoad(BarMenu.read(body), cached)
+                withContext(Dispatchers.Default) { MenuLoad(BarMenu.read(body), cached) }
             } else {
-                val finds = FindMenu.read(api.json("v1/venues/$venueId/nearby-finds", "POST", nearby.request()))
+                val body = api.json("v1/venues/$venueId/nearby-finds", "POST", nearby.request())
+                val finds = withContext(Dispatchers.Default) { FindMenu.read(body) }
                 MenuLoad(finds.menu, false, finds)
             }
             if (session !== api.sessionIdentity()) return@LaunchedEffect

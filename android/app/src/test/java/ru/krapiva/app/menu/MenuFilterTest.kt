@@ -12,6 +12,12 @@ internal fun testPosition(
     rating, country, packaging, null, price?.let(::BigDecimal), currency, null, available, tried, publicAverageRating = rating)
 
 class MenuFilterTest {
+    @Test fun menuInstantsAcceptUtcAndPostgresOffsets() {
+        val utc = menuTimestamp("2026-12-13T20:14:11.887318Z")
+        assertEquals(utc, menuTimestamp("2026-12-13T23:14:11.887318+03:00"))
+        assertEquals(utc, menuTimestamp("2026-12-13T14:44:11.887318-05:30"))
+    }
+
     @Test fun priceVolumeAndFormatMustMatchTheSameServing() {
         val small = MenuServing("a", 250, "draft", BigDecimal("200"), "RUB", true)
         val large = MenuServing("b", 1000, "takeaway", BigDecimal("550"), "RUB", true)

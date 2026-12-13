@@ -102,6 +102,11 @@ class P1331EvidenceTest {
             shot("statistics")
             compose.onNodeWithText("Чекины по месяцам").performScrollTo()
             shot("styles-chart")
+            compose.onNodeWithText("Чекины по месяцам").performScrollTo()
+            compose.onAllNodesWithText("Пивоварни · уникальные позиции").fetchSemanticsNodes().firstOrNull()?.let {
+                compose.onNodeWithText("Пивоварни · уникальные позиции").performScrollTo()
+                shot("months")
+            }
         }
         if (include("social")) {
             compose.runOnIdle { root.openFriends() }
@@ -113,6 +118,8 @@ class P1331EvidenceTest {
             compose.onNode(peopleSearch).performClick()
             waitFor("Имя пользователя")
             shot("people")
+            compose.onNode(hasSetTextAction()).performClick().performTextInput("Syn")
+            shot("people-input")
             compose.runOnIdle { root.openFeedTab() }
             waitFor("Лента KraPiva")
             waitFor("Пивоварни")
@@ -126,6 +133,7 @@ class P1331EvidenceTest {
             shot("catalog")
             compose.onNode(hasText("Стили") and hasAnyAncestor(isDialog())).performClick()
             waitFor("Снять всё")
+            waitFor("Позиций · 51")
             shot("styles")
             tap("Снять всё")
             tap("Сохранить")

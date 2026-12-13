@@ -33,7 +33,7 @@ internal fun readAdvisorCheckins(response: org.json.JSONObject): List<AdvisorChe
     response.getJSONArray("items").objects().map { row ->
         AdvisorCheckin(
             row.getString("id"), row.getString("positionId"), row.getString("breweryId"), row.text("styleId"),
-            Instant.parse(row.getString("occurredAt")),
+            menuTimestamp(row.getString("occurredAt")),
             if (row.isNull("ratingQuarters")) null else row.getInt("ratingQuarters"), row.getBoolean("firstForPosition"),
         )
     }

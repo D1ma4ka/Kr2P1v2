@@ -210,7 +210,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
     var rows by remember(kind) { mutableStateOf(emptyList<JSONObject>()) }
     var next by remember(kind) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var pageRequest by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     suspend fun load(cursor: String?) {
@@ -239,6 +239,8 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
             load(pageRequest)
             return@LaunchedEffect
         }
+        loading = true
+        error = false
         rows = emptyList()
         next = null
         if (!countries && query.isNotBlank()) delay(250)

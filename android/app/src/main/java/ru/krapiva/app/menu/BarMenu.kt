@@ -6,6 +6,10 @@ import ru.krapiva.app.diary.objects
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
+import java.time.OffsetDateTime
+
+// Instant.parse on older Android only accepts UTC with Z. PostgreSQL also emits offsets.
+internal fun menuTimestamp(value: String): Instant = OffsetDateTime.parse(value).toInstant()
 
 internal data class MenuServing(
     val offerId: String, val volumeMl: Int?, val servingFormat: String?,
@@ -60,7 +64,7 @@ internal data class BarMenu(
     companion object {
         fun read(response: JSONObject): BarMenu? = response.optJSONObject("menu")?.let { menu ->
             BarMenu(
-                Instant.parse(menu.getString("updatedAt")),
+                menuTimestamp(menu.getString("updatedAt")),
                 menu.getString("source"),
                 menu.getJSONArray("sections").objects().associate { it.getString("id") to it.getString("name") },
                 menu.getJSONArray("items").objects().map { row ->
