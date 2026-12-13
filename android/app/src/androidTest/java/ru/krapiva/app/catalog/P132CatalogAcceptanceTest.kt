@@ -53,6 +53,7 @@ class P132CatalogAcceptanceTest {
         tap("Мои фильтры")
         tap("Сохранить текущий фильтр")
         compose.onNode(hasText("Название") and hasSetTextAction()).performTextReplacement(savedName)
+        tap("Включить текст запроса")
         tap("Сохранить")
         compose.waitUntil(20_000) { compose.onAllNodesWithText(savedName).fetchSemanticsNodes().isNotEmpty() }
         val saved = runBlocking {
@@ -85,7 +86,8 @@ class P132CatalogAcceptanceTest {
         tap(collection)
         compose.waitUntil(20_000) { compose.onAllNodesWithText("$collection · добавлено").fetchSemanticsNodes().isNotEmpty() }
         tap("Готово")
-        compose.onNodeWithTag("nav-COLLECTION").performClick()
+        compose.onNodeWithTag("nav-PROFILE").performClick()
+        tap("Моё пиво")
         compose.waitUntil(20_000) { account.state.value.screen == AccountScreen.DIARY }
         tap("Списки")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Подборки"))

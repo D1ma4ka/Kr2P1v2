@@ -48,6 +48,15 @@ data class CatalogFilters(val q: String = "", val sort: String = "newest", val b
         )
     }
 }
+data class CatalogGroup(
+    val rows: List<JSONObject> = emptyList(),
+    val next: String? = null,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val offline: Boolean = false,
+    val total: Int? = null,
+)
+
 data class CatalogState(val page: CatalogPage = CatalogPage.POSITIONS, val items: List<JSONObject> = emptyList(),
     val next: String? = null, val detail: JSONObject? = null, val filters: CatalogFilters = CatalogFilters(),
     val busy: Boolean = false, val offline: Boolean = false, val error: String? = null, val notice: String? = null,
@@ -55,7 +64,7 @@ data class CatalogState(val page: CatalogPage = CatalogPage.POSITIONS, val items
     val code: String = "", val lookupState: String? = null, val lookupSource: String? = null,
     val pickerQuery: String = "", val proposal: JSONObject? = null, val refreshOnBack: Boolean = false, val appliedFilters: CatalogFilters = filters, val appliedPickerQuery: String = pickerQuery,
     val searching: Boolean = false, val resultsLoaded: Boolean = false,
-    val cardSummaryRevision: Long = -1, val cardSummaryLoadedAt: Long = 0L)
+    val groups: Map<CatalogPage, CatalogGroup> = emptyMap(), val cardSummaryRevision: Long = -1, val cardSummaryLoadedAt: Long = 0L)
 class CatalogViewModel(val repository: CatalogRepository, private val upload: suspend (Uri) -> String,
     private val expired: () -> Unit, standalone: Boolean = false, initialFilters: CatalogFilters? = null) : ViewModel() {
     private val mutable = MutableStateFlow(CatalogState(page = if (standalone) CatalogPage.POSITION else CatalogPage.POSITIONS, busy = !standalone))
@@ -122,10 +131,64 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         mutable.value = mutable.value.copy(busy = false, searching = false)
     }
 
+    private val groupJobs = mutableMapOf<CatalogPage, Job>()
+
+    private fun stopGroups() {
+        groupJobs.values.forEach { it.cancel() }
+        groupJobs.clear()
+    }
+
+    // Only the free text is shared with non-beer endpoints.
+    fun loadGroup(page: CatalogPage) {
+        val endpoint = when (page) {
+            CatalogPage.BREWERIES -> "breweries"
+            CatalogPage.VENUES -> "venues"
+            else -> return
+        }
+        val state = mutable.value
+        val query = state.filters.q
+        if (state.page != CatalogPage.POSITIONS || query.isBlank() || groupJobs[page]?.isActive == true) return
+        val previous = state.groups[page] ?: CatalogGroup()
+        val path = "v1/$endpoint?q=${Uri.encode(query)}&limit=20" +
+            (previous.next?.let { "&cursor=${Uri.encode(it)}" } ?: "")
+        val login = repository.sessionIdentity()
+        fun publish(group: CatalogGroup) {
+            val current = mutable.value
+            if (current.page == CatalogPage.POSITIONS && current.filters.q == query &&
+                login === repository.sessionIdentity()) {
+                mutable.value = current.copy(groups = current.groups + (page to group))
+            }
+        }
+        publish(previous.copy(loading = true, failed = false))
+        groupJobs[page] = viewModelScope.launch {
+            try {
+                val (response, cached) = repository.read(path)
+                currentCoroutineContext().ensureActive()
+                val items = response.getJSONArray("items")
+                val rows = (0 until items.length()).map(items::getJSONObject)
+                publish(CatalogGroup((previous.rows + rows).distinctBy { it.getString("id") },
+                    response.text("nextCursor"), offline = cached || previous.offline,
+                    total = response.text("total")?.toIntOrNull() ?: previous.total))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                currentCoroutineContext().ensureActive()
+                if (e is ApiFailure && e.status == 401) expired()
+                publish(previous.copy(loading = false, failed = true))
+            }
+        }
+    }
+
     private fun scheduleSearch(debounce: Boolean = false) {
         cancelSearch()
         if (mutable.value.busy) return
         mutable.value = mutable.value.copy(busy = true, searching = true, error = null, notice = null)
+        stopGroups()
+        if (mutable.value.page == CatalogPage.POSITIONS) {
+            val current = mutable.value
+            mutable.value = current.copy(groups = emptyMap(),
+                items = if (current.filters == current.appliedFilters) current.items else emptyList(),
+                next = null)
+        }
         searchDelayPending = debounce
         searchJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -135,6 +198,8 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
                     delay(if (positions) positionSearchDebounceMillis else pickerSearchDebounceMillis)
                 }
                 searchDelayPending = false
+                loadGroup(CatalogPage.BREWERIES)
+                loadGroup(CatalogPage.VENUES)
                 load(more = false)
             } catch (error: Exception) {
                 fail(error)
@@ -147,12 +212,13 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         }
         searchJob?.start()
     }
-    private fun enter(next: CatalogState) { if (history.size >= 32) history.removeFirst(); history.addLast(mutable.value.copy(busy = false, error = null)); mutable.value = next }
+    private fun enter(next: CatalogState) { stopGroups(); if (history.size >= 32) history.removeFirst(); history.addLast(mutable.value.copy(busy = false, error = null)); mutable.value = next }
     fun back(refreshResults: Boolean = true): Boolean {
         cancelSearch()
         if (mutable.value.busy) return true
         val old = history.removeLastOrNull() ?: return false
         mutable.value = old.copy(queries=mutable.value.queries,recent=mutable.value.recent,refreshOnBack=false)
+        old.groups.filterValues { it.loading }.keys.forEach(::loadGroup)
         if (refreshResults && (old.refreshOnBack ||
             old.page in searchablePages && (!old.resultsLoaded || old.appliedFilters != old.filters || old.appliedPickerQuery != old.pickerQuery))) refresh()
         return true
@@ -180,7 +246,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
         else enter(next)
         if (page in searchSections || page in setOf(CatalogPage.STYLES, CatalogPage.PROPOSALS)) refresh()
     }
-    fun filters(value: CatalogFilters) { if (!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
+    fun filters(value: CatalogFilters) { cancelSearch(); if (!mutable.value.busy) mutable.value = mutable.value.copy(filters = value) }
     fun searchQuery(value: String) {
         val current = mutable.value
         val query = value.take(120)
@@ -217,6 +283,19 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     fun refresh(more: Boolean = false) {
         if (!more && mutable.value.page in searchablePages) {
             scheduleSearch()
+        } else if (more && mutable.value.page == CatalogPage.POSITIONS && !mutable.value.busy) {
+            mutable.value = mutable.value.copy(busy = true, searching = true, error = null)
+            searchJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                try { load(true) }
+                catch (e: Exception) { fail(e) }
+                finally {
+                    if (searchJob === coroutineContext[Job]) {
+                        searchJob = null
+                        mutable.value = mutable.value.copy(busy = false, searching = false)
+                    }
+                }
+            }
+            searchJob?.start()
         } else task { load(more) }
     }
     private suspend fun load(more: Boolean, recordQuery: Boolean = true) {
@@ -281,6 +360,10 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
                 }
             }
         }
+    }
+    fun openBrewery(id: String) {
+        cancelSearch()
+        detail(id, brewery = true)
     }
     fun retryStandalone() { standaloneId?.let { detail(it, brewery = standaloneBrewery, standalone = true) } }
     fun detail(id: String, brewery: Boolean = false, standalone: Boolean = false) = task {

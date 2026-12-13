@@ -1,6 +1,10 @@
 package ru.krapiva.app.catalog
 
 import android.net.Uri
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,9 +28,6 @@ import java.util.UUID
 @Composable
 internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, api: AccountApi, onSearch: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var facet by rememberSaveable { mutableStateOf<String?>(null) }
-    val filters = state.filters
-    val enabled = !state.busy
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onSearch, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !state.busy || state.searching) {
             Text("Найти")
@@ -35,7 +36,52 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
             Text(if (expanded) "Скрыть фильтры" else "Фильтры")
         }
     }
-    if (expanded) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (expanded) CatalogFilterDialog(state.filters, api, state.page == CatalogPage.WISHLIST, { expanded = false }) {
+        expanded = false
+        model.filters(it)
+        onSearch()
+    }
+}
+
+internal fun CatalogFilters.forPreset(includeQuery: Boolean) = if (includeQuery) this else
+    copy(q = "", sort = if (sort == "relevance") "newest" else sort)
+
+internal fun CatalogFilters.validRanges(): Boolean {
+    fun valid(value: String, max: Int) = value.isEmpty() ||
+        (value.matches(Regex("[0-9]{1,3}([.][0-9]{1,2})?")) && value.toDouble() <= max &&
+            (value.substringBefore('.').length <= max.toString().length))
+    return valid(abvMin, 100) && valid(abvMax, 100) &&
+        (abvMin.isEmpty() || abvMax.isEmpty() || abvMin.toDouble() <= abvMax.toDouble()) &&
+        valid(ratingMin, 5) && valid(personalRatingMin, 5)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishlist: Boolean,
+    dismiss: () -> Unit, apply: (CatalogFilters) -> Unit) {
+    var draft by rememberSaveable { mutableStateOf(initial.toJson().toString()) }
+    val filters = remember(draft) { CatalogFilters.read(JSONObject(draft)) }
+    fun update(next: CatalogFilters) { draft = next.toJson().toString() }
+    var facet by rememberSaveable { mutableStateOf<String?>(null) }
+    val enabled = true
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      Surface(Modifier.fillMaxSize()) {
+       Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Фильтры пива", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            OutlinedButton(dismiss) { Text("Отмена") }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val labels = mapOf("country" to "Страна", "ratingMin" to "Оценка от", "personalRatingMin" to "Моя от",
+                "abvMin" to "ABV от", "abvMax" to "ABV до", "packaging" to "Подача", "tried" to "Пробовал", "wishlist" to "Хочу")
+            val values = filters.toJson()
+            for ((key, title) in labels) {
+                val value = values.text(key) ?: continue
+                val label = when (value) { "yes" -> "да"; "no" -> "нет"; else -> servingLabels[value] ?: value }
+                InputChip(true, { values.remove(key); update(CatalogFilters.read(values)) }, { Text("$title · $label ×") })
+            }
+        }
         val selectedStyles = filters.styleIds + listOf(filters.styleId).filter(String::isNotBlank)
         val selectedBreweries = filters.breweryIds + listOf(filters.breweryId).filter(String::isNotBlank)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -45,7 +91,7 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
         facet?.let { kind ->
             val styles = kind == "styles"
             CatalogFacetPicker(api, kind, if (styles) selectedStyles else selectedBreweries, { facet = null }) { ids ->
-                model.filters(if (styles) filters.copy(styleIds = ids, styleId = "", styleLabel = "")
+                update(if (styles) filters.copy(styleIds = ids, styleId = "", styleLabel = "")
                     else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = ""))
                 facet = null
             }
@@ -54,35 +100,41 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("newest" to "Новые", "name" to "Название", "abv" to "Крепость", "rating" to "Рейтинг",
                 "popular" to "Популярность", "relevance" to "Релевантность").forEach { (key, label) ->
-                FilterChip(filters.sort == key, { model.filters(filters.copy(sort = key)) }, label = { Text(label) },
+                FilterChip(filters.sort == key, { update(filters.copy(sort = key)) }, label = { Text(label) },
                     enabled = enabled && (key != "relevance" || filters.q.isNotBlank()))
             }
         }
         Text("Формат подачи", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             servingLabels.entries.take(3).forEach { (key, label) ->
-                FilterChip(filters.packaging == key, { model.filters(filters.copy(packaging = key.takeUnless { filters.packaging == key }.orEmpty())) },
+                FilterChip(filters.packaging == key, { update(filters.copy(packaging = key.takeUnless { filters.packaging == key }.orEmpty())) },
                     label = { Text(label) }, enabled = enabled)
             }
         }
-        CatalogInput("Страна пивоварни", filters.country, enabled) { model.filters(filters.copy(country = it.take(100))) }
+        CatalogInput("Страна пивоварни", filters.country, enabled) { update(filters.copy(country = it.take(100))) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { model.filters(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
-            Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { model.filters(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
+            Column(Modifier.weight(1f)) { CatalogInput("Крепость от, %", filters.abvMin, enabled) { update(filters.copy(abvMin = it.replace(',', '.').take(6))) } }
+            Column(Modifier.weight(1f)) { CatalogInput("Крепость до, %", filters.abvMax, enabled) { update(filters.copy(abvMax = it.replace(',', '.').take(6))) } }
         }
-        CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { model.filters(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
-        CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { model.filters(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
+        CatalogInput("Средняя оценка от", filters.ratingMin, enabled) { update(filters.copy(ratingMin = it.replace(',', '.').take(4))) }
+        CatalogInput("Моя оценка от", filters.personalRatingMin, enabled) { update(filters.copy(personalRatingMin = it.replace(',', '.').take(4))) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("yes" to "Попробовано", "no" to "Не пробовал").forEach { (key, label) ->
-                FilterChip(filters.tried == key, { model.filters(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
+                FilterChip(filters.tried == key, { update(filters.copy(tried = key.takeUnless { filters.tried == key }.orEmpty())) },
                     label = { Text(label) }, enabled = enabled)
             }
-            if (state.page != CatalogPage.WISHLIST) FilterChip(filters.wishlist == "yes", {
-                model.filters(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
+            if (!wishlist) FilterChip(filters.wishlist == "yes", {
+                update(filters.copy(wishlist = if (filters.wishlist == "yes") "" else "yes"))
             }, label = { Text("В списке желаний") }, enabled = enabled)
         }
-        CatalogAction("Применить фильтры", enabled) { expanded = false; model.refresh() }
-        TextButton(model::resetFilters, enabled = enabled) { Text("Сбросить фильтры") }
+        if (!filters.validRanges()) Text("Проверьте крепость (0–100%) и оценки (0–5).", color = MaterialTheme.colorScheme.error)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ update(CatalogFilters(q = initial.q)) }, Modifier.weight(1f)) { Text("Сбросить") }
+            Button({ apply(filters) }, Modifier.weight(1.4f), enabled = filters.validRanges()) { Text("Применить фильтры") }
+        }
+       }
+      }
     }
 }
 
@@ -100,8 +152,10 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, initial: Set<Strin
         loading = true
         error = false
         try {
+            val pathQuery = query
             val path = "v1/$kind?q=${Uri.encode(query.trim())}&limit=50" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
-            val data = api.catalogGet(path).first
+            val data = api.catalogGet(path, cancellableRead = true).first
+            if (pathQuery != query) return
             rows = ((if (cursor == null) emptyList() else rows) + data.getJSONArray("items").objects()).distinctBy { it.getString("id") }
             next = data.text("nextCursor")
         } catch (e: Exception) {
@@ -155,7 +209,12 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
     var expanded by rememberSaveable { mutableStateOf(false) }
     var presets by remember(api) { mutableStateOf(emptyList<JSONObject>()) }
     var ideas by remember(api) { mutableStateOf<JSONObject?>(null) }
-    var edit by remember { mutableStateOf<JSONObject?>(null) }
+    var candidate by rememberSaveable { mutableStateOf("") }
+    var review by rememberSaveable { mutableStateOf(false) }
+    var includeQuery by rememberSaveable { mutableStateOf(false) }
+    var editingConditions by rememberSaveable { mutableStateOf(false) }
+    var version by rememberSaveable { mutableIntStateOf(-1) }
+    var advisor by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var replace by rememberSaveable { mutableStateOf(false) }
     var id by rememberSaveable { mutableStateOf("") }
@@ -177,18 +236,26 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
         } finally { busy = false }
     }
     LaunchedEffect(expanded, offline) { if (expanded && !offline) run { load() } }
-    fun begin(value: JSONObject?, update: Boolean) {
+    fun begin(value: JSONObject?, update: Boolean, copy: Boolean = false) {
         id = value?.getString("id") ?: UUID.randomUUID().toString()
         name = value?.getString("name").orEmpty()
-        edit = value
+        version = value?.getInt("version") ?: -1
+        candidate = (value?.getJSONObject("filters") ?: filters.toJson()).toString()
+        includeQuery = value != null && !value.getJSONObject("filters").text("q").isNullOrBlank()
+        if (copy) {
+            id = UUID.randomUUID().toString()
+            name = name.take(72) + " · копия"
+            version = -1
+        }
         replace = update
         editing = true
     }
-    TextButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть мои фильтры" else "Мои фильтры") }
+    OutlinedButton({ expanded = !expanded }) { Text(if (expanded) "Скрыть мои фильтры" else "Мои фильтры") }
     if (!expanded) return
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton({ scope.launch { run { load() } } }) { Text("Повторить") } }
     OutlinedButton({ begin(null, true) }, enabled = !busy && !offline && !pageBusy) { Text("Сохранить текущий фильтр") }
+    FilledTonalButton({ advisor = !advisor }, enabled = !busy && !offline) { Text("Подобрать под мой вкус") }
     presets.forEach { value ->
         var menu by remember(value.getString("id")) { mutableStateOf(false) }
         ListItem(
@@ -196,32 +263,52 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
             modifier = Modifier.clickable(enabled = !pageBusy) { apply(CatalogFilters.read(value.getJSONObject("filters"))) },
             trailingContent = {
                 Box {
-                    TextButton({ menu = true }, enabled = !busy && !offline) { Text("Ещё") }
+                    OutlinedButton({ menu = true }, enabled = !busy && !offline) { Text("Изменить") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Переименовать") }, { menu = false; begin(value, false) })
-                        DropdownMenuItem({ Text("Заменить текущими фильтрами") }, { menu = false; begin(value, true) })
+                        DropdownMenuItem({ Text("Изменить условия") }, { menu = false; begin(value, true); editingConditions = true })
+                        DropdownMenuItem({ Text("Создать копию") }, { menu = false; begin(value, true, copy = true) })
                         DropdownMenuItem({ Text("Удалить") }, { menu = false; delete = value })
                     }
                 }
             },
         )
     }
-    ideas?.let { data ->
+    if (advisor) ideas?.let { data ->
         Text(if (data.getBoolean("personalized")) "На основе ваших интересов" else "Стартовые фильтры", style = MaterialTheme.typography.titleMedium)
         data.getJSONArray("items").objects().forEach { idea ->
             ListItem(
                 headlineContent = { Text(idea.getString("title")) }, supportingContent = { Text(idea.getString("reason")) },
-                modifier = Modifier.clickable(enabled = !pageBusy) { apply(CatalogFilters.read(idea.getJSONObject("filters"))) },
+                modifier = Modifier.clickable(enabled = !pageBusy) { candidate = idea.getJSONObject("filters").toString(); review = true },
             )
         }
     }
-    if (editing) AlertDialog(onDismissRequest = { if (!busy) editing = false }, title = { Text("Название фильтра") }, text = {
-        CatalogInput("Название", name, !busy) { name = it.take(80) }
+    if (review || editingConditions) CatalogFilterDialog(CatalogFilters.read(JSONObject(candidate)), api, false, {
+        if (editingConditions) editing = false
+        review = false
+        editingConditions = false
+    }) {
+        if (review) apply(it) else candidate = it.toJson().toString()
+        review = false
+        editingConditions = false
+    }
+    if (editing && !editingConditions) AlertDialog(onDismissRequest = { if (!busy) editing = false }, title = { Text("Название фильтра") }, text = {
+        Column {
+            CatalogInput("Название", name, !busy) { name = it.take(80) }
+            if (replace && JSONObject(candidate).text("q") != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(includeQuery, { includeQuery = it }, enabled = !busy)
+                    Text("Включить текст запроса", Modifier.clickable(enabled = !busy) { includeQuery = !includeQuery })
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
     }, confirmButton = {
         TextButton({ scope.launch { run {
-            val prior = edit ?: presets.find { it.getString("id") == id }
-            val data = JSONObject().put("name", name.trim()).put("filters", if (replace || prior == null) filters.toJson() else prior.getJSONObject("filters"))
-            prior?.let { data.put("version", it.getInt("version")) }
+            val conditions = if (replace) CatalogFilters.read(JSONObject(candidate)).forPreset(includeQuery).toJson()
+                else JSONObject(candidate)
+            val data = JSONObject().put("name", name.trim()).put("filters", conditions)
+            if (version >= 0) data.put("version", version)
             api.json("v1/me/catalog-filters/$id", "PUT", data)
             editing = false
             load()

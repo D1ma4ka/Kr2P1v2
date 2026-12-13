@@ -31,7 +31,7 @@ internal fun MenuPresetControls(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton({ themes = true }) { Text("Готовые подборки") }
         OutlinedButton({ manage = true }, enabled = book != null) { Text("Мои фильтры") }
-        TextButton({ nameRequest = NameRequest(NameAction.CREATE) }, enabled = book != null && !busy) {
+        FilledTonalButton({ nameRequest = NameRequest(NameAction.CREATE) }, enabled = book != null && !busy) {
             Text("Сохранить фильтр")
         }
     }
@@ -70,7 +70,7 @@ internal fun MenuPresetControls(
                     TextButton({
                         manage = false
                         editFilter(preset)
-                    }, enabled = !busy) { Text("Условия") }
+                    }, enabled = !busy) { Text("Изменить") }
                     TextButton({
                         manage = false
                         nameRequest = NameRequest(NameAction.RENAME, preset.id, preset.name)
@@ -78,7 +78,7 @@ internal fun MenuPresetControls(
                     TextButton({
                         manage = false
                         nameRequest = NameRequest(NameAction.COPY, preset.id, (preset.name.take(72) + " · копия"))
-                    }, enabled = !busy) { Text("Дублировать") }
+                    }, enabled = !busy) { Text("Создать копию") }
                     TextButton({ change { it.selectDefault(preset.id) } }, enabled = !busy) {
                         Text(if (preset.id == book.defaultId) "Убрать по умолчанию" else "По умолчанию")
                     }
@@ -88,13 +88,14 @@ internal fun MenuPresetControls(
         }
     }
     nameRequest?.let { request ->
-        PresetNameDialog(request, { nameRequest = null }) { name ->
+        var includeQuery by remember(request) { mutableStateOf(false) }
+        PresetNameDialog(request, current.query.isNotBlank(), includeQuery, { includeQuery = it }, { nameRequest = null }) { name ->
             nameRequest = null
             val now = Instant.now()
             val newId = newMenuFilterId()
             change {
                 when (request.action) {
-                    NameAction.CREATE -> it.save(newId, name, current, now)
+                    NameAction.CREATE -> it.save(newId, name, if (includeQuery) current else current.copy(query = ""), now)
                     NameAction.RENAME -> it.rename(requireNotNull(request.id), name, now)
                     NameAction.COPY -> it.duplicate(requireNotNull(request.id), newId, name, now)
                 }
@@ -130,7 +131,7 @@ private fun MenuPresetDialog(title: String, dismiss: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun PresetNameDialog(request: NameRequest, dismiss: () -> Unit, confirm: (String) -> Unit) {
+private fun PresetNameDialog(request: NameRequest, hasQuery: Boolean, include: Boolean, toggle: (Boolean) -> Unit, dismiss: () -> Unit, confirm: (String) -> Unit) {
     var title by remember(request) { mutableStateOf(request.name) }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -139,7 +140,15 @@ private fun PresetNameDialog(request: NameRequest, dismiss: () -> Unit, confirm:
             NameAction.RENAME -> "Переименовать фильтр"
             NameAction.COPY -> "Дублировать фильтр"
         }) },
-        text = { OutlinedTextField(title, { title = it.take(80) }, label = { Text("Название") }, singleLine = true) },
+        text = {
+            Column {
+                OutlinedTextField(title, { title = it.take(80) }, label = { Text("Название") }, singleLine = true)
+                if (request.action == NameAction.CREATE && hasQuery) Row {
+                    Checkbox(include, toggle)
+                    Text("Включить текст запроса")
+                }
+            }
+        },
         dismissButton = { TextButton(dismiss) { Text("Отмена") } },
         confirmButton = { TextButton({ confirm(title) }, enabled = title.isNotBlank()) { Text("Сохранить") } },
     )

@@ -80,16 +80,6 @@ fun CatalogApp(api: AccountApi, userId: String, upload: suspend (Uri) -> String,
                 onBack = back.takeIf { standalonePosition || state.page !in searchSections },
                 backEnabled = !state.busy || state.searching,
             )
-            if (state.page in searchSections) {
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("Пиво", "Пивоварни", "Заведения", "Список желаний").zip(searchSections).forEach { (label, page) ->
-                        FilterChip(state.page == page, { model.browse(page) }, label = { Text(label) }, enabled = !state.busy || state.searching)
-                    }
-                }
-            }
             if (state.page == CatalogPage.POSITIONS && firstComparisonName != null) {
                 ListItem(
                     headlineContent = { Text("Открой карточку второй упаковки") },
@@ -153,7 +143,19 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
         focus.clearFocus()
     }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().testTag("catalog-results"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val grouped = state.page == CatalogPage.POSITIONS && state.filters.q.isNotBlank()
+    var allBreweries by rememberSaveable(state.filters.q) { mutableStateOf(false) }
+    var allVenues by rememberSaveable(state.filters.q) { mutableStateOf(false) }
+    var allBeer by rememberSaveable(state.filters.q) { mutableStateOf(false) }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    var lastQuery by rememberSaveable { mutableStateOf(state.filters.q) }
+    LaunchedEffect(state.filters.q) {
+        if (lastQuery != state.filters.q) {
+            lastQuery = state.filters.q
+            scroll.scrollToItem(0)
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("catalog-results"), state = scroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(state.page !in searchSections) CatalogTitle(when (state.page) { CatalogPage.BREWERIES -> "Пивоварни"; CatalogPage.STYLES -> "Выбрать стиль"; CatalogPage.PROPOSALS -> "Мои предложения"; else -> "Каталог пива" })
@@ -245,6 +247,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                     CatalogAction("Найти", !state.busy || state.searching) { search() }
                 }
                 if (state.page == CatalogPage.PROPOSALS) TextButton({ model.refresh() }, enabled = !state.busy) { Text("Обновить") }
+                if (grouped) Text("Пиво", style = MaterialTheme.typography.titleLarge)
                 if (state.items.isEmpty() && !state.busy) {
                     val emptyMessage = when {
                         state.error != null -> "Список не загружен. Повторите запрос."
@@ -259,7 +262,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 }
             }
         }
-        items(state.items, key = { it.getString("id") }) { item ->
+        items(if (grouped && !allBeer) state.items.take(3) else state.items, key = { it.getString("id") }) { item ->
             when (state.page) {
                 CatalogPage.POSITIONS, CatalogPage.WISHLIST -> {
                     // A returning row with an older snapshot reads its current controls again.
@@ -320,7 +323,43 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                 }
             }
         }
-        if (state.next != null && state.appliedFilters == state.filters && state.appliedPickerQuery == state.pickerQuery) item { CatalogAction("Загрузить ещё", !state.busy) { model.refresh(true) } }
+        if (grouped && !allBeer && state.items.size > 3) item {
+            OutlinedButton({ allBeer = true }) { Text("Показать все · пиво") }
+        } else if (state.next != null && state.appliedFilters == state.filters && state.appliedPickerQuery == state.pickerQuery) {
+            item { CatalogAction("Загрузить ещё", !state.busy) { model.refresh(true) } }
+        }
+        if (grouped) {
+            for ((page, title) in listOf(CatalogPage.BREWERIES to "Пивоварни", CatalogPage.VENUES to "Заведения")) {
+                val group = state.groups[page] ?: CatalogGroup(loading = true)
+                item(key = "section-$page") {
+                    Text(title + (group.total?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleLarge)
+                    if (group.offline) Text("Сохранённая копия")
+                }
+                val expanded = if (page == CatalogPage.BREWERIES) allBreweries else allVenues
+                items(if (expanded) group.rows else group.rows.take(3), key = { "$page-${it.getString("id")}" }) { entry ->
+                    ListItem(
+                        headlineContent = { Text(entry.getString("name")) },
+                        supportingContent = { Text(listOfNotNull(entry.text("country"), entry.text("city"), entry.text("address")).joinToString(" · ")) },
+                        trailingContent = { ClubGlyph(ClubIcon.CHEVRON) },
+                        modifier = Modifier.clickable {
+                            val id = entry.getString("id")
+                            if (page == CatalogPage.BREWERIES) model.openBrewery(id) else onVenue(id)
+                        },
+                    )
+                }
+                item(key = "more-$page") {
+                    when {
+                        group.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        group.failed -> OutlinedButton({ model.loadGroup(page) }) { Text("Не удалось загрузить · повторить") }
+                        group.rows.isEmpty() -> Text("Ничего не найдено")
+                        !expanded && group.rows.size > 3 -> OutlinedButton({
+                            if (page == CatalogPage.BREWERIES) allBreweries = true else allVenues = true
+                        }) { Text("Показать все · ${title.lowercase()}") }
+                        group.next != null -> OutlinedButton({ model.loadGroup(page) }) { Text("Загрузить ещё") }
+                    }
+                }
+            }
+        }
     }
 }
 @Composable internal fun CatalogImage(data: JSONObject, repository: CatalogRepository, offline: Boolean, large: Boolean = false) {
