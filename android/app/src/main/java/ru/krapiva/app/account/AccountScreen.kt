@@ -296,7 +296,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 savedScreens.SaveableStateProvider("places-$userId") {
                     ru.krapiva.app.places.PlacesApp(model.api,userId,model.placesRequest,model.venueId,{model.navigate(model.placesReturn)},model::checkinAt,model::sessionExpired,
                         chooseCityOnEntry = model.chooseCityOnPlacesEntry, onDiscoveryCity = model::selectDiscoveryCity,
-                        initialCity = model.discoveryCity?.let { city ->
+                        initialArea = model.initialArea, initialCity = model.discoveryCity?.let { city ->
                             JSONObject().put("city", city.name).put("latitude", city.center?.latitude).put("longitude", city.center?.longitude)
                         },
                         openMenuPosition = model::openMenuPosition, onMenuCheckin = model::checkinFromMenu, uploadCorrection = model::upload) { navigation { it() } }
@@ -322,7 +322,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 { model.openDiary("new") },{ model.openDiary() },model::openOwnCheckin,model::openSocial,model::openFriends,
                 { model.navigate(AccountScreen.PROFILE) },{ model.navigate(AccountScreen.SETTINGS) },model::sessionExpired,
                 onScanner = model::openScanner,
-                bottomBar = { navigation { it() } }, onPlaces = { model.openVenues() },
+                bottomBar = { navigation { it() } }, onPlaces = model::openDiscoveryArea,
                 onCity = model::selectDiscoveryCity, discoveryCity = model.discoveryCity,
                 onVenue = { model.openVenues(it) }, onSubscriptions = { model.navigate(AccountScreen.SUBSCRIPTIONS) })
             }

@@ -75,6 +75,7 @@ private class VenueOverlay(
     private val amber = Color.rgb(255, 182, 60)
     private val venues = map.mapObjects.addClusterizedPlacemarkCollection(WeakReference(this))
     private val device = map.mapObjects.addCollection()
+    private var highlighted: String? = null
     private var rows: List<JSONObject>? = null
     private var devicePoint: Coordinates? = null
     private var command: Int? = null
@@ -98,11 +99,14 @@ private class VenueOverlay(
     }
 
     fun render(state: PlacesState) {
-        if (rows !== state.points) {
+        val selected = state.selected?.optString("id")
+        if (rows !== state.points || highlighted != selected) {
+            highlighted = selected
             rows = state.points
             venues.clear()
             for (row in state.points) {
-                val color = when (row.optString("type")) {
+                if (row.isNull("latitude") || row.isNull("longitude")) continue
+                val color = if (row.optString("id") == selected) Color.rgb(215, 72, 47) else when (row.optString("type")) {
                     "brewery" -> Color.rgb(174, 145, 210)
                     "beer_shop" -> Color.rgb(134, 186, 164)
                     else -> amber

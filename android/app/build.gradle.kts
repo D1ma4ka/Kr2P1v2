@@ -29,8 +29,8 @@ val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.isFile) file.inputStream().use { load(it) }
 }
-val mapkitKey = providers.environmentVariable("MAPKIT_API_KEY").orNull
-    ?: localProperties.getProperty("MAPKIT_API_KEY", "")
+val mapkitKey = providers.environmentVariable("MAPKIT_API_KEY").orNull?.trim()?.takeIf(String::isNotEmpty)
+    ?: localProperties.getProperty("MAPKIT_API_KEY", "").trim()
 require(mapkitKey.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "Invalid MAPKIT_API_KEY format" }
 val devApi = apiAddress("KRAPIVA_DEV_API_BASE_URL", "http://10.0.2.2:53000/", true)
 // Side-by-side owner testing when the previous staging signing key is unavailable.
@@ -71,7 +71,7 @@ android {
         create("staging") {
             initWith(getByName("debug"))
             applicationIdSuffix = if (parallelTest) ".staging.p133" else ".staging"
-            versionNameSuffix = if (parallelTest) "-p13.3-test" else "-staging"
+            versionNameSuffix = if (parallelTest) "-p13.3.1-test" else "-staging"
             if (parallelTest) manifestPlaceholders["appLabel"] = "KraPiva 13.3"
             // Sign explicitly outside Gradle. Never inherit a fresh debug key for an update.
             signingConfig = null
@@ -109,7 +109,7 @@ android {
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = true }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("staging")) { variant ->
-    variant.outputs.forEach { output -> output.versionCode.set(7) }
+    variant.outputs.forEach { output -> output.versionCode.set(8) }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     variant.outputs.forEach { output -> output.versionCode.set(6) }

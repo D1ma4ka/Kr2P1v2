@@ -89,11 +89,31 @@ internal fun DiscoveryContent(
     state: HomeDiscovery,
     city: DiscoveryCity?,
     radius: Int,
-    onMap: () -> Unit,
+    onMap: (DiscoveryArea?) -> Unit,
     onVenue: (String) -> Unit,
     api: AccountApi, expired: () -> Unit, onCity: (DiscoveryCity) -> Unit,
     onRadius: (Int) -> Unit, locate: () -> Unit, denied: Boolean, retry: () -> Unit,
 ) {
+    // Only the user-selected viewport survives leaving this card, never the device location.
+    var viewport by rememberSaveable(city, radius) { mutableStateOf<DoubleArray?>(null) }
+    val area = viewport?.let { DiscoveryArea(MapBounds(it[0], it[1], it[2], it[3]), MapCamera(it[4], it[5], it[6])) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var page by remember(area, attempt) { mutableStateOf<JSONObject?>(null) }
+    var pinsPage by remember(area, attempt) { mutableStateOf<JSONObject?>(null) }
+    var failed by remember(area, attempt) { mutableStateOf(false) }
+    LaunchedEffect(area, attempt) {
+        if (area == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        val query = "bbox=${android.net.Uri.encode(area.bounds.query())}"
+        try {
+            page = api.json("v1/venues?$query&limit=20", cancellableRead = true)
+            pinsPage = api.json("v1/venues/map?$query", cancellableRead = true)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (e is ru.krapiva.app.account.ApiFailure && e.status == 401) expired()
+            failed = true
+        }
+    }
     var details by remember { mutableStateOf<JSONObject?>(null) }
     var showList by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -103,41 +123,48 @@ internal fun DiscoveryContent(
         var expanded by rememberSaveable { mutableStateOf(true) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ cities = true }) { Text(city?.name ?: "Выбрать город") }
-            OutlinedButton({ radii = true }, enabled = city == null || city.center != null) { Text("$radius км") }
-            FilledTonalButton(locate) { Text("Моя геопозиция") }
+            OutlinedButton({ viewport = null; radii = true }, enabled = city == null || city.center != null) { Text("$radius км") }
+            FilledTonalButton({ viewport = null; locate() }) { Text("Моя геопозиция") }
         }
         if (cities) FindCityDialog(api, expired, { cities = false }) { name, point ->
             cities = false
+            viewport = null
             onCity(DiscoveryCity(name, point))
         }
         if (radii) NearbyRadiusDialog(radius, { radii = false }) { radii = false; onRadius(it) }
         if (denied) Text("Нет разрешения на геопозицию. Можно выбрать город.", color = KraPivaColors.Muted)
-        val data = state.data
-        val places = remember(data) { data?.optJSONArray("places")?.objects().orEmpty() }
-        val point = state.center
+        val data = state.data.takeIf { area == null }
+        val places = remember(data, page) { (page?.optJSONArray("items") ?: data?.optJSONArray("places"))?.objects().orEmpty() }
+        val point = area?.camera?.let { Coordinates(it.latitude, it.longitude) } ?: state.center
         if (!mapConfigured) Text(missingMapKey, color = KraPivaColors.Muted)
         else if (point != null) {
             var mapError by remember(point, expanded) { mutableStateOf<String?>(null) }
-            var camera by remember(point, radius) {
-                mutableStateOf(MapCamera(point.latitude, point.longitude, (14 - nearbyRadii.indexOf(radius)).toDouble()))
-            }
+            val camera = area?.camera ?: MapCamera(point.latitude, point.longitude, (14 - nearbyRadii.indexOf(radius)).toDouble())
             if (expanded) {
-                val pins = remember(places) { places.filter { !it.isNull("latitude") && !it.isNull("longitude") } }
+                val pins = remember(places, pinsPage) { pinsPage?.getJSONArray("items")?.objects()
+                    ?: places.filter { !it.isNull("latitude") && !it.isNull("longitude") } }
                 NativeVenueMap(PlacesState(camera = camera, points = pins),
-                    Modifier.fillMaxWidth().height(192.dp), { _, position -> camera = position }, onVenue, { mapError = it })
+                    Modifier.fillMaxWidth().height(192.dp), { bounds, position ->
+                        if (camera.movedTo(position)) viewport = doubleArrayOf(bounds.west, bounds.south, bounds.east, bounds.north,
+                            position.latitude, position.longitude, position.zoom)
+                    }, onVenue, { mapError = it })
                 mapError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             OutlinedButton({ expanded = !expanded }) { Text(if (expanded) "Свернуть карту" else "Показать карту") }
         }
         when {
-            state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.error != null -> {
+            area != null && failed && page == null -> TextButton({ attempt++ }) { Text("Не удалось загрузить места · Повторить") }
+            area != null && page == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            area == null && state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            area == null && state.error != null -> {
                 Text(state.error, color = MaterialTheme.colorScheme.error)
                 OutlinedButton(retry) { Text("Повторить") }
             }
-            data == null -> Text("Выберите город или используйте геопозицию.", color = KraPivaColors.Muted)
+            area == null && data == null -> Text("Выберите город или используйте геопозицию.", color = KraPivaColors.Muted)
             else -> {
-                if (places.isEmpty()) Text("В этом радиусе пока нет подтверждённых мест.", color = KraPivaColors.Muted)
+                if (failed) TextButton({ attempt++ }) { Text("Не все метки загружены · Повторить") }
+                if (pinsPage?.optBoolean("truncated") == true) Text("Показана часть мест. Приблизьте карту.")
+                if (places.isEmpty()) Text("В этой области пока нет подтверждённых мест.", color = KraPivaColors.Muted)
                 for (place in places.take(2)) {
                     ClubCard(Modifier.fillMaxWidth().clickable(role = Role.Button) { onVenue(place.getString("id")) }) {
                         Text(place.getString("name"), style = MaterialTheme.typography.titleMedium)
@@ -148,7 +175,7 @@ internal fun DiscoveryContent(
                 }
             }
         }
-        Button(onMap, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть карту") }
+        Button({ onMap(area) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Открыть карту") }
         if (data != null) {
             val events = data.getJSONArray("events").objects()
             if (events.isNotEmpty()) Text("События рядом", style = MaterialTheme.typography.titleLarge)

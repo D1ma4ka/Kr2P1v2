@@ -7,7 +7,7 @@ import {russianCityCenters} from '../profiles/locations.js';
 import {directoryLinkFields,operatingStates} from '../organizations/directory-fields.js';
 const nullableDate={anyOf:[s.timestamp,{type:'null'}]},nullableNumber={type:['number','null']};
 export const venue=s.object({id:s.uuid,name:{type:'string'},type:{type:'string',enum:['bar','beer_shop','brewery']},city:{type:'string'},country:s.nullableText(100),address:s.nullableText(1000),source:{type:'string'},
- openingHours:s.nullableText(500),contacts:s.nullableText(500),menuNotice:s.nullableText(500),duplicateOf:{anyOf:[s.uuid,{type:'null'}]},
+ hasMenu:{type:'boolean'},openingHours:s.nullableText(500),contacts:s.nullableText(500),menuNotice:s.nullableText(500),duplicateOf:{anyOf:[s.uuid,{type:'null'}]},
  description:s.nullableText(5000),socialLinks:directoryLinkFields,operatingState:{type:'string',enum:operatingStates},
  latitude:nullableNumber,longitude:nullableNumber,coordinatesSource:s.nullableText(2000),coordinatesVerifiedAt:nullableDate,
  imageAssetId:{anyOf:[s.uuid,{type:'null'}]},imageSource:s.nullableText(2000),version:s.version,status:{type:'string'},testOnly:{type:'boolean'}});

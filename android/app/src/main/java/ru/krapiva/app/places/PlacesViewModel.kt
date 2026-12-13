@@ -13,6 +13,19 @@ import ru.krapiva.app.catalog.text
 import ru.krapiva.app.diary.objects
 
 data class MapCamera(val latitude: Double,val longitude: Double,val zoom: Double,val command: Int=0)
+data class DiscoveryArea(val bounds: MapBounds, val camera: MapCamera)
+
+internal fun MapCamera.movedTo(next: MapCamera) =
+    kotlin.math.abs(latitude - next.latitude) > 0.00001 ||
+    kotlin.math.abs(longitude - next.longitude) > 0.00001 ||
+    kotlin.math.abs(zoom - next.zoom) > 0.001
+
+internal fun PlacesState.inViewport(area: DiscoveryArea): PlacesState = copy(
+    bounds = area.bounds, camera = area.camera.copy(command = camera?.command ?: 0),
+    origin = null, city = "", inArea = true, map = true, items = emptyList(),
+    points = emptyList(), next = null, truncated = false,
+)
+
 enum class VenueScope(val wireValue: String, val label: String) {
     ALL("all", "Все места"),
     VISITED("visited", "Был здесь"),
@@ -30,9 +43,20 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     private var job: Job?=null;private var generation=0
     private var selectionJob: Job?=null;private var selectionGeneration=0
     private var selectionId: String?=null;private var selectionDetail=false;private var lastEntry=-1
-    fun enter(request: Int,id: String?, initialCity: JSONObject? = null) {
-        if(lastEntry!=request) {lastEntry=request;selectionId=id;selectionDetail=id!=null}
-        if (!selectionDetail && initialCity != null &&
+    fun enter(request: Int,id: String?, initialCity: JSONObject? = null, initialArea: DiscoveryArea? = null) {
+        val fresh = lastEntry != request
+        if (fresh) {
+            lastEntry = request
+            selectionId = id
+            selectionDetail = id != null
+            if (initialArea != null && id == null) {
+                mutable.value = mutable.value.inViewport(initialArea).copy(camera = initialArea.camera.copy(command = ++cameraCommand),
+                    q = "", type = "", scope = VenueScope.ALL, detail = false, selected = null)
+                refresh()
+                return
+            }
+        }
+        if (fresh && !selectionDetail && initialCity != null &&
             (initialCity.optString("city") != mutable.value.city ||
                 initialCity.has("latitude") && (initialCity.optDouble("latitude") != mutable.value.origin?.latitude ||
                     initialCity.optDouble("longitude") != mutable.value.origin?.longitude))) {
@@ -61,7 +85,7 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
         if(!map) { values["limit"]="20";cursor?.let {values["cursor"]=it} }
         return values.filterValues {it.isNotBlank()}.entries.joinToString("&") {"${it.key}=${Uri.encode(it.value)}"}
     }
-    fun refresh(more: Boolean=false,debounce: Boolean=false) = launch(if(debounce)1200 else 0) { token ->
+    fun refresh(more: Boolean=false,debounce: Boolean=false) = launch(if(debounce)400 else 0) { token ->
         val s=mutable.value
         if (s.origin != null) {
             val query = s.origin.request(s.radius).put("limit", 500)
@@ -77,9 +101,9 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
             val page=api.json("v1/venues?${query(s,false,s.next)}")
             if(token==generation)mutable.value=mutable.value.copy(items=(s.items+page.getJSONArray("items").objects()).distinctBy {it.getString("id")},next=page.text("nextCursor"))
         } else {
-            val page=api.json("v1/venues?${query(s,false)}")
+            val page=api.json("v1/venues?${query(s,false)}", cancellableRead = true)
             if(token==generation)mutable.value=mutable.value.copy(items=page.getJSONArray("items").objects(),next=page.text("nextCursor"))
-            val map=api.json("v1/venues/map?${query(s,true)}")
+            val map=api.json("v1/venues/map?${query(s,true)}", cancellableRead = true)
             if(token==generation)mutable.value=mutable.value.copy(items=page.getJSONArray("items").objects(),next=page.text("nextCursor"),points=map.getJSONArray("items").objects(),truncated=map.getBoolean("truncated"))
         }
     }
@@ -91,8 +115,9 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
         val state = mutable.value
         val changed = state.bounds != bounds
         mutable.value = state.copy(bounds = bounds, camera = camera.copy(command = state.camera?.command ?: 0))
-        if(changed && state.origin == null && state.map) {
-            mutable.value=mutable.value.copy(items=emptyList(),points=emptyList(),next=null)
+        // Initial programmatic centering preserves nearby search. A gesture or cluster zoom changes its scope.
+        if (changed && state.map && (state.origin == null || state.camera?.movedTo(camera) == true)) {
+            mutable.value = state.inViewport(DiscoveryArea(bounds, camera))
             refresh(debounce=true)
         }
     }
@@ -105,6 +130,7 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     }
     fun zoom(delta: Double) {
         val camera = mutable.value.camera ?: return
+        mutable.value = mutable.value.copy(origin = null, city = "", inArea = true)
         center(camera.latitude,camera.longitude,(camera.zoom+delta).coerceIn(1.0,20.0))
     }
     fun radius(radius: Int) {
@@ -118,7 +144,7 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     }
     fun locate(coordinates: Coordinates) {
         mutable.value = mutable.value.copy(origin = coordinates, deviceLocation = coordinates)
-        filter(city = "")
+        filter(city = "", inArea = true)
         center(coordinates.latitude, coordinates.longitude, 13.0)
     }
     fun clearDeviceLocation() {

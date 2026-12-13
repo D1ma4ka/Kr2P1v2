@@ -49,7 +49,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     onCollection: () -> Unit, onOwnCheckin: (String) -> Unit, onSocial: (String?) -> Unit,
     onFriends: () -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, expired: () -> Unit,
     onScanner: () -> Unit,
-    bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: ()->Unit={},onCity: (DiscoveryCity?)->Unit={},
+    bottomBar: @Composable () -> Unit, providedModel: HomeViewModel? = null,onPlaces: (ru.krapiva.app.places.DiscoveryArea?)->Unit={},onCity: (DiscoveryCity?)->Unit={},
     discoveryCity: DiscoveryCity? = null, onVenue: (String) -> Unit = {}, onSubscriptions: () -> Unit = {}) {
     val model = providedModel ?: viewModel<HomeViewModel>(key = "home-${profile.getString("userId")}",factory = object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = HomeViewModel(api,expired) as T
@@ -83,7 +83,11 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
             denied = false
             onCity(null)
             discoveryRefresh++
-        } else permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+        } else {
+            context.getSharedPreferences("places_intro", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("asked", true).putBoolean("seen", true).apply()
+            permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+        }
         Unit
     }
     val discovery by rememberHomeDiscovery(api, discoveryCity, radius, discoveryRefresh, expired)

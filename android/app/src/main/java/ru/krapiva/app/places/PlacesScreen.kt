@@ -41,7 +41,7 @@ import ru.krapiva.app.moderation.ReportAction
 import ru.krapiva.app.menu.checkinSeed
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, uploadCorrection: (suspend (android.net.Uri) -> String)? = null, initialCity: JSONObject? = null, bottomBar: @Composable ()->Unit) {
+@Composable fun PlacesApp(api: AccountApi,userId: String,request: Int,requestedId: String?,onBack: ()->Unit,onCheckin: (JSONObject)->Unit,expired: ()->Unit,chooseCityOnEntry: Boolean = false, onDiscoveryCity: (DiscoveryCity?) -> Unit = {},openMenuPosition: ((String, JSONObject) -> Unit)? = null, onMenuCheckin: (JSONObject, JSONObject) -> Unit = { _, _ -> }, uploadCorrection: (suspend (android.net.Uri) -> String)? = null, initialCity: JSONObject? = null, initialArea: DiscoveryArea? = null, bottomBar: @Composable ()->Unit) {
     val model=viewModel<PlacesViewModel>(key="places-$userId",factory=object: ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T=PlacesViewModel(api,expired) as T
     })
@@ -62,7 +62,7 @@ import ru.krapiva.app.menu.checkinSeed
     if (!showingMenu) DisposableEffect(owner, model, request) {
         val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_START) {
             if (!hasLocationPermission(locationContext) || !locationEnabled(locationContext)) model.clearDeviceLocation()
-            model.enter(request, requestedId, initialCity.takeUnless { chooseCityOnEntry })
+            model.enter(request, requestedId, initialCity.takeUnless { chooseCityOnEntry }, initialArea)
         }else if(event==Lifecycle.Event.ON_STOP)model.stop()}
         owner.lifecycle.addObserver(observer)
         onDispose {owner.lifecycle.removeObserver(observer);model.stop()}
@@ -78,7 +78,8 @@ import ru.krapiva.app.menu.checkinSeed
     val context = locationContext
     val mapPreferences = remember(context) { context.getSharedPreferences("places_intro", Context.MODE_PRIVATE) }
     var welcome by rememberSaveable {
-        mutableStateOf(!chooseCityOnEntry && requestedId == null && !mapPreferences.getBoolean("seen", false))
+        mutableStateOf(!chooseCityOnEntry && requestedId == null && initialArea == null && initialCity == null &&
+            !hasLocationPermission(context) && !mapPreferences.getBoolean("seen", false) && !mapPreferences.getBoolean("asked", false))
     }
     fun dismissWelcome() {
         mapPreferences.edit().putBoolean("seen", true).apply()
@@ -112,6 +113,13 @@ import ru.krapiva.app.menu.checkinSeed
         }
     }
 
+    LaunchedEffect(request) {
+        if (!chooseCityOnEntry && requestedId == null && initialCity == null && initialArea == null &&
+            state.camera == null && hasLocationPermission(context)) {
+            dismissWelcome()
+            locate()
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasLocationPermission(context)) locate()
         else {
@@ -238,7 +246,7 @@ import ru.krapiva.app.menu.checkinSeed
                             Text(state.city.ifBlank { "Выбрать город" })
                         }
                         TextButton(::useCurrentLocation, Modifier.weight(1f), enabled = !locating) {
-                            Text(if (locating) "Определяем…" else if (state.deviceLocation != null) "На мою позицию" else "Рядом со мной")
+                            Text(if (locating) "Определяем…" else "Моя геопозиция")
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -321,7 +329,17 @@ import ru.krapiva.app.menu.checkinSeed
             if(!state.detail&&selected!=null)ClubCard(Modifier.padding(12.dp)) {
                 Text(selected.getString("name"),style=MaterialTheme.typography.titleLarge)
                 if(selected.optBoolean("testOnly"))Text("Только тестовая запись",color=KraPivaColors.Error)
-                Row {TextButton(model::details){Text("Подробнее")};TextButton({onCheckin(selected)}){Text("Чекин здесь")};TextButton(model::back){Text("Закрыть")}}
+                Text(listOfNotNull(venueTypeLabel(selected.getString("type")), selected.text("address")).joinToString(" · "))
+                FlowRow {
+                    TextButton(model::details) { Text("Открыть") }
+                    if (openMenuPosition != null && selected.optBoolean("hasMenu")) TextButton({
+                        menuName = selected.getString("name")
+                        menuVenue = selected.getString("id")
+                        menuRequest = request
+                    }) { Text("Меню") }
+                    TextButton({ onCheckin(selected) }) { Text("Чекин здесь") }
+                    TextButton(model::back) { Text("Закрыть") }
+                }
             }
         }
         bottomBar()
@@ -343,6 +361,7 @@ import ru.krapiva.app.menu.checkinSeed
         }
         AlertDialog(onDismissRequest={cities=false;model.refresh()},title={Text("Город")},text={Column {
             OutlinedTextField(manual,{manual=it.take(120)},label={Text("Введите город вручную")})
+            TextButton({ cities = false; useCurrentLocation() }) { Text("Моя геопозиция") }
             LazyColumn(Modifier.heightIn(max=260.dp)) {items(state.cities,key={it.optString("id",it.getString("city"))}) {city->TextButton({ chooseCity(city) }){Text(cityChoiceLabel(city))}}}
             Text("Города каталога KraPiva и справочника GeoNames")
         }},confirmButton={TextButton({

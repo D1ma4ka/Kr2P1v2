@@ -12,6 +12,7 @@ export interface VenueQuery {scope?:VenueScope;q?:string;city?:string;type?:stri
 export interface VenueInput {version:number;name:string;type:string;city:string;country:string|null;address:string|null;source:string;latitude:number|null;longitude:number|null;coordinatesSource:string|null;imageAssetId:string|null;imageSource:string|null;rightsConfirmed:boolean;testOnly:boolean;verified:boolean;openingHours?:string|null;contacts?:string|null;menuNotice?:string|null;
  description?:string|null;socialLinks?:DirectoryLinks;operatingState?:OperatingState;}
 const cols=`v.id,v.name,v.type,v.city,v.country,v.address,v.source,v.latitude,v.longitude,
+ EXISTS(SELECT 1 FROM venue_menus vm WHERE vm.venue_id=v.id AND vm.state='published') AS "hasMenu",
  v.opening_hours AS "openingHours",v.contacts,v.menu_notice AS "menuNotice",v.duplicate_of AS "duplicateOf",
  v.description,v.social_links AS "socialLinks",v.operating_state AS "operatingState",
  v.coordinates_source AS "coordinatesSource",v.coordinates_verified_at AS "coordinatesVerifiedAt",

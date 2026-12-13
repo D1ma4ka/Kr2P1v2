@@ -113,11 +113,15 @@ class AccountViewModel(
     var chooseCityOnPlacesEntry = false; private set
     var diaryVenue: JSONObject? = null; private set
     var diaryReturnsToMenu = false; private set
+    var initialArea: ru.krapiva.app.places.DiscoveryArea? = null
+        private set
+    fun openDiscoveryArea(area: ru.krapiva.app.places.DiscoveryArea?) = openPlaces(null, false, area)
     fun openVenues(id: String? = null) = openPlaces(id, chooseCity = false)
     fun openVenueCities() = openPlaces(null, chooseCity = true)
-    private fun openPlaces(id: String?, chooseCity: Boolean) {
+    private fun openPlaces(id: String?, chooseCity: Boolean, area: ru.krapiva.app.places.DiscoveryArea? = null) {
         if (mutable.value.busy) { return }
         placesRequest++
+        initialArea = area
         placesReturn = mutable.value.screen
         venueId = id
         chooseCityOnPlacesEntry = chooseCity
