@@ -30,8 +30,15 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     private var job: Job?=null;private var generation=0
     private var selectionJob: Job?=null;private var selectionGeneration=0
     private var selectionId: String?=null;private var selectionDetail=false;private var lastEntry=-1
-    fun enter(request: Int,id: String?) {
+    fun enter(request: Int,id: String?, initialCity: JSONObject? = null) {
         if(lastEntry!=request) {lastEntry=request;selectionId=id;selectionDetail=id!=null}
+        if (!selectionDetail && initialCity != null &&
+            (initialCity.optString("city") != mutable.value.city ||
+                initialCity.has("latitude") && (initialCity.optDouble("latitude") != mutable.value.origin?.latitude ||
+                    initialCity.optDouble("longitude") != mutable.value.origin?.longitude))) {
+            chooseCity(initialCity)
+            return
+        }
         if(!selectionDetail)refresh()
         selectionId?.let {select(it,selectionDetail)}
     }
@@ -84,12 +91,14 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
         val state = mutable.value
         val changed = state.bounds != bounds
         mutable.value = state.copy(bounds = bounds, camera = camera.copy(command = state.camera?.command ?: 0))
-        if(changed && state.origin == null) {
+        if(changed && state.origin == null && state.map) {
             mutable.value=mutable.value.copy(items=emptyList(),points=emptyList(),next=null)
             refresh(debounce=true)
         }
     }
-    fun mode(map: Boolean) {mutable.value=mutable.value.copy(map=map)}
+    fun mode(map: Boolean) {
+        mutable.value = mutable.value.copy(map = map, providerError = null)
+    }
     fun center(lat: Double,lon: Double,zoom: Double=14.0) {
         val state = mutable.value
         mutable.value = state.copy(map = true, camera = MapCamera(lat, lon, zoom, ++cameraCommand))

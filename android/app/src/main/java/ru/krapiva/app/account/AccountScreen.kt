@@ -93,11 +93,14 @@ fun AccountApp(model: AccountViewModel = viewModel(), reminderRequest: Pair<Stri
         }
     }
     val training = remember(owner, model.api) { owner?.let { Training(model.api, it) } }
+    LaunchedEffect(owner) {
+        owner?.let(model::restoreDiscoveryCity)
+    }
     LaunchedEffect(training, state.offline) {
         if (training != null && !state.offline) {
             try {
                 training.load()
-                if (training.enabled && model.discoveryCity == null) {
+                if (training.enabled && !model.discoveryChoiceMade && model.discoveryCity == null) {
                     model.selectDiscoveryCity(training.preferences.discoveryCity())
                 }
             } catch (error: Exception) {
@@ -410,7 +413,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 .then(if (welcome) Modifier.heightIn(min = maxHeight) else Modifier).padding(24.dp),
                 verticalArrangement = if (welcome) Arrangement.SpaceBetween else Arrangement.spacedBy(16.dp)) {
                 when (state.screen) {
-                    AccountScreen.LOGIN, AccountScreen.REGISTER -> AuthBrand(animateBeer = true)
+                    AccountScreen.LOGIN, AccountScreen.REGISTER -> key(state.screen) { AuthBrand(animateBeer = true) }
                     AccountScreen.FORGOT, AccountScreen.RESET, AccountScreen.RESTORING -> AuthBrand(animateBeer = false)
                     else -> Unit
                 }

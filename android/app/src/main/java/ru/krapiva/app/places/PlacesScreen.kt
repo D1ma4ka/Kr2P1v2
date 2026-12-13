@@ -62,7 +62,7 @@ import ru.krapiva.app.menu.checkinSeed
     if (!showingMenu) DisposableEffect(owner, model, request) {
         val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_START) {
             if (!hasLocationPermission(locationContext) || !locationEnabled(locationContext)) model.clearDeviceLocation()
-            model.enter(request, requestedId)
+            model.enter(request, requestedId, initialCity.takeUnless { chooseCityOnEntry })
         }else if(event==Lifecycle.Event.ON_STOP)model.stop()}
         owner.lifecycle.addObserver(observer)
         onDispose {owner.lifecycle.removeObserver(observer);model.stop()}
@@ -137,12 +137,6 @@ import ru.krapiva.app.menu.checkinSeed
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(nearby.radius) { model.radius(nearby.radius) }
-    LaunchedEffect(request) {
-        if (!showingMenu && !chooseCityOnEntry && requestedId == null && state.city != initialCity?.optString("city")) {
-            if (initialCity != null) model.chooseCity(initialCity)
-
-        }
-    }
     DisposableEffect(owner, locationJob) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

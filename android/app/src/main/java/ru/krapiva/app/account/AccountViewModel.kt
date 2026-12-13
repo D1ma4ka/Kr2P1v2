@@ -81,7 +81,31 @@ class AccountViewModel(
     }
     var discoveryCity by mutableStateOf<DiscoveryCity?>(null)
         private set
-    fun selectDiscoveryCity(city: DiscoveryCity?) { discoveryCity = city }
+    private val cityPreferences = application.getSharedPreferences("discovery-city", Application.MODE_PRIVATE)
+    var discoveryChoiceMade = false
+        private set
+
+    fun restoreDiscoveryCity(owner: String) {
+        val raw = cityPreferences.getString(owner, null) ?: return
+        discoveryChoiceMade = true
+        discoveryCity = if (raw.isBlank()) null else runCatching {
+            val value = JSONObject(raw)
+            val center = if (value.has("lat") && value.has("lon"))
+                ru.krapiva.app.places.Coordinates(value.getDouble("lat"), value.getDouble("lon")) else null
+            DiscoveryCity(value.getString("name"), center)
+        }.getOrNull()
+    }
+
+    fun selectDiscoveryCity(city: DiscoveryCity?) {
+        discoveryCity = city
+        discoveryChoiceMade = true
+        val owner = api.ownerId() ?: return
+        // Persist only the selected city centre. Never persist a device fix.
+        val encoded = city?.let {
+            JSONObject().put("name", it.name).put("lat", it.center?.latitude).put("lon", it.center?.longitude).toString()
+        }.orEmpty()
+        cityPreferences.edit().putString(owner, encoded).apply()
+    }
     var placesRequest=0;private set
     var venueId: String? = null; private set
     var placesReturn = AccountScreen.HOME; private set
@@ -91,7 +115,7 @@ class AccountViewModel(
     fun openVenues(id: String? = null) = openPlaces(id, chooseCity = false)
     fun openVenueCities() = openPlaces(null, chooseCity = true)
     private fun openPlaces(id: String?, chooseCity: Boolean) {
-        if (mutable.value.busy) return
+        if (mutable.value.busy) { return }
         placesRequest++
         placesReturn = mutable.value.screen
         venueId = id
@@ -186,6 +210,7 @@ class AccountViewModel(
         finishProfilePhotoPicker()
         catalogOwner.viewModelStore.clear()
         discoveryCity = null
+        discoveryChoiceMade = false
         menuPositionVenue = null
         catalogReturn = null
         placesRequest++
