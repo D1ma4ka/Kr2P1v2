@@ -90,7 +90,7 @@ class P1331EvidenceTest {
             waitFor("Места рядом")
             compose.onNodeWithText("Твой никнейм").assertDoesNotExist()
             shot("home")
-            compose.runOnIdle { root.navigate(AccountScreen.PROFILE) }
+            compose.onNodeWithTag("nav-PROFILE").assertIsEnabled().performClick()
             waitFor("Редактировать профиль")
             compose.onNodeWithContentDescription("Мой QR-код").assertIsDisplayed()
             shot("profile")
@@ -100,7 +100,13 @@ class P1331EvidenceTest {
                 compose.onAllNodesWithContentDescription("QR-код профиля KraPiva").fetchSemanticsNodes().isNotEmpty()
             }
             shot("qr")
-            compose.runOnIdle { root.openDiary("STATISTICS") }
+            // Leave QR through the UI before scrolling the profile. Replacing the whole
+            // screen from runOnIdle can race a pending measurement on software devices.
+            tap("Назад")
+            waitFor("Редактировать профиль")
+            compose.onNodeWithContentDescription("QR-код профиля KraPiva").assertDoesNotExist()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Подробнее"))
+            tap("Подробнее")
             waitFor("Распределение оценок")
             shot("statistics")
             compose.onNodeWithText("Чекины по месяцам").performScrollTo()
