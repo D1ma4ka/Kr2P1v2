@@ -1,3 +1,4 @@
+import {servingParts} from '../menus/serving.js';
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import QRCode from 'qrcode';
@@ -29,7 +30,8 @@ export function publicMenus(app:FastifyInstance,pool:pg.Pool,allowTest:boolean,o
    const items=(menu.items as MenuItem[]).filter(item=>item.sectionId===section.id);
    if(!items.length) return '';
    return `<section class="card menu-category"><h2>${escaped(section.name)}</h2>${items.map(item=>{
-    const servings=item.offers.map(offer=>{
+    const servings=item.offers.map(raw=>{
+     const offer={...raw,...servingParts(raw)};
      const label=[fields.has('volume')&&offer.volumeMl&&offer.volumeMl+' мл',
       fields.has('volume')&&offer.servingFormat,
       fields.has('price')&&offer.price!==null&&new Intl.NumberFormat('ru',{style:'currency',currency:offer.currency!}).format(offer.price),

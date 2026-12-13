@@ -58,7 +58,7 @@ test('nearby finds uses published availability, individual packages, owner histo
    const items = ids.map((positionId,ordinal) => ({
     ...(positionId===bottle && id===near ? {offers:[
      {offerId:positionId,price:3.25,currency:'EUR',volumeMl:null,servingFormat:null,available:true},
-     {offerId:randomUUID(),price:7,currency:'EUR',volumeMl:500,servingFormat:'draft',available:true},
+     {offerId:randomUUID(),price:7,currency:'EUR',volumeMl:null,servingFormat:'0,5 л Draft',available:true},
     ]} : {}),
     positionId,sectionId,ordinal,price:3.25,currency:'EUR',volumeMl:null,servingFormat:null,available:positionId !== unavailable,
    }));
@@ -115,6 +115,8 @@ test('nearby finds uses published availability, individual packages, owner histo
   assert.deepEqual(hits.matches,[{positionId:bottle,wished:true,reasons:['wishlist','untried','favorite']}]);
   assert.equal(hits.menu.items[0].name,'Проверенная находка');
   assert.equal(hits.menu.items[0].price,3.25);
+  assert.equal(hits.menu.items[0].offers[1].volumeMl,500);
+  assert.equal(hits.menu.items[0].offers[1].servingFormat,'Draft');
   assert.equal(hits.menu.items[0].tried,false);
   assert.equal(hits.menu.items[0].averageRating,null);
   assert.equal((await detail(a.token,stale,'wishlist')).menu,null);

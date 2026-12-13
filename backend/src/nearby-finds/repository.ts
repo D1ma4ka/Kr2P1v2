@@ -1,3 +1,4 @@
+import {servingParts} from '../menus/serving.js';
 import {createHash} from 'node:crypto';
 import type pg from 'pg';
 import {advisorHistory} from '../checkins/repository.js';
@@ -114,8 +115,9 @@ async function candidateMenus(db: pg.PoolClient,user: string,query: SearchCondit
    ...venue,status:venue.status === 'current' && !verified.length ? 'empty' : venue.status,
    offers:verified.flatMap(({extras,...row}) => {
     const data = catalog.get(row.positionId)!;
-    return [{...data,...row,volumeMl:row.volumeMl ?? data.catalogVolumeMl},
-      ...extras.map(extra=>({...data,...row,...extra}))].filter(value=>value.available);
+    const primary=servingParts(row);
+    return [{...data,...row,...primary,volumeMl:primary.volumeMl ?? data.catalogVolumeMl},
+      ...extras.map(extra=>({...data,...row,...extra,...servingParts(extra)}))].filter(value=>value.available);
    }),
   };
  });

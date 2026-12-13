@@ -123,3 +123,15 @@ test('venue menus: role delegation, venue isolation, publication, ratings, and p
   await db.close();
  }
 });
+
+test('serving labels support litres and millilitres without changing unknown or conflicting values', async () => {
+ const {servingParts}=await import('../src/menus/serving.js');
+ const read=(servingFormat:string,volumeMl:number|null=null)=>servingParts({volumeMl,servingFormat});
+ assert.deepEqual(read('0.33L Can'),read('330 мл · Can'));
+ assert.deepEqual(read('1 л с собой'),{volumeMl:1000,servingFormat:'с собой'});
+ assert.deepEqual(read('250ml'),{volumeMl:250,servingFormat:null});
+ assert.deepEqual(read('375ml Bottle',375),{volumeMl:375,servingFormat:'Bottle'});
+ assert.deepEqual(read('0.5l Draft',250),{volumeMl:250,servingFormat:'0.5l Draft'});
+ for(const value of ['Pint','0,0001 л','0.5 ml','1 litre','500mlTap','0 ml','200 L'])
+  assert.deepEqual(read(value),{volumeMl:null,servingFormat:value});
+});

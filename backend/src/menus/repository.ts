@@ -1,3 +1,4 @@
+import {servingParts} from './serving.js';
 import {authorizeOperator,auditOperator,consumerActor,type PlatformOperator} from '../admin/operator.js';
 import {requireSection} from '../admin/access.js';
 import type pg from 'pg';
@@ -88,7 +89,14 @@ export async function readMenu(
   if (state === 'draft') throw new ApiError(403, 'FORBIDDEN', 'Нет доступа к черновику меню');
   throw notFound();
  }
- return result.rows[0]!;
+ const response=result.rows[0]!;
+ if (state==='published' && !businessWorkspace && response.menu) {
+  for (const item of response.menu.items as Item[]) {
+   Object.assign(item,servingParts(item));
+   for (const offer of item.offers??[]) Object.assign(offer,servingParts(offer));
+  }
+ }
+ return response;
 }
 
 export async function lockVenue(db: pg.PoolClient, venue: string, allowTest: boolean) {
