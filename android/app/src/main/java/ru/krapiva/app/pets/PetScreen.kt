@@ -88,6 +88,11 @@ internal fun PetScreen(
     var sectionShop by rememberSaveable(owner) { mutableStateOf(false) }
     var pageLimit by rememberSaveable(owner) { mutableIntStateOf(12) }
     var serving by remember(owner) { mutableStateOf<JSONObject?>(null) }
+    val roomSettings = remember(owner) { context.getSharedPreferences("bar-style", android.content.Context.MODE_PRIVATE) }
+    var style by remember(owner) { mutableStateOf(BarStyle.entries.firstOrNull {
+        it.name == roomSettings.getString(owner, null)
+    } ?: BarStyle.LOFT) }
+    var zoomed by rememberSaveable(owner) { mutableStateOf(false) }
     var shareRoom by remember(owner) { mutableStateOf(false) }
     var selection by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var selectedSlot by rememberSaveable(owner) { mutableStateOf<String?>(null) }
@@ -425,7 +430,7 @@ internal fun PetScreen(
                         KraRoom(
                             api, rig, gesture, displayedWear, displayedDecor, offline, serving,
                             maxSceneWidth = if (interactive) maxSceneWidth else 188.dp,
-                            interactive = interactive,
+                            interactive = interactive, style = style,
                             automaticIdle = personality == null,
                             onPet = ::touchPet,
                             onWardrobe = { drill(PetPage.WARDROBE) },
@@ -438,19 +443,44 @@ internal fun PetScreen(
                         )
                     }
                     if (page == PetPage.ROOM && shareRoom && petId != null) {
-                        PetSharePreview(api, owner, petId, pet.getString("name"), handle, adornments, decorations, offline) {
+                        PetSharePreview(api, owner, petId, pet.getString("name"), handle, adornments, decorations, offline, style) {
                             shareRoom = false
                         }
                     }
+                    if (zoomed && page == PetPage.ROOM) {
+                        androidx.compose.ui.window.Dialog({ zoomed = false },
+                            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                            Surface(Modifier.fillMaxSize()) {
+                                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                                    OutlinedButton({ zoomed = false }, Modifier.padding(8.dp)) { Text("Закрыть") }
+                                    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).width(620.dp)) {
+                                        KraRoom(api, rig, gesture, adornments, decorations, offline, serving,
+                                            620.dp, {}, {}, {}, {}, {}, interactive = false, style = style)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     val roomActions: @Composable () -> Unit = {
+                        var styles by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton({ styles = true }, Modifier.fillMaxWidth()) { Text("Оформление · ${style.title}") }
+                            DropdownMenu(styles, { styles = false }) {
+                                for (choice in BarStyle.entries) DropdownMenuItem({ Text(choice.title) }, {
+                                    style = choice
+                                    roomSettings.edit().putString(owner, choice.name).apply()
+                                    styles = false
+                                })
+                            }
+                        }
                         if (personality?.enables(PetAction.TOUCH) == true) {
-                            TextButton(::touchPet, enabled = rig != null && !busy) {
+                            FilledTonalButton(::touchPet, enabled = rig != null && !busy) {
                                 Text("Погладить питомца")
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Button({ drill(PetPage.SHOP) }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("pet-page-SHOP"),
-                                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Магазин") }
+                            OutlinedButton({ drill(PetPage.FOOD) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Лакомства") }
                             OutlinedButton({ drill(PetPage.WARDROBE) }, Modifier.weight(1f).heightIn(min = 48.dp),
                                 contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Гардероб") }
                         }
@@ -460,8 +490,10 @@ internal fun PetScreen(
                             OutlinedButton({ drill(PetPage.INVENTORY) }, Modifier.weight(1f).heightIn(min = 48.dp),
                                 contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Инвентарь") }
                         }
+                        Button({ drill(PetPage.SHOP) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pet-page-SHOP")) { Text("Магазин") }
+                        OutlinedButton({ zoomed = true }, Modifier.fillMaxWidth()) { Text("Увеличить бар") }
                         OutlinedButton({ shareRoom = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = rig != null && !busy) {
-                            Text("Поделиться комнатой")
+                            Text("Фото бара · поделиться")
                         }
                         OutlinedButton({ drill(PetPage.EVENTS) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pet-page-EVENTS")) {
                             Text("Партнёрские награды")
@@ -479,7 +511,7 @@ internal fun PetScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 header(Modifier.fillMaxWidth())
                                 roomActions()
                             }
@@ -493,7 +525,7 @@ internal fun PetScreen(
                         if (page != PetPage.ROOM) TextButton({ drill(PetPage.ROOM) }) { Text("В комнату") }
                         if (page == PetPage.ROOM) {
                             room(decorations, adornments, true)
-                            Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 roomActions()
                             }
                         }

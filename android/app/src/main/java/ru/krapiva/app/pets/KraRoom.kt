@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -25,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,15 +31,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
-import ru.krapiva.app.R
 import ru.krapiva.app.account.AccountApi
 
 internal const val RoomWidth = 360f
 internal const val RoomHeight = 420f
 internal const val RoomAspect = RoomWidth / RoomHeight
-internal const val RoomPetX = 184f
+internal const val RoomPetX = 180f
 internal const val RoomPetFloor = 365f
-internal const val RoomPetHeight = 172f
+internal const val RoomPetHeight = 166f
 
 internal data class RoomArea(val x: Float, val y: Float, val width: Float, val height: Float) {
     fun modifier(scope: BoxWithConstraintsScope) = with(scope) {
@@ -59,26 +56,26 @@ internal data class RoomArea(val x: Float, val y: Float, val width: Float, val h
 
 private enum class RoomSymbol { TROPHY, HANGER, BOWL, LAMP }
 
-private val shelfArea = RoomArea(32f, 51f, 130f, 77f)
-private val wardrobeArea = RoomArea(270f, 75f, 88f, 158f)
-private val foodArea = RoomArea(0f, 219f, 69f, 98f)
-private val interiorArea = RoomArea(204f, 50f, 62f, 69f)
-private val petArea = RoomArea(110f, 220f, 148f, 150f)
+private val shelfArea = RoomArea(90f, 86f, 180f, 66f)
+private val wardrobeArea = RoomArea(284f, 228f, 70f, 76f)
+private val foodArea = RoomArea(6f, 228f, 70f, 76f)
+private val interiorArea = RoomArea(254f, 4f, 72f, 60f)
+private val petArea = RoomArea(112f, 203f, 136f, 162f)
 
 internal val roomDecorAreas = mapOf(
-    "shelf_slot_01" to RoomArea(81f, 38f, 34f, 33f),
-    "shelf_slot_02" to RoomArea(119f, 38f, 41f, 33f),
-    "shelf_slot_03" to RoomArea(65f, 73f, 40f, 34f),
-    "shelf_slot_04" to RoomArea(117f, 73f, 42f, 34f),
-    "wall_left" to RoomArea(1f, 52f, 32f, 58f),
-    "wall_center" to RoomArea(177f, 75f, 45f, 54f),
-    "wall_right" to RoomArea(224f, 45f, 43f, 58f),
-    "table_top" to RoomArea(1f, 197f, 34f, 43f),
-    "floor_left" to RoomArea(31f, 326f, 62f, 69f),
-    "floor_right" to RoomArea(274f, 321f, 70f, 74f),
-    "lighting" to RoomArea(148f, 12f, 69f, 64f),
+    "shelf_slot_01" to RoomArea(92f, 94f, 40f, 47f),
+    "shelf_slot_02" to RoomArea(137f, 94f, 40f, 47f),
+    "shelf_slot_03" to RoomArea(182f, 94f, 40f, 47f),
+    "shelf_slot_04" to RoomArea(227f, 94f, 40f, 47f),
+    "wall_left" to RoomArea(69f, 20f, 54f, 59f),
+    "wall_center" to RoomArea(147f, 30f, 66f, 53f),
+    "wall_right" to RoomArea(224f, 24f, 48f, 55f),
+    "table_top" to RoomArea(13f, 157f, 45f, 58f),
+    "floor_left" to RoomArea(10f, 309f, 77f, 83f),
+    "floor_right" to RoomArea(274f, 309f, 77f, 83f),
+    "lighting" to RoomArea(151f, 0f, 58f, 29f),
 )
-internal val roomServingArea = RoomArea(37f, 205f, 26f, 37f)
+internal val roomServingArea = RoomArea(62f, 170f, 50f, 45f)
 
 @Composable
 internal fun KraRoom(
@@ -97,6 +94,7 @@ internal fun KraRoom(
     onInterior: () -> Unit,
     interactive: Boolean = true,
     automaticIdle: Boolean = true,
+    style: BarStyle = BarStyle.LOFT,
 ) {
     val fits = rememberPetFits(api, rig, adornments, offline)
     val artwork = decor.mapNotNull { (slot, item) ->
@@ -109,7 +107,6 @@ internal fun KraRoom(
     val food = serving?.let { rememberItemArt(api, it, offline) }?.let { bitmap ->
         remember(bitmap) { bitmap.asImageBitmap() }
     }
-    val background = ImageBitmap.imageResource(R.drawable.kra_room)
     val dark = MaterialTheme.colorScheme.surface.luminance() < .22f
     val furniture = decor.filterKeys(artwork::containsKey).values.joinToString { it.getString("name") }
     val visibleSlots = fits.map(PetFit::equipmentSlot).toSet()
@@ -121,7 +118,7 @@ internal fun KraRoom(
                 .semantics { if (furniture.isNotEmpty()) stateDescription = "Интерьер: $furniture" },
         ) {
             Canvas(Modifier.matchParentSize().graphicsLayer()) {
-                drawKraBar(background, dark, artwork)
+                drawKraBar(style, dark, artwork)
             }
             rig?.let {
                 AnimatedPet(it, gesture, Modifier.matchParentSize().graphicsLayer(), fits, room = true, automaticIdle = automaticIdle)
@@ -138,7 +135,7 @@ internal fun KraRoom(
             }
             if (interactive) {
                 RoomTarget(shelfArea.modifier(this).testTag("pet-page-COLLECTION"), "Коллекция наград", onShelf,
-                    RoomSymbol.TROPHY, Alignment.CenterEnd)
+                    RoomSymbol.TROPHY, Alignment.TopCenter)
                 RoomTarget(interiorArea.modifier(this).testTag("pet-page-DECOR"), "Настроить интерьер", onInterior,
                     RoomSymbol.LAMP, Alignment.BottomCenter)
                 RoomTarget(wardrobeArea.modifier(this).testTag("pet-page-WARDROBE"), "Открыть шкаф", onWardrobe,

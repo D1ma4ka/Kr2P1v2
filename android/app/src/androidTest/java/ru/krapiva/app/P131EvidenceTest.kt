@@ -316,7 +316,7 @@ class P131EvidenceTest {
                 wait("Код события")
                 shot("pet-rewards")
                 tap("В комнату")
-                tap("Поделиться комнатой")
+                tap("Фото бара · поделиться")
                 wait("Предпросмотр карточки")
                 compose.waitUntil(30_000) { compose.onAllNodes(hasText("Поделиться") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
                 shot("pet-share")

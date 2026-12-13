@@ -86,8 +86,7 @@ class ShareImageTest {
     @Test fun allCardFormatsAndThemesUseExactDimensions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val rig = runBlocking { PetRig.load(context.assets, "starter_hop", true) }
-        val background = android.graphics.BitmapFactory.decodeResource(context.resources, ru.krapiva.app.R.drawable.kra_room)
-        val room = renderPetRoom(rig, emptyList(), emptyMap(), true, background.asImageBitmap())
+        val room = renderPetRoom(rig, emptyList(), emptyMap(), true)
         val samples = listOf(
             ShareCard(ShareCardKind.CHECKIN, "Вечерний портер", "Лесная пивоварня · Портер",
                 listOf(CardLine("Моя оценка · 4,25 / 5"), CardLine("Шоколадные ноты", CardDetail.COMMENT))),
