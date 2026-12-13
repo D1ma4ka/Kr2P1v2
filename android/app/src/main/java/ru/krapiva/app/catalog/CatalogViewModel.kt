@@ -29,11 +29,18 @@ data class CatalogFilters(val q: String = "", val sort: String = "newest", val b
     val styleIds: Set<String> = emptySet(), val breweryIds: Set<String> = emptySet(), val country: String = "",
     val ratingMin: String = "", val personalRatingMin: String = "", val tried: String = "", val wishlist: String = "",
     val emptyGroups: Set<String> = emptySet(), val ibuMin: String = "", val ibuMax: String = "",
-    val volumeMin: String = "", val volumeMax: String = "") {
+    val volumeMin: String = "", val volumeMax: String = "",
+    val styleFamilies: Set<String> = emptySet()) {
+    fun singleStyle(id: String = "", title: String = "") = copy(
+        styleId = id, styleLabel = title, styleIds = emptySet(), styleFamilies = emptySet(),
+        emptyGroups = emptyGroups - "styles",
+    )
+
     private fun values() = mapOf("q" to q, "sort" to sort, "breweryId" to breweryId, "styleId" to styleId,
         "packaging" to packaging, "abvMin" to abvMin, "abvMax" to abvMax, "country" to country.takeUnless { '|' in it }.orEmpty(),
         "countries" to country.takeIf { '|' in it }.orEmpty(), "emptyGroups" to emptyGroups.sorted().joinToString(","),
         "ibuMin" to ibuMin, "ibuMax" to ibuMax, "volumeMin" to volumeMin, "volumeMax" to volumeMax, "ratingMin" to ratingMin,
+        "styleFamilies" to styleFamilies.sorted().joinToString(","),
         "personalRatingMin" to personalRatingMin, "styleIds" to styleIds.sorted().joinToString(","),
         "breweryIds" to breweryIds.sorted().joinToString(","), "tried" to tried, "wishlist" to wishlist)
 
@@ -51,6 +58,7 @@ data class CatalogFilters(val q: String = "", val sort: String = "newest", val b
             data.optString("countries", data.optString("country")), data.optString("ratingMin"), data.optString("personalRatingMin"), data.optString("tried"), data.optString("wishlist"),
             data.optString("emptyGroups").split(',').filter(String::isNotEmpty).toSet(),
             data.optString("ibuMin"), data.optString("ibuMax"), data.optString("volumeMin"), data.optString("volumeMax"),
+            data.optString("styleFamilies").split(',').filter(String::isNotEmpty).toSet(),
         )
     }
 }
@@ -277,7 +285,7 @@ class CatalogViewModel(val repository: CatalogRepository, private val upload: su
     }
     fun selectStyle(value: JSONObject) {
         if (mutable.value.busy) return
-        val filters = mutable.value.filters.copy(styleId = value.getString("id"), styleLabel = value.getString("name"))
+        val filters = mutable.value.filters.singleStyle(value.getString("id"), value.getString("name"))
         back(refreshResults = false); mutable.value = mutable.value.copy(filters = filters); refresh()
     }
     fun selectBrewery() {

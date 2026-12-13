@@ -136,7 +136,7 @@ private fun MenuPosition.matchingServings(filter: MenuFilter): MenuPosition? {
         compareBy<MenuServing> { it.price == null }.thenBy { it.currency }.thenBy { it.price }.thenBy { it.offerId }
     ) else matching.first()
     return copy(volumeMl = primary.volumeMl, servingFormat = primary.servingFormat, price = primary.price,
-        currency = primary.currency, available = matching.any { it.available }, offers = matching)
+        currency = primary.currency, available = primary.available, offers = matching)
 }
 
 internal fun filterMenu(rows: List<MenuPosition>, filter: MenuFilter, relevance: Map<String, Int> = emptyMap()): List<MenuPosition> {

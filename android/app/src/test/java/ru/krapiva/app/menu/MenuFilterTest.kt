@@ -28,6 +28,14 @@ class MenuFilterTest {
         assertEquals(listOf(small), filterMenu(listOf(row), filter.copy(formats = setOf("pack:can"))).single().offers)
         assertEquals(small.price, filterMenu(listOf(row), MenuFilter(sort = MenuSort.PRICE)).single().price)
         assertEquals("1 л · с собой · 550 RUB", large.label())
+        val mixed = row.copy(offers = listOf(large, small.copy(available = false)))
+        assertTrue(filterMenu(listOf(mixed), filter.copy(available = true)).isEmpty())
+        val cheapest = filterMenu(listOf(mixed), MenuFilter(sort = MenuSort.PRICE)).single()
+        assertFalse(cheapest.available)
+        assertEquals(small.price, cheapest.price)
+        val inStock = filterMenu(listOf(mixed), MenuFilter(available = true)).single()
+        assertEquals(listOf(large), inStock.servings)
+        assertEquals(large.price, inStock.price)
     }
     @Test fun sectionsAndExplicitEmptySelection() {
         val rows = listOf(testPosition("a"), testPosition("b").copy(sectionId = "other"))

@@ -412,9 +412,9 @@ private fun MenuPositionCard(
             if (details.isNotEmpty()) Text(details.joinToString(" · "))
             for (serving in position.servings) {
                 val label = serving.label()
-                if (label.isNotBlank()) Text(label, color = if (serving.available) MaterialTheme.colorScheme.onSurface else KraPivaColors.Muted)
+                if (label.isNotBlank()) Text(if (serving.available && position.servings.any { !it.available }) "$label · В наличии" else label, color = if (serving.available) MaterialTheme.colorScheme.onSurface else KraPivaColors.Muted)
             }
-            if (position.available) Text("В наличии по меню", color = KraPivaColors.Muted)
+            if (position.servings.all { it.available }) Text("В наличии по меню", color = KraPivaColors.Muted)
             if (finds != null) {
                 val tried = if (position.tried) "Пробовал" else "Ещё не пробовал"
                 Text(if (finds.wished) "$tried · В списке желаний" else tried)

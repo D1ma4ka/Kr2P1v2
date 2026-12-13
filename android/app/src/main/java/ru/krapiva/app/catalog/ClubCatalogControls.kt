@@ -39,9 +39,9 @@ import ru.krapiva.app.diary.DiaryNumbers
     var styles by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     LaunchedEffect(model) { try { styles = model.repository.read("v1/styles?limit=5").first.getJSONArray("items").objects() } catch(e: Exception) { if(e is CancellationException)throw e } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(state.filters.styleId.isBlank(),{ model.filters(state.filters.copy(styleId = "",styleLabel = ""));model.refresh() },label = { Text("Все") },enabled = !state.busy)
+        FilterChip(state.filters.styleId.isBlank(),{ model.filters(state.filters.singleStyle());model.refresh() },label = { Text("Все") },enabled = !state.busy)
         for(style in styles) FilterChip(state.filters.styleId == style.getString("id"),{
-            model.filters(state.filters.copy(styleId = style.getString("id"),styleLabel = style.getString("name")));model.refresh()
+            model.filters(state.filters.singleStyle(style.getString("id"), style.getString("name")));model.refresh()
         },label = { Text(style.getString("name")) },enabled = !state.busy)
         if(state.filters.styleId.isNotBlank() && styles.none { it.getString("id") == state.filters.styleId }) FilterChip(true,{ model.open(CatalogPage.STYLES) },label = { Text(state.filters.styleLabel) },enabled = !state.busy)
     }

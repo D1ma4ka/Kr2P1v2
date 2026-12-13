@@ -12,6 +12,23 @@ class FilterDraftTest {
         assertEquals("Заговор", filter.q)
     }
 
+    @Test fun wholeFamiliesRoundTripAndDoNotLeakIntoSingleStyleSelection() {
+        val old = CatalogFilters(styleId = "legacy")
+        assertEquals(old, CatalogFilters.read(old.toJson()))
+        val combined = CatalogFilters(styleFamilies = setOf("dark-ales", "hoppy-ales"),
+            styleIds = (1..20).map(Int::toString).toSet(), country = "RU|DE", ibuMax = "60", volumeMin = "330", tried = "no")
+        assertTrue(combined.validRanges())
+        assertFalse(combined.copy(styleIds = combined.styleIds + "21").validRanges())
+        assertEquals(combined, CatalogFilters.read(combined.forPreset(false).toJson()))
+        assertEquals("dark-ales,hoppy-ales", combined.toJson().getString("styleFamilies"))
+        val none = combined.singleStyle().copy(emptyGroups = setOf("styles"))
+        assertTrue(none.hasConstraints())
+        assertEquals(none, CatalogFilters.read(none.toJson()))
+        assertTrue(none.singleStyle("legacy").emptyGroups.isEmpty())
+        assertTrue(combined.singleStyle("legacy").styleFamilies.isEmpty())
+        assertFalse(CatalogFilters().singleStyle().hasConstraints())
+    }
+
     @Test fun rejectInvalidBoundsBeforeSubmission() {
         assertTrue(CatalogFilters().validRanges())
         assertTrue(CatalogFilters(abvMin = "0", abvMax = "100", ratingMin = "4.75").validRanges())

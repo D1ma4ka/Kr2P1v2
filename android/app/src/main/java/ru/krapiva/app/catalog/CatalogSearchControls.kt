@@ -55,7 +55,7 @@ internal fun CatalogFilterPanel(state: CatalogState, model: CatalogViewModel, ap
             if (applied.summary(kind) == "Все") continue
             val cleared = applied.copy(emptyGroups = applied.emptyGroups - kind)
             put("${catalogGroups[kind]} · ${applied.summary(kind)}", if (kind == "styles")
-                cleared.copy(styleIds = emptySet(), styleId = "", styleLabel = "")
+                cleared.singleStyle()
                 else if (kind == "countries") cleared.copy(country = "")
                 else cleared.copy(breweryIds = emptySet(), breweryId = "", breweryLabel = ""))
         }
@@ -95,7 +95,7 @@ internal fun CatalogFilters.validRanges(): Boolean {
         fun bound(s: String) = s.isEmpty() || (s.all(Char::isDigit) && (s.toIntOrNull() ?: -1) in 0..limit)
         return bound(min) && bound(max) && (min.isEmpty() || max.isEmpty() || min.toInt() <= max.toInt())
     }
-    return wholeRange(ibuMin, ibuMax, 1000) && wholeRange(volumeMin, volumeMax, 100000) &&
+    return styleIds.size <= 20 && styleFamilies.size <= 20 && wholeRange(ibuMin, ibuMax, 1000) && wholeRange(volumeMin, volumeMax, 100000) &&
         country.split('|').let { it.size <= 20 && it.all { c -> c.length <= 100 && (country.isEmpty() || c.isNotBlank()) } } &&
         valid(abvMin, 100) && valid(abvMax, 100) &&
         (abvMin.isEmpty() || abvMax.isEmpty() || abvMin.toDouble() <= abvMax.toDouble()) &&
@@ -116,6 +116,10 @@ private fun CatalogFilters.ids(kind: String) = if (kind == "styles") styleIds + 
 
 private fun CatalogFilters.summary(kind: String): String = when (kind) {
     in emptyGroups -> "Ничего"
+    "styles" -> listOfNotNull(
+        styleFamilies.size.takeIf { it > 0 }?.let { "Семейств · $it" },
+        ids(kind).size.takeIf { it > 0 }?.let { "Стилей · $it" },
+    ).joinToString(", ").ifEmpty { "Все" }
     "sort" -> catalogSorts[sort] ?: sort
     "packaging" -> servingLabels[packaging] ?: "Все"
     "ranges" -> listOf(abvMin, abvMax, ibuMin, ibuMax, volumeMin, volumeMax, ratingMin, personalRatingMin, tried, wishlist)
@@ -160,9 +164,9 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
                         Text(if (ready) "Показать результаты" else "Дождитесь загрузки")
                     }
                 } else if (kind == "styles" || kind == "breweries" || kind == "countries") {
-                    CatalogFacetPicker(api, kind, filters, wishlist) { ids, none ->
+                    CatalogFacetPicker(api, kind, filters, wishlist) { ids, none, selectedFamilies ->
                         val groups = if (none) filters.emptyGroups + kind else filters.emptyGroups - kind
-                        update(if (kind == "styles") filters.copy(styleIds = ids, styleId = "", styleLabel = "", emptyGroups = groups)
+                        update(if (kind == "styles") filters.copy(styleIds = ids, styleFamilies = selectedFamilies, styleId = "", styleLabel = "", emptyGroups = groups)
                             else if (kind == "countries") filters.copy(country = ids.joinToString("|"), emptyGroups = groups)
                             else filters.copy(breweryIds = ids, breweryId = "", breweryLabel = "", emptyGroups = groups))
                     }
@@ -215,23 +219,30 @@ private data class CatalogFacetPage(
 )
 
 @Composable
-private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFilters, wishlist: Boolean, change: (Set<String>, Boolean) -> Unit) {
+private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFilters, wishlist: Boolean, change: (Set<String>, Boolean, Set<String>) -> Unit) {
     val selected = filters.ids(kind)
+    val chosen = if (kind == "styles") filters.styleFamilies else emptySet()
     val countries = kind == "countries"
     var query by rememberSaveable { mutableStateOf("") }
     val requestQuery = if (countries) "" else query.trim()
-    var page by remember(kind, requestQuery) { mutableStateOf(CatalogFacetPage()) }
-    var pageRequest by remember(kind, requestQuery) { mutableStateOf<String?>(null) }
+    // A changed condition or session must not reuse a completed page or counts from a previous request.
+    val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
+    val scope = when (kind) {
+        "styles" -> conditions.singleStyle()
+        "countries" -> conditions.copy(country = "", emptyGroups = conditions.emptyGroups - kind)
+        else -> conditions.copy(breweryId = "", breweryIds = emptySet(), emptyGroups = conditions.emptyGroups - kind)
+    }
+    var page by remember(api, scope, kind, requestQuery) { mutableStateOf(CatalogFacetPage()) }
+    var pageRequest by remember(api, scope, kind, requestQuery) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val cursor = pageRequest
-    LaunchedEffect(kind, requestQuery, retry, cursor) {
+    LaunchedEffect(api, scope, kind, requestQuery, retry, cursor) {
         val previous = if (cursor == null) CatalogFacetPage() else page
         page = previous.copy(loading = true, error = false)
         if (cursor == null && requestQuery.isNotBlank()) delay(250)
         try {
             val result = if (countries) {
-                val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
-                api.json("v1/positions/countries", "POST", JSONObject().put("filters", conditions.toJson()))
+                api.json("v1/positions/countries", "POST", JSONObject().put("filters", scope.toJson()))
             } else {
                 val path = "v1/$kind?q=${Uri.encode(requestQuery)}&limit=50" +
                     (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
@@ -256,46 +267,73 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
     val families = remember(visible, kind) {
         val labels = MenuStyles.families.associate { it.id to it.title }
         visible.groupBy { row ->
-            if (kind == "styles") MenuStyles.classify(row.text("name"))?.family?.let(labels::get) ?: row.getString("name").substringBefore(" - ", "Другие стили") else ""
+            if (kind != "styles") "" else row.text("familyKey") ?:
+                MenuStyles.classify(row.text("name"))?.family?.let(labels::get)
+                ?: row.getString("name").substringBefore(" - ", "Другие стили")
         }
     }
-    var counts by remember { mutableStateOf(emptyMap<String, Int>()) }
-    LaunchedEffect(rows) {
+    var counts by remember(api, scope, kind, requestQuery) { mutableStateOf(emptyMap<String, Int>()) }
+    var countError by remember(api, scope, kind, requestQuery) { mutableStateOf(false) }
+    var recount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(api, scope, kind, requestQuery, rows, recount) {
+        countError = false
         if (countries) {
             counts = rows.associate { it.getString("id").lowercase(Locale.ROOT) to it.getInt("count") }
             return@LaunchedEffect
         }
-        if (rows.isEmpty()) counts = emptyMap()
-        val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
-        for (page in rows.filterNot { it.getString("id") in counts }.chunked(50)) {
-            val ids = page.map { it.getString("id") }
+        for (batch in rows.filterNot { it.getString("id") in counts }.chunked(50)) {
+            val ids = batch.map { it.getString("id") }
             try {
                 val result = api.json("v1/positions/facet-counts", "POST", JSONObject().put("group", kind)
-                    .put("ids", org.json.JSONArray(ids)).put("filters", conditions.toJson()))
+                    .put("ids", org.json.JSONArray(ids)).put("filters", scope.toJson()))
                 val totals = result.getJSONArray("items").objects().associate { it.getString("id") to it.getInt("count") }
                 counts = counts + ids.associateWith { totals[it] ?: 0 }
-            } catch (e: Exception) { if (e is CancellationException) throw e }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                countError = true
+            }
         }
     }
     CatalogInput("Поиск по названию", query, true) { query = it.take(120) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ change(emptySet(), false) }) { Text("Все") }
-        TextButton({ change(emptySet(), true) }) { Text("Снять всё") }
-        Text("${filters.summary(kind)} · до 20")
+        TextButton({ change(emptySet(), false, emptySet()) }) { Text("Все") }
+        TextButton({ change(emptySet(), true, emptySet()) }) { Text("Снять всё") }
+        Text(filters.summary(kind), style = MaterialTheme.typography.bodySmall)
     }
     LazyColumn(Modifier.fillMaxWidth()) {
+        if (countError) item {
+            OutlinedButton({ recount++ }) { Text("Повторить загрузку счётчиков") }
+        }
+        if (selected.size >= 20 || chosen.size >= 20) item {
+            Text("Достигнут лимит · 20. Снимите часть отметок для замены.")
+        }
         families.forEach { (family, group) ->
-            if (family.isNotEmpty()) item { Text(family, style = MaterialTheme.typography.titleSmall) }
+            val key = group.first().text("familyKey")
+            val whole = key != null && key in chosen
+            if (key != null) item(key = "family-$key") {
+                val enabled = whole || chosen.size < 20
+                ListItem(
+                    headlineContent = { Text(group.first().getString("familyTitle"), style = MaterialTheme.typography.titleSmall) },
+                    supportingContent = { Text("Всё семейство") },
+                    trailingContent = { Checkbox(whole, null, enabled = enabled) },
+                    modifier = Modifier.clickable(enabled = enabled) {
+                        val next = if (whole) chosen - key else chosen + key
+                        change(selected, selected.isEmpty() && next.isEmpty(), next)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                )
+            } else if (family.isNotEmpty()) item { Text(family, style = MaterialTheme.typography.titleSmall) }
             items(group, key = { it.getString("id") }) { row ->
                 val id = row.getString("id")
-                val checked = id in selected
-                val enabled = checked || (selected.size < 20 && (!countries || (selected + id).joinToString("|").length <= 1000))
+                val checked = whole || id in selected
+                val enabled = !whole && (checked || (selected.size < 20 && (!countries || (selected + id).joinToString("|").length <= 1000)))
                 ListItem(headlineContent = { Text(row.getString("name")) },
                     supportingContent = { (if (countries) counts[id.lowercase(Locale.ROOT)] else counts[id])?.let { Text("Позиций · $it") } },
                     trailingContent = { Checkbox(checked, null, enabled = enabled) },
                     modifier = Modifier.clickable(enabled = enabled) {
                         val nextIds = if (checked) selected - id else selected + id
-                        change(nextIds, nextIds.isEmpty())
+                        change(nextIds, nextIds.isEmpty() && chosen.isEmpty(), chosen)
                     })
             }
         }
@@ -328,7 +366,7 @@ internal fun CatalogPresets(api: AccountApi, filters: CatalogFilters, pageBusy: 
     var delete by remember { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
-        presets = api.json("v1/me/catalog-filters").getJSONArray("items").objects()
+        presets = api.json("v1/me/catalog-filters?families=1").getJSONArray("items").objects()
         ideas = api.json("v1/me/catalog-suggestions")
     }
     suspend fun run(action: suspend () -> Unit) {

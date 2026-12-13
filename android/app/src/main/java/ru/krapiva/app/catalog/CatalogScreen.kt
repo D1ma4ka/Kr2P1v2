@@ -167,8 +167,7 @@ private fun CatalogList(state: CatalogState, model: CatalogViewModel, api: Accou
                         for (style in interests) {
                             val selected = state.filters.styleId == style.id
                             FilterChip(selected, {
-                                model.filters(state.filters.copy(styleId = if (selected) "" else style.id,
-                                    styleLabel = if (selected) "" else style.name, styleIds = emptySet(), emptyGroups = state.filters.emptyGroups - "styles"))
+                                model.filters(if (selected) state.filters.singleStyle() else state.filters.singleStyle(style.id, style.name))
                                 search()
                             }, { Text(style.name) }, enabled = !state.busy)
                         }
