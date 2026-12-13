@@ -206,50 +206,46 @@ private fun CatalogFilterDialog(initial: CatalogFilters, api: AccountApi, wishli
     }
 }
 
+// Keep rows and status in the same snapshot, including inside the lazy list.
+private data class CatalogFacetPage(
+    val rows: List<JSONObject> = emptyList(),
+    val next: String? = null,
+    val loading: Boolean = true,
+    val error: Boolean = false,
+)
+
 @Composable
 private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFilters, wishlist: Boolean, change: (Set<String>, Boolean) -> Unit) {
     val selected = filters.ids(kind)
     val countries = kind == "countries"
     var query by rememberSaveable { mutableStateOf("") }
-    var rows by remember(kind) { mutableStateOf(emptyList<JSONObject>()) }
-    var next by remember(kind) { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var pageRequest by remember { mutableStateOf<String?>(null) }
+    val requestQuery = if (countries) "" else query.trim()
+    var page by remember(kind, requestQuery) { mutableStateOf(CatalogFacetPage()) }
+    var pageRequest by remember(kind, requestQuery) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    suspend fun load(cursor: String?) {
-        loading = true
-        error = false
+    val cursor = pageRequest
+    LaunchedEffect(kind, requestQuery, retry, cursor) {
+        val previous = if (cursor == null) CatalogFacetPage() else page
+        page = previous.copy(loading = true, error = false)
+        if (cursor == null && requestQuery.isNotBlank()) delay(250)
         try {
-            if (countries) {
+            val result = if (countries) {
                 val conditions = if (wishlist) filters.copy(wishlist = "yes") else filters
-                val result = api.json("v1/positions/countries", "POST", JSONObject().put("filters", conditions.toJson()))
-                rows = result.getJSONArray("items").objects()
-                return
+                api.json("v1/positions/countries", "POST", JSONObject().put("filters", conditions.toJson()))
+            } else {
+                val path = "v1/$kind?q=${Uri.encode(requestQuery)}&limit=50" +
+                    (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
+                api.catalogGet(path, cancellableRead = true).first
             }
-            val pathQuery = query
-            val path = "v1/$kind?q=${Uri.encode(query.trim())}&limit=50" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
-            val data = api.catalogGet(path, cancellableRead = true).first
-            if (pathQuery != query) return
-            rows = ((if (cursor == null) emptyList() else rows) + data.getJSONArray("items").objects()).distinctBy { it.getString("id") }
-            next = data.text("nextCursor")
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            error = true
-        } finally { loading = false }
-    }
-    LaunchedEffect(kind, if (countries) "" else query, retry, pageRequest) {
-        if (pageRequest != null) {
-            load(pageRequest)
-            return@LaunchedEffect
+            val combined = previous.rows + result.getJSONArray("items").objects()
+            page = CatalogFacetPage(combined.distinctBy { it.getString("id") }, result.text("nextCursor"), loading = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            page = previous.copy(loading = false, error = true)
         }
-        loading = true
-        error = false
-        rows = emptyList()
-        next = null
-        if (!countries && query.isNotBlank()) delay(250)
-        load(null)
     }
+    val (rows, next, loading, error) = page
     val visible = if (countries) {
         val totals = rows.associate { it.getString("id") to it.getInt("count") }
         (selected + totals.keys).distinctBy { it.lowercase(Locale.ROOT) }.map { id ->
@@ -281,7 +277,7 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
             } catch (e: Exception) { if (e is CancellationException) throw e }
         }
     }
-    CatalogInput("Поиск по названию", query, true) { pageRequest = null; query = it.take(120) }
+    CatalogInput("Поиск по названию", query, true) { query = it.take(120) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton({ change(emptySet(), false) }) { Text("Все") }
         TextButton({ change(emptySet(), true) }) { Text("Снять всё") }
@@ -305,7 +301,9 @@ private fun CatalogFacetPicker(api: AccountApi, kind: String, filters: CatalogFi
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (visible.isEmpty() && !loading && !error) item { Text("Совпадений нет") }
-        if (error) item { TextButton({ retry++ }) { Text("Повторить загрузку") } }
+        if (error || (!loading && rows.isEmpty() && requestQuery.isBlank())) item {
+            TextButton({ retry++ }) { Text("Повторить загрузку") }
+        }
         if (next != null && !loading && !error) item { TextButton({ pageRequest = next }) { Text("Загрузить ещё") } }
     }
 }
