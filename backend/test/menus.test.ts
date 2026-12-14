@@ -51,9 +51,20 @@ test('venue menus: role delegation, venue isolation, publication, ratings, and p
   assert.equal((await call(path(first)+'/draft',operator.token)).menu.items.length,2);
   await call(path(first)+'/draft',b.token,'GET',undefined,403);
   assert.equal((await call(path(first),b.token)).menu,null);
+  // Marker details and the list must expose only a published menu, never an operator's draft.
+  async function checkMenuLinks(firstPublished: boolean, secondPublished: boolean) {
+   const venues = (await call('/v1/venues?city=Test%20city',b.token)).items as {id:string;hasMenu:boolean}[];
+   for (const [id,published] of [[first,firstPublished],[second,secondPublished]] as const) {
+    assert.equal(venues.find(row => row.id===id)?.hasMenu,published);
+    assert.equal((await call('/v1/venues/'+id,b.token)).hasMenu,published);
+   }
+  }
+  await checkMenuLinks(false,false);
   await call(path(first)+'/publish',operator.token,'POST',{expectedRevision:1});
   await call(path(second)+'/draft',a.token,'PUT',{...draft,items:[draft.items[1]!]});
+  await checkMenuLinks(true,false);
   await call(path(second)+'/publish',a.token,'POST',{expectedRevision:1});
+  await checkMenuLinks(true,true);
   assert.deepEqual((await call(path(second),b.token)).menu.items.map((i:{positionId:string})=>i.positionId),[bottle]);
   // One catalog position, two servings. A legacy GET → PUT → publish only knows the primary.
   const primary={offerId:bottle,price:3.25,currency:'EUR',volumeMl:330,servingFormat:'can',available:false};
