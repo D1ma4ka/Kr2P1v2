@@ -58,6 +58,8 @@ import ru.krapiva.app.menu.checkinSeed
     var menuRequest by rememberSaveable { mutableIntStateOf(-1) }
     val activeMenuId = menuVenue?.takeIf { menuRequest == request }
     val showingMenu = activeMenuId != null
+    // Keep this outside the detail content while its menu is open or the venue is reloading.
+    val detailScroll = if (state.detail) key(request) { rememberScrollState() } else null
     val locationContext = LocalContext.current
     if (!showingMenu) DisposableEffect(owner, model, request) {
         val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_START) {
@@ -202,8 +204,8 @@ import ru.krapiva.app.menu.checkinSeed
                         correctionNotice = selected?.takeIf { it.text("id") == activeMenuId }?.text("menuNotice"))
                 }
             }
-        } else if(state.detail && selected!=null) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        } else if (detailScroll != null && selected != null) {
+            Column(Modifier.weight(1f).verticalScroll(detailScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(end = if (uploadCorrection == null) 0.dp else 48.dp)) {
                         VenueSummary(selected,api,true)
@@ -286,7 +288,7 @@ import ru.krapiva.app.menu.checkinSeed
             if (state.map && !configured && state.camera == null) Text(missingMapKey, Modifier.padding(horizontal = 16.dp))
             if(showMap&&configured) {
                 NativeVenueMap(state,model,(if(fallback)Modifier.height(120.dp) else Modifier.weight(1f)).fillMaxWidth().testTag("venue-map"))
-                FlowRow {
+                if (selected == null) FlowRow {
                     TextButton({ model.zoom(1.0) }) { Text("Приблизить") }
                     TextButton({ model.zoom(-1.0) }) { Text("Отдалить") }
                     state.camera?.let { OpenInMaps(it) }
@@ -294,7 +296,7 @@ import ru.krapiva.app.menu.checkinSeed
             }
             if(showMap) {
                 if(fallback)Text(if (!configured) missingMapKey else state.providerError.orEmpty(),color=KraPivaColors.Error,modifier=Modifier.padding(12.dp))
-                if (!fallback && !state.busy && state.error == null) {
+                if (selected == null && !fallback && !state.busy && state.error == null) {
                     val available = state.points.isNotEmpty()
                     TextButton({ sheetExpanded = !sheetExpanded }, Modifier.fillMaxWidth().padding(horizontal = 8.dp), enabled = available) {
                         Text(when {

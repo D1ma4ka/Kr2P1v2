@@ -47,6 +47,22 @@ data class PlacesState(val q: String="",val city: String="",val type: String="",
     val points: List<JSONObject> = emptyList(),
     val items: List<JSONObject> = emptyList(),val cities: List<JSONObject> = emptyList(),val next: String?=null,val truncated: Boolean=false,
     val selectionBusy: Boolean=false,val selected: JSONObject?=null,val detail: Boolean=false,val busy: Boolean=false,val error: String?=null,val providerError: String?=null)
+
+// Without a measured viewport the directory must also include venues without coordinates.
+// Marker requests, unlike the directory, always require actual bounds.
+internal fun PlacesState.venueQuery(map: Boolean, cursor: String? = null): Map<String, String> {
+    val values = linkedMapOf("q" to q, "city" to city, "type" to type)
+    if (scope != VenueScope.ALL) values["scope"] = scope.wireValue
+    if (map) {
+        values["bbox"] = requireNotNull(bounds).query()
+    } else {
+        if (inArea && bounds != null) values["bbox"] = bounds.query()
+        values["limit"] = "20"
+        cursor?.let { values["cursor"] = it }
+    }
+    return values.filterValues { it.isNotBlank() }
+}
+
 class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): ViewModel() {
     private val mutable=MutableStateFlow(PlacesState());val state=mutable.asStateFlow()
     private var cameraCommand = 0
@@ -88,13 +104,9 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
             }} finally {if(token==generation)mutable.value=mutable.value.copy(busy=false)}
         }
     }
-    private fun query(s: PlacesState,map: Boolean,cursor: String?=null): String {
-        val values=linkedMapOf("q" to s.q,"city" to s.city,"type" to s.type)
-        if (s.scope != VenueScope.ALL) values["scope"] = s.scope.wireValue
-        if(map || s.inArea)values["bbox"]=(s.bounds ?: MapBounds(-180.0,-85.0,180.0,85.0)).query()
-        if(!map) { values["limit"]="20";cursor?.let {values["cursor"]=it} }
-        return values.filterValues {it.isNotBlank()}.entries.joinToString("&") {"${it.key}=${Uri.encode(it.value)}"}
-    }
+    private fun query(s: PlacesState, map: Boolean, cursor: String? = null) =
+        s.venueQuery(map, cursor).entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" }
+
     fun refresh(more: Boolean=false,debounce: Boolean=false) = launch(if(debounce)400 else 0) { token ->
         val s=mutable.value
         if (s.origin != null) {
@@ -112,9 +124,17 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
             if(token==generation)mutable.value=mutable.value.copy(items=(s.items+page.getJSONArray("items").objects()).distinctBy {it.getString("id")},next=page.text("nextCursor"))
         } else {
             val page=api.json("v1/venues?${query(s,false)}", cancellableRead = true)
-            if(token==generation)mutable.value=mutable.value.copy(items=page.getJSONArray("items").objects(),next=page.text("nextCursor"))
-            val map=api.json("v1/venues/map?${query(s,true)}", cancellableRead = true)
-            if(token==generation)mutable.value=mutable.value.copy(items=page.getJSONArray("items").objects(),next=page.text("nextCursor"),points=map.getJSONArray("items").objects(),truncated=map.getBoolean("truncated"))
+            if (token != generation) return@launch
+            val rows = page.getJSONArray("items").objects()
+            mutable.value = mutable.value.copy(items = rows, next = page.text("nextCursor"))
+            if (s.bounds == null) {
+                mutable.value = mutable.value.copy(points = emptyList(), truncated = false)
+                return@launch
+            }
+            val pins = api.json("v1/venues/map?${query(s, true)}", cancellableRead = true)
+            if (token == generation) mutable.value = mutable.value.copy(
+                points = pins.getJSONArray("items").objects(), truncated = pins.getBoolean("truncated"),
+            )
         }
     }
     fun filter(q: String=state.value.q,city: String=state.value.city,type: String=state.value.type,inArea: Boolean=state.value.inArea,scope: VenueScope=state.value.scope) {

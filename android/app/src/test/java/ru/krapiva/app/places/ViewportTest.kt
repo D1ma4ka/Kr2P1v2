@@ -25,6 +25,26 @@ class ViewportTest {
         assertTrue(start.copy(command = 1).shouldMoveAfter(start, followTarget = false))
     }
 
+    @Test fun listWithoutMapDoesNotRequireCoordinates() {
+        val noLocation = PlacesState(q = "бар", type = "bar")
+        assertEquals(mapOf("q" to "бар", "type" to "bar", "limit" to "20"), noLocation.venueQuery(false))
+        assertThrows(IllegalArgumentException::class.java) { noLocation.venueQuery(true) }
+        val manual = noLocation.copy(city = "Москва", inArea = false)
+        assertEquals("Москва", manual.venueQuery(false)["city"])
+        assertFalse(manual.venueQuery(false).containsKey("bbox"))
+    }
+
+    @Test fun listAndPinsUseSameAreaAndFiltersButOnlyListHasPagination() {
+        val box = MapBounds.viewport(30.2, 59.9, 30.4, 60.0)
+        val state = PlacesState(q = "бар", scope = VenueScope.VISITED, type = "bar", bounds = box)
+        val pins = state.venueQuery(true)
+        assertEquals(mapOf("q" to "бар", "scope" to "visited", "type" to "bar", "bbox" to box.query()), pins)
+        assertEquals(pins + mapOf("limit" to "20", "cursor" to "page-2"), state.venueQuery(false, "page-2"))
+        val unrestricted = state.copy(inArea = false)
+        assertFalse(unrestricted.venueQuery(false).containsKey("bbox"))
+        assertEquals(pins, unrestricted.venueQuery(true))
+    }
+
     @Test fun gestureLeavesRadiusAndPreservesDeviceAndFilters() {
         val gps = Coordinates(55.76, 37.61)
         val start = MapCamera(gps.latitude, gps.longitude, 12.0, 7)
