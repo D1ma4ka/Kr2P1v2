@@ -122,8 +122,8 @@ internal fun DiscoveryContent(
         var radii by rememberSaveable { mutableStateOf(false) }
         var expanded by rememberSaveable { mutableStateOf(true) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ cities = true }) { Text(city?.name ?: "Выбрать город") }
-            OutlinedButton({ viewport = null; radii = true }, enabled = city == null || city.center != null) { Text("$radius км") }
+            OutlinedButton({ cities = true }) { Text(if (area != null) "Выбрать город" else city?.name ?: "Выбрать город") }
+            OutlinedButton({ radii = true }, enabled = city == null || city.center != null) { Text(if (area != null) "Радиус" else "$radius км") }
             FilledTonalButton({ viewport = null; locate() }) { Text("Моя геопозиция") }
         }
         if (cities) FindCityDialog(api, expired, { cities = false }) { name, point ->
@@ -131,7 +131,7 @@ internal fun DiscoveryContent(
             viewport = null
             onCity(DiscoveryCity(name, point))
         }
-        if (radii) NearbyRadiusDialog(radius, { radii = false }) { radii = false; onRadius(it) }
+        if (radii) NearbyRadiusDialog(radius, { radii = false }) { radii = false; viewport = null; onRadius(it) }
         if (denied) Text("Нет разрешения на геопозицию. Можно выбрать город.", color = KraPivaColors.Muted)
         val data = state.data.takeIf { area == null }
         val places = remember(data, page) { (page?.optJSONArray("items") ?: data?.optJSONArray("places"))?.objects().orEmpty() }
@@ -147,7 +147,7 @@ internal fun DiscoveryContent(
                     Modifier.fillMaxWidth().height(192.dp), { bounds, position ->
                         if (camera.movedTo(position)) viewport = doubleArrayOf(bounds.west, bounds.south, bounds.east, bounds.north,
                             position.latitude, position.longitude, position.zoom)
-                    }, onVenue, { mapError = it })
+                    }, onVenue, { mapError = it }, followTarget = area == null)
                 mapError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             OutlinedButton({ expanded = !expanded }) { Text(if (expanded) "Свернуть карту" else "Показать карту") }

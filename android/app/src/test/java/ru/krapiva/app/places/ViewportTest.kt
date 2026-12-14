@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ViewportTest {
+    @Test fun returningFromDetailsRestoresOnlyAnExistingMarker() {
+        val marker = VenueSelection("pub", detail = false)
+        val details = marker.openDetails()
+        assertTrue(details.detail)
+        assertEquals(marker, details.back())
+        assertNull(details.back()?.back())
+        assertNull(VenueSelection("pub", detail = true).back())
+        assertNull(marker.back())
+    }
+
+    @Test fun homeRecentersAfterChangingCityOrRadiusWithoutEchoingGestures() {
+        val start = MapCamera(55.76, 37.61, 12.0)
+        val dragged = MapCamera(59.94, 30.31, 14.0)
+        assertTrue(start.shouldMoveAfter(null, followTarget = false))
+        assertFalse(dragged.shouldMoveAfter(start, followTarget = false))
+        assertTrue(start.shouldMoveAfter(dragged, followTarget = true))
+        assertTrue(start.copy(zoom = 11.0).shouldMoveAfter(start, followTarget = true))
+        assertFalse(start.copy(latitude = 55.76000001).shouldMoveAfter(start, followTarget = true))
+        assertTrue(start.copy(command = 1).shouldMoveAfter(start, followTarget = false))
+    }
+
     @Test fun gestureLeavesRadiusAndPreservesDeviceAndFilters() {
         val gps = Coordinates(55.76, 37.61)
         val start = MapCamera(gps.latitude, gps.longitude, 12.0, 7)

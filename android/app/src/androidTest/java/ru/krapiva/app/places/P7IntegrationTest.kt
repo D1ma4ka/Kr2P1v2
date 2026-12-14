@@ -61,12 +61,12 @@ class P7IntegrationTest {
         compose.onAllNodesWithText("Позже").fetchSemanticsNodes().singleOrNull()?.let {
             compose.onNodeWithText("Позже").performClick()
         }
-        compose.runOnIdle { root.openVenues() }
+        compose.runOnIdle { root.openVenueCities() }
         val model = compose.runOnIdle {
             ViewModelProvider(root.catalogOwner).get("places-${fixture.getString("userId")}", PlacesViewModel::class.java)
         }
         fun selectCity(current: String, search: String, result: SemanticsMatcher, center: Point) {
-            compose.onNodeWithText(current).performClick()
+            if (current.isNotEmpty()) compose.onNodeWithText(current).performClick()
             if (search.isNotEmpty()) compose.onNodeWithText("Введите город вручную").performTextReplacement(search)
             val options = compose.onAllNodes(result and hasClickAction())
             compose.waitUntil(30_000) { options.fetchSemanticsNodes().isNotEmpty() }
@@ -83,7 +83,7 @@ class P7IntegrationTest {
         val centroid = Point(55.751, 37.6115)
         val fixtureCity = "P7 Synthetic city"
         val fixtureOption = hasText("$fixtureCity · 12")
-        selectCity("Выбрать город", "", fixtureOption, centroid)
+        selectCity("", "", fixtureOption, centroid)
         selectCity(fixtureCity, "Суздаль", hasText("Суздаль ·", substring = true), Point(56.4197, 40.4495))
         TestEvidence.screenshot("p103-native-suzdal.png")
         selectCity("Суздаль", fixtureCity, fixtureOption, centroid)
@@ -112,8 +112,15 @@ class P7IntegrationTest {
         compose.waitUntil(30_000) { model.state.value.points.any { it.getString("id") == id } && !model.state.value.busy }
         click = screenPoint(point)
         compose.onNodeWithTag("venue-map").performTouchInput {click(click)}
-        compose.waitUntil(30_000){compose.onAllNodesWithText("Подробнее").fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithText("Подробнее").performClick()
+        compose.waitUntil(30_000){compose.onAllNodesWithTag("venue-marker-open").fetchSemanticsNodes().isNotEmpty()}
+        val selectedCamera = requireNotNull(model.state.value.camera)
+        compose.onNodeWithTag("venue-marker-open").performScrollTo().performClick()
+        compose.waitUntil(30_000) { model.state.value.detail }
+        compose.onNodeWithText("Назад").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("venue-marker-open").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(id, model.state.value.selected?.getString("id"))
+        assertFalse(selectedCamera.movedTo(requireNotNull(model.state.value.camera)))
+        compose.onNodeWithTag("venue-marker-open").performScrollTo().performClick()
         compose.onNodeWithText("Меню").performScrollTo().performClick()
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText("К заведению").fetchSemanticsNodes().isNotEmpty()
@@ -145,9 +152,11 @@ class P7IntegrationTest {
         assertFalse(mapConfigured)
         assertFalse(hasLocationPermission(context))
         compose.runOnIdle { root.openVenues() }
-        val locateLabel = if (emulatedDevice) "Позиция эмулятора" else "Рядом со мной"
-        compose.onNodeWithText(locateLabel).performClick()
-        compose.onNodeWithText("Продолжить").performClick()
+        val locateLabel = "Моя геопозиция"
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("Показать места рядом").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Показать места рядом").performClick()
         val deny = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/permission_deny_button"))), 30_000)
         requireNotNull(deny).click()
         compose.waitUntil(30_000) { compose.onAllNodesWithText("Введите город вручную").fetchSemanticsNodes().isNotEmpty() }
@@ -197,6 +206,7 @@ class P7IntegrationTest {
             assertNull(model.state.value.deviceLocation)
             device.executeShellCommand("cmd connectivity airplane-mode enable")
             compose.waitUntil(30_000) { network.activeNetwork == null }
+            compose.onNodeWithText("Фильтры").performClick()
             compose.onNodeWithText("Радиус · 5 км").performClick()
             compose.onNodeWithText("3 км").performClick()
             compose.waitUntil(45_000) { model.state.value.error != null }
@@ -211,8 +221,8 @@ class P7IntegrationTest {
 
         // Exercise the same selection callback used by the native marker. SDK hit testing requires a key.
         compose.runOnIdle { model.select(fixture.getJSONArray("venueIds").getString(0)) }
-        compose.waitUntil(30_000) { compose.onAllNodesWithText("Подробнее").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Подробнее").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("venue-marker-open").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("venue-marker-open").performScrollTo().performClick()
         compose.onNodeWithText("Меню").performScrollTo().performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithText("У заведения пока нет опубликованного меню.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("К заведению").performClick()

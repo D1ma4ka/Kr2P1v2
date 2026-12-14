@@ -78,7 +78,7 @@ private class VenueOverlay(
     private var highlighted: String? = null
     private var rows: List<JSONObject>? = null
     private var devicePoint: Coordinates? = null
-    private var command: Int? = null
+    private var lastCamera: MapCamera? = null
 
     private fun icon(color: Int, label: String = "") = icons.getOrPut(color to label) { marker(color, label) }
 
@@ -98,7 +98,7 @@ private class VenueOverlay(
         return true
     }
 
-    fun render(state: PlacesState) {
+    fun render(state: PlacesState, followTarget: Boolean) {
         val selected = state.selected?.optString("id")
         if (rows !== state.points || highlighted != selected) {
             highlighted = selected
@@ -131,8 +131,9 @@ private class VenueOverlay(
             }
         }
         state.camera?.let { camera ->
-            if (command != camera.command) {
-                command = camera.command
+            val previous = lastCamera
+            lastCamera = camera
+            if (camera.shouldMoveAfter(previous, followTarget)) {
                 map.move(CameraPosition(Point(camera.latitude, camera.longitude), camera.zoom.toFloat(), 0f, 0f))
             }
         }
@@ -151,6 +152,7 @@ internal fun NativeVenueMap(
     onVenue: (String) -> Unit,
     onError: (String?) -> Unit,
     onPoint: ((Coordinates) -> Unit)? = null,
+    followTarget: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -250,7 +252,7 @@ internal fun NativeVenueMap(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); stop() }
     }
-    AndroidView(factory = { view }, modifier = modifier, update = { overlay.render(state) })
+    AndroidView(factory = { view }, modifier = modifier, update = { overlay.render(state, followTarget) })
 }
 
 @Composable

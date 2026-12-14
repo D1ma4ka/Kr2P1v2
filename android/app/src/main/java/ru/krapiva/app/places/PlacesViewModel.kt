@@ -20,6 +20,16 @@ internal fun MapCamera.movedTo(next: MapCamera) =
     kotlin.math.abs(longitude - next.longitude) > 0.00001 ||
     kotlin.math.abs(zoom - next.zoom) > 0.001
 
+// Home has no command counter. A changed city or radius must move the map,
+// whereas a camera position reported by a gesture must not be sent back to MapKit.
+internal fun MapCamera.shouldMoveAfter(previous: MapCamera?, followTarget: Boolean) =
+    previous == null || command != previous.command || (followTarget && previous.movedTo(this))
+
+internal data class VenueSelection(val id: String, val detail: Boolean, private val fromMarker: Boolean = false) {
+    fun openDetails() = copy(detail = true, fromMarker = true)
+    fun back(): VenueSelection? = if (detail && fromMarker) VenueSelection(id, false) else null
+}
+
 internal fun PlacesState.inViewport(area: DiscoveryArea): PlacesState = copy(
     bounds = area.bounds, camera = area.camera.copy(command = camera?.command ?: 0),
     origin = null, city = "", inArea = true, map = true, items = emptyList(),
@@ -42,13 +52,13 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     private var cameraCommand = 0
     private var job: Job?=null;private var generation=0
     private var selectionJob: Job?=null;private var selectionGeneration=0
-    private var selectionId: String?=null;private var selectionDetail=false;private var lastEntry=-1
+    private var selection: VenueSelection? = null
+    private var lastEntry = -1
     fun enter(request: Int,id: String?, initialCity: JSONObject? = null, initialArea: DiscoveryArea? = null) {
         val fresh = lastEntry != request
         if (fresh) {
             lastEntry = request
-            selectionId = id
-            selectionDetail = id != null
+            selection = id?.let { VenueSelection(it, detail = true) }
             if (initialArea != null && id == null) {
                 mutable.value = mutable.value.inViewport(initialArea).copy(camera = initialArea.camera.copy(command = ++cameraCommand),
                     q = "", type = "", scope = VenueScope.ALL, detail = false, selected = null)
@@ -56,17 +66,17 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
                 return
             }
         }
-        if (fresh && !selectionDetail && initialCity != null &&
+        if (fresh && selection == null && initialCity != null &&
             (initialCity.optString("city") != mutable.value.city ||
                 initialCity.has("latitude") && (initialCity.optDouble("latitude") != mutable.value.origin?.latitude ||
                     initialCity.optDouble("longitude") != mutable.value.origin?.longitude))) {
             chooseCity(initialCity)
             return
         }
-        if(!selectionDetail)refresh()
-        selectionId?.let {select(it,selectionDetail)}
+        if (selection?.detail != true) refresh()
+        selection?.let(::loadSelection)
     }
-    fun retry() {selectionId?.let {select(it,selectionDetail)}?:refresh()}
+    fun retry() { selection?.let(::loadSelection) ?: refresh() }
     private fun launch(delayMs: Long=0,action: suspend (Int)->Unit) {
         job?.cancel();val token=++generation
         mutable.value=mutable.value.copy(busy=true,error=null)
@@ -108,7 +118,7 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
         }
     }
     fun filter(q: String=state.value.q,city: String=state.value.city,type: String=state.value.type,inArea: Boolean=state.value.inArea,scope: VenueScope=state.value.scope) {
-        selectionJob?.cancel();selectionGeneration++;selectionId=null
+        selectionJob?.cancel();selectionGeneration++;selection=null
         mutable.value=mutable.value.copy(selectionBusy=false,q=q.take(120),city=city.take(120),type=type,inArea=inArea,scope=scope,items=emptyList(),points=emptyList(),next=null,selected=null,detail=false);refresh(debounce=true)
     }
     fun viewport(bounds: MapBounds,camera: MapCamera) {
@@ -169,8 +179,14 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
         filter(city = city.getString("city"), inArea = false)
         if (coordinates != null) center(coordinates.latitude, coordinates.longitude, 11.0) else mode(false)
     }
-    fun select(id: String,detail: Boolean=false) {
-        selectionJob?.cancel();val token=++selectionGeneration;selectionId=id;selectionDetail=detail
+    fun select(id: String, detail: Boolean = false) = loadSelection(VenueSelection(id, detail))
+
+    private fun loadSelection(target: VenueSelection) {
+        selectionJob?.cancel()
+        val token = ++selectionGeneration
+        selection = target
+        val id = target.id
+        val detail = target.detail
         mutable.value=mutable.value.copy(selected=null,detail=detail,selectionBusy=true,error=null)
         selectionJob=viewModelScope.launch {
             try {val row=api.json("v1/venues/$id");if(token==selectionGeneration)mutable.value=mutable.value.copy(selected=row.apply {
@@ -212,12 +228,28 @@ class PlacesViewModel(val api: AccountApi,private val expired: () -> Unit): View
     }
 
     fun showOnMap(row: JSONObject) {
-        if (mutable.value.origin == null) filter(q="",city=row.getString("city"),type="")
-        selectionId=row.getString("id");selectionDetail=false
-        mutable.value=mutable.value.copy(selected=row,detail=false)
-        center(row.getDouble("latitude"),row.getDouble("longitude"),16.0)
+        selectionJob?.cancel()
+        selectionGeneration++
+        selection = VenueSelection(row.getString("id"), detail = false)
+        mutable.value = mutable.value.copy(selected = row, detail = false, selectionBusy = false,
+            origin = null, city = "", inArea = true)
+        center(row.getDouble("latitude"), row.getDouble("longitude"), 16.0)
     }
-    fun details() {selectionDetail=true;mutable.value=mutable.value.copy(detail=true)}
-    fun back() {selectionJob?.cancel();selectionGeneration++;selectionId=null;selectionDetail=false;mutable.value=mutable.value.copy(detail=false,selected=null,selectionBusy=false)}
+
+    fun details() {
+        val marker = selection ?: return
+        if (marker.detail || mutable.value.selected == null) return
+        selection = marker.openDetails()
+        mutable.value = mutable.value.copy(detail = true)
+    }
+
+    fun back() {
+        selectionJob?.cancel()
+        selectionGeneration++
+        selection = selection?.back()
+        val state = mutable.value
+        mutable.value = state.copy(detail = false, selected = state.selected.takeIf { selection != null },
+            selectionBusy = false)
+    }
     fun stop() {job?.cancel();selectionJob?.cancel();generation++;selectionGeneration++;mutable.value=mutable.value.copy(busy=false,selectionBusy=false,selected=null)}
 }

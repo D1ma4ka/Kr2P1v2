@@ -177,7 +177,7 @@ import ru.krapiva.app.menu.checkinSeed
         if (!showingMenu) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {TextButton(back) {Text("Назад")};Text("Места и карта",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=12.dp))}
             if (selected == null) ru.krapiva.app.experience.TrainingHint("places",
-                "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.",
+                "Выбери город или нажми «Моя геопозиция», чтобы посмотреть ближайшие заведения.",
                 Modifier.padding(horizontal = 12.dp))
             if (openMenuPosition != null && selected == null) {
                 TextButton({ findsRequest = request }, Modifier.padding(horizontal = 8.dp).testTag("nearby-finds")) {
@@ -214,8 +214,8 @@ import ru.krapiva.app.menu.checkinSeed
                 }
                 if (selected.text("duplicateOf") == null) ru.krapiva.app.organizations.FollowOrganization(
                     api, ru.krapiva.app.organizations.OrganizationKind.VENUE, selected.getString("id"))
-                if(!selected.isNull("latitude"))AmberAction("На карте",{model.showOnMap(selected)})
-                else Text("Координаты не подтверждены. На карту место не наносится.",color=KraPivaColors.Muted)
+                if (selected.isNull("latitude")) Text("Координаты не подтверждены. На карту место не наносится.", color = KraPivaColors.Muted)
+                else if (mapConfigured) AmberAction("На карте", { model.showOnMap(selected) })
                 if (openMenuPosition != null) AmberAction("Меню", {
                     menuName = selected.getString("name")
                     menuVenue = selected.getString("id")
@@ -322,23 +322,31 @@ import ru.krapiva.app.menu.checkinSeed
                         VenueScope.ALL -> "Места не найдены. Попробуй другой город, фильтр или радиус."
                     })
                 }
-                if (state.truncated && !showMap) item { Text("Показаны первые 500 мест. Уточни фильтр.") }
-                items(state.items,key={it.getString("id")}) {row->ClubCard {VenueSummary(row,api,false);TextButton({model.select(row.getString("id"),true)}){Text("Открыть место")};if(!row.isNull("latitude"))TextButton({model.showOnMap(row)}){Text("Показать на карте")}}}
+                if (state.truncated && state.origin != null) item { Text("Показаны первые 500 мест. Уточни фильтр.") }
+                items(state.items,key={it.getString("id")}) {row->ClubCard {VenueSummary(row,api,false);TextButton({model.select(row.getString("id"),true)}){Text("Открыть место")};if(configured && !row.isNull("latitude"))TextButton({model.showOnMap(row)}){Text("Показать на карте")}}}
                 if(state.next!=null)item {TextButton({model.refresh(true)},enabled=!state.busy){Text("Загрузить ещё")}}
             }
-            if(!state.detail&&selected!=null)ClubCard(Modifier.padding(12.dp)) {
-                Text(selected.getString("name"),style=MaterialTheme.typography.titleLarge)
-                if(selected.optBoolean("testOnly"))Text("Только тестовая запись",color=KraPivaColors.Error)
-                Text(listOfNotNull(venueTypeLabel(selected.getString("type")), selected.text("address")).joinToString(" · "))
-                FlowRow {
-                    TextButton(model::details) { Text("Открыть") }
-                    if (openMenuPosition != null && selected.optBoolean("hasMenu")) TextButton({
-                        menuName = selected.getString("name")
-                        menuVenue = selected.getString("id")
-                        menuRequest = request
-                    }) { Text("Меню") }
-                    TextButton({ onCheckin(selected) }) { Text("Чекин здесь") }
-                    TextButton(model::back) { Text("Закрыть") }
+            if (!state.detail && selected != null) key(selected.getString("id")) {
+                ClubCard(Modifier.padding(8.dp).heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val photo = selected.text("imageAssetId") ?: selected.optJSONArray("photoIds")?.optString(0)
+                        if (!photo.isNullOrBlank()) ClubPhoto(api, photo, "Фото заведения", Modifier.size(64.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(selected.getString("name"), style = MaterialTheme.typography.titleMedium)
+                            if (selected.optBoolean("testOnly")) Text("Только тестовая запись", color = KraPivaColors.Error)
+                            Text(listOfNotNull(venueTypeLabel(selected.getString("type")), selected.text("address")).joinToString(" · "))
+                        }
+                    }
+                    FlowRow {
+                        TextButton(model::details, Modifier.testTag("venue-marker-open")) { Text("Открыть") }
+                        if (openMenuPosition != null && selected.optBoolean("hasMenu")) TextButton({
+                            menuName = selected.getString("name")
+                            menuVenue = selected.getString("id")
+                            menuRequest = request
+                        }) { Text("Меню") }
+                        TextButton({ onCheckin(selected) }) { Text("Чекин здесь") }
+                        TextButton(model::back) { Text("Закрыть") }
+                    }
                 }
             }
         }
