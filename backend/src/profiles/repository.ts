@@ -8,10 +8,10 @@ import {linkForNetwork,networks,socialSlot,validateProfileLink,validateSocialLin
 
 const columns=`p.user_id AS "userId",u.display_name AS "displayName",u.handle,p.first_name AS "firstName",p.last_name AS "lastName",
  p.country,p.city,p.country_id AS "countryId",p.city_id AS "cityId",p.bio,p.gender,
- p.gender_visibility AS "genderVisibility",p.profile_visibility AS "profileVisibility",
+ p.gender_visibility AS "genderVisibility",p.searchable,p.profile_visibility AS "profileVisibility",
  p.avatar_asset_id AS "avatarAssetId",p.cover_asset_id AS "coverAssetId",p.version,p.updated_at AS "updatedAt"`;
 export interface ProfileUpdate {firstName:string|null;lastName:string|null;country:string|null;city:string|null;bio:string|null;
- gender:string|null;genderVisibility:string;profileVisibility:string;version:number;displayName?:string;handle?:string;
+ gender:string|null;genderVisibility:string;profileVisibility:string;searchable?:boolean;version:number;displayName?:string;handle?:string;
  avatarAssetId?:string|null;coverAssetId?:string|null;links?:ProfileLink[];
  countryId?:string|null;cityId?:number|null;socialLinks?:SocialLinks;}
 
@@ -39,6 +39,7 @@ export async function profile(pool:pg.Pool|pg.PoolClient,owner:string,viewer=own
   const link=linkForNetwork(storedLinks,network);
   return [network,link&&allowed(link.visibility)?{url:link.url,visibility:link.visibility}:null];
  }));
+ if(viewer!==owner) delete row.searchable;
  delete row.storedLinks;
  delete row.friends;
  return row;
@@ -69,9 +70,9 @@ export async function updateProfile(pool:pg.Pool,owner:string,b:ProfileUpdate) {
   if(b.handle!==undefined) await claimProfileHandle(client,owner,b.handle);
   if(b.displayName!==undefined) await client.query('UPDATE users SET display_name=$2,updated_at=now() WHERE id=$1',[owner,b.displayName.trim()]);
   await client.query(`UPDATE user_profiles SET first_name=$2,last_name=$3,country=$4,city=$5,bio=$6,gender=$7,
-   gender_visibility=$8,profile_visibility=$9,avatar_asset_id=$10,cover_asset_id=$11,country_id=$12,city_id=$13,
+   gender_visibility=$8,profile_visibility=$9,avatar_asset_id=$10,cover_asset_id=$11,country_id=$12,city_id=$13,searchable=coalesce($14,searchable),
    version=version+1,updated_at=now() WHERE user_id=$1`,
-   [owner,b.firstName,b.lastName,country,city,b.bio,b.gender,b.genderVisibility,b.profileVisibility,avatar,cover,countryId,cityId]);
+   [owner,b.firstName,b.lastName,country,city,b.bio,b.gender,b.genderVisibility,b.profileVisibility,avatar,cover,countryId,cityId,b.searchable??null]);
   if(b.links) {
    await client.query('DELETE FROM profile_links WHERE user_id=$1 AND slot<=10',[owner]);
    for(const [index,link] of b.links.entries()) await client.query('INSERT INTO profile_links(user_id,slot,url,visibility) VALUES($1,$2,$3,$4)',[owner,index+1,link.url,link.visibility]);

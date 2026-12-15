@@ -26,25 +26,43 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  const response=await fetch(url+path,{method,headers:{...(token?{authorization:`Bearer ${token}`} :{}),...(body===undefined?{}:{'content-type':'application/json'}),...(key?{'idempotency-key':key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const text=await response.text();assert.equal(response.status,status,`${method} ${path}: ${text}`);return text?JSON.parse(text):null;
  };
- const register=async(name:string)=>{
+ const register=async(name:string,handle?:string)=>{
  const email=`p6-${randomUUID()}@example.invalid`,password=`P6-${randomUUID()}-Test!`;
- await call('/v1/auth/register','POST',{email,password,displayName:name,adultConfirmed:true},undefined,202);
+ await call('/v1/auth/register','POST',{email,password,displayName:name,handle,adultConfirmed:true},undefined,202);
  const mailbox=process.env.MAILPIT_API_URL??'http://127.0.0.1:58025';
  const messages=await(await fetch(mailbox+'/api/v1/search?query='+encodeURIComponent('to:'+email))).json() as {messages:{ID:string}[]};
  const message=await(await fetch(mailbox+'/api/v1/message/'+messages.messages[0]!.ID)).json() as {Text:string};
  await call('/v1/auth/verify-code','POST',{email,code:message.Text.match(/Код подтверждения: ([0-9]{6})\b/)![1]},undefined,204);
- return {...await call('/v1/auth/login','POST',{email,password}),password};
+ return {...await call('/v1/auth/login','POST',{email,password}),password,email};
  };
  try{
- const a=await register('P6 Alpha'),b=await register('P6 Beta'),ta=a.accessToken,tb=b.accessToken;
- const edit=async(token:string,visibility:string)=>{
+ const b=await register('P6 Beta Медведь Севера','masterbear'),a=await register('P6 Alpha');
+ let ta=a.accessToken;
+ const tb=b.accessToken;
+ const people=async(term?:string,token=ta)=>(await call('/v1/users'+(term?'?q='+encodeURIComponent(term):''),'GET',undefined,token)).items;
+ const edit=async(token:string,visibility:string,searchable?:boolean)=>{
  const p=await call('/v1/me','GET',undefined,token);
- return call('/v1/me/profile','PATCH',{firstName:null,lastName:null,country:null,city:null,bio:null,gender:'secret',genderVisibility:'private',profileVisibility:visibility,version:p.version},token);
+ return call('/v1/me/profile','PATCH',{firstName:null,lastName:null,country:null,city:null,bio:null,gender:'secret',genderVisibility:'private',profileVisibility:visibility,searchable,version:p.version},token);
  };
  await call('/v1/feed','GET',undefined,undefined,401);
  assert.equal((await call('/v1/users?q=P6','GET',undefined,ta)).items.length,0);
  await call('/v1/friend-requests/'+randomUUID(),'PUT',{userId:b.userId},ta,404);
- await edit(ta,'public');await edit(tb,'public');
+ assert.deepEqual(await people('masterbear'),[]);
+ assert.deepEqual(await people(),[]);
+ await edit(ta,'public');await edit(tb,'public',false);
+ assert.deepEqual(await people('masterbear'),[]);
+ assert.deepEqual(await people(),[]);
+ await edit(tb,'public',true);
+ assert.equal((await people())[0].userId,b.userId);
+ assert.equal((await call('/v1/users/'+b.userId,'GET',undefined,ta)).searchable,undefined);
+ for(const q of ['ma','mas','master','bear','masterbear','MasterBear','@masterbear','  @MasterBear  ','МЕДВЕДЬ   Се','masterber']){
+  const rows=await people(q);
+  assert.equal(rows[0]?.userId,b.userId,q);
+  assert.equal(rows[0].handle,'masterbear');
+  assert.equal(rows[0].friends,false);
+ }
+ assert.deepEqual(await people('nobody_xyz'),[]);
+ await call('/v1/users?q=m','GET',undefined,ta,400);
  assert.equal((await call('/v1/users?q=Beta','GET',undefined,ta)).items[0].userId,b.userId);
  assert.ok(!JSON.stringify(await call('/v1/users?q=Beta','GET',undefined,ta)).includes('email'));
  await call('/v1/friend-requests/'+randomUUID(),'PUT',{userId:a.userId},ta,400);
@@ -53,9 +71,20 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  await call('/v1/friend-requests/'+randomUUID(),'PUT',{userId:a.userId},tb,409);
  await call('/v1/friend-requests/'+requestId+'/decision','PUT',{status:'accepted'},ta,404);
  assert.equal((await call('/v1/friend-requests','GET',undefined,tb)).items[0].fromUserId,a.userId);
+ const notices='/v1/friend-requests?direction=incoming';
+ assert.equal((await call(notices,'GET',undefined,tb)).items[0].id,requestId);
+ assert.deepEqual((await call(notices,'GET',undefined,ta)).items,[]);
+ assert.equal((await people('ma'))[0].outgoingId,requestId);
+ assert.equal((await people('alpha',tb))[0].incomingId,requestId);
  await Promise.all([call('/v1/friend-requests/'+requestId+'/decision','PUT',{status:'accepted'},tb),call('/v1/friend-requests/'+requestId+'/decision','PUT',{status:'accepted'},tb)]);
  assert.equal((await call('/v1/friends','GET',undefined,ta)).items[0].userId,b.userId);
  assert.equal((await call('/v1/friends','GET',undefined,tb)).items[0].userId,a.userId);
+ assert.deepEqual((await call(notices,'GET',undefined,tb)).items,[]);
+ assert.deepEqual(await people(),[]);
+ assert.equal((await people('ma'))[0].friends,true);
+ const shared=await call('/v1/checkins','POST',{positionId:f.position,ratingQuarters:15,body:'Masterbear',occurredAt:'2026-11-07T10:00:00Z',visibility:'friends',mediaIds:[]},tb,201,randomUUID());
+ const activity=await call('/v1/feed/activity?scope=friends','GET',undefined,ta);
+ assert.equal(activity.items[0].checkin.id,shared.id);
  await edit(ta,'friends');
  const bytes=await sharp({create:{width:32,height:32,channels:3,background:'#f5a623'}}).png().toBuffer();
  const upload=await fetch(url+'/v1/media',{method:'POST',headers:{authorization:'Bearer '+ta,'content-type':'image/png'},body:new Uint8Array(bytes)});assert.equal(upload.status,201);const photo=await upload.json() as {id:string};
@@ -85,6 +114,10 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  assert.equal((await call(path+'/comments','GET',undefined,ta)).items.length,1);
  assert.equal((await call(path,'GET',undefined,ta)).commentCount,1);
  await app.close();app=buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool,media);url=await app.listen({host:'127.0.0.1',port:0});
+ await call('/v1/session','DELETE',undefined,ta,204);
+ await call('/v1/friends','GET',undefined,ta,401);
+ ta=(await call('/v1/auth/login','POST',{email:a.email,password:a.password})).accessToken;
+ assert.equal((await call('/v1/friends','GET',undefined,ta)).items[0].userId,b.userId);
  assert.equal((await call(path,'GET',undefined,ta)).likeCount,1);assert.equal((await call(path+'/comments','GET',undefined,ta)).items[0].body,'Настоящий комментарий');
  await call(comment,'DELETE',undefined,tb,204);await call(comment,'DELETE',undefined,tb,204);await call(comment,'PUT',{body:'Настоящий комментарий'},tb,409);
  assert.equal((await call(path,'GET',undefined,ta)).commentCount,0);
@@ -98,6 +131,8 @@ test('P6 real HTTP/PostgreSQL/SMTP: two registered accounts, friendship state ma
  await edit(ta,'private');await call(path,'GET',undefined,tb,404);await call('/v1/users/'+a.userId+'/statistics','GET',undefined,tb,404);
  assert.equal((await call('/v1/feed','GET',undefined,tb)).items.length,0);
  await edit(ta,'friends');await call('/v1/friends/'+a.userId,'DELETE',undefined,tb,204);
+ for(const token of [ta,tb])assert.deepEqual((await call('/v1/friends','GET',undefined,token)).items,[]);
+ assert.deepEqual((await call('/v1/feed/activity?scope=friends','GET',undefined,ta)).items,[]);
  await call(path,'GET',undefined,tb,404);assert.equal((await call('/v1/feed','GET',undefined,tb)).items.length,0);
  await call('/v1/friend-requests/'+requestId+'/decision','PUT',{status:'accepted'},tb);
  assert.equal((await call('/v1/users/'+a.userId+'/relationship','GET',undefined,tb)).friends,false);
@@ -226,4 +261,41 @@ test('personal blocks hide existing public content in both directions and only t
   await call(b.token,blockA,'DELETE',204);
   await call(b.token,pending+'/decision','PUT',409,{status:'accepted'});
  } finally {await app.close();await db.close();await rm(dir,{recursive:true,force:true});}
+});
+
+test('P13.3.2 discovery: rank cursor, mutual privacy, public activity and exclusions',async()=>{
+ const db=await testDatabase();
+ try {
+  await migrate(db.pool);
+  const {a,b,position}=await fixtures(db.pool);
+  const {discover}=await import('../src/social/discovery.js');
+  const ids:string[]=[];
+  for(const [handle,label] of [['masterbear','Иван'],['masterbear2','Анна'],['name3','Masterbear Club'],['name4','The Masterbear'],['masterber','Михаил']]){
+   const row=await db.pool.query("INSERT INTO users(email,display_name,handle,adult_confirmed_at) VALUES($1,$2,$3,now()) RETURNING id",[handle+'@example.invalid',label,handle]);
+   ids.push(row.rows[0].id);
+   await db.pool.query("INSERT INTO user_profiles(user_id,profile_visibility) VALUES($1,'public')",[row.rows[0].id]);
+  }
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='public'");
+  const q={q:'masterbear',limit:'2'};
+  const first=await discover(db.pool,a.id,q);
+  const second=await discover(db.pool,a.id,{...q,cursor:first.nextCursor!});
+  const third=await discover(db.pool,a.id,{...q,cursor:second.nextCursor!});
+  assert.deepEqual([...first.items,...second.items,...third.items].map(x=>x.userId),ids);
+  assert.equal(third.nextCursor,null);
+  await assert.rejects(discover(db.pool,b.id,{...q,cursor:first.nextCursor!}));
+  await assert.rejects(discover(db.pool,a.id,{q:'other',cursor:first.nextCursor!}));
+  for(const id of [a.id,ids[0]])await db.pool.query('INSERT INTO friendships(user_low,user_high) VALUES(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))',[id,b.id]);
+  const suggestions=async()=> (await discover(db.pool,a.id,{})).items;
+  const rows=await suggestions();
+  assert.equal(rows[0]!.userId,ids[0]);assert.equal(rows[0]!.mutualFriends,1);
+  assert.ok(!rows.some(x=>x.userId===a.id||x.userId===b.id));
+  await db.pool.query("UPDATE user_profiles SET searchable=false WHERE user_id=$1",[b.id]);
+  assert.ok((await suggestions()).every(x=>x.mutualFriends===0));
+  for(const id of [a.id,ids[3]])await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,visibility) VALUES($1,$2,now(),'public')",[id,position]);
+  assert.equal((await suggestions())[0]!.userId,ids[3]);
+  await db.pool.query('INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2),($3,$1)',[a.id,ids[1],ids[3]]);
+  await db.pool.query("UPDATE users SET status='suspended' WHERE id=$1",[ids[2]]);
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='private' WHERE user_id=$1",[ids[0]]);
+  assert.deepEqual((await suggestions()).map(x=>x.userId),[ids[4]]);
+ } finally {await db.close();}
 });

@@ -4160,6 +4160,8 @@ paths:
                   updatedAt:
                     type: string
                     format: date-time
+                  searchable:
+                    type: boolean
                 required:
                   - userId
                   - handle
@@ -4180,6 +4182,7 @@ paths:
                   - socialLinks
                   - version
                   - updatedAt
+                  - searchable
         "400":
           description: Default Response
           content:
@@ -4605,6 +4608,8 @@ paths:
                   updatedAt:
                     type: string
                     format: date-time
+                  searchable:
+                    type: boolean
                 required:
                   - userId
                   - handle
@@ -4625,6 +4630,7 @@ paths:
                   - socialLinks
                   - version
                   - updatedAt
+                  - searchable
         "400":
           description: Default Response
           content:
@@ -5711,6 +5717,8 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 2147483646
+                searchable:
+                  type: boolean
                 handle:
                   type: string
                   minLength: 3
@@ -5903,6 +5911,8 @@ paths:
                   updatedAt:
                     type: string
                     format: date-time
+                  searchable:
+                    type: boolean
                 required:
                   - userId
                   - handle
@@ -5923,6 +5933,7 @@ paths:
                   - socialLinks
                   - version
                   - updatedAt
+                  - searchable
         "400":
           description: Default Response
           content:
@@ -35208,7 +35219,7 @@ paths:
             maxLength: 80
           in: query
           name: q
-          required: true
+          required: false
       security: *a12
       responses:
         "200":
@@ -35236,11 +35247,33 @@ paths:
                         createdAt:
                           type: string
                           format: date-time
+                        avatarAssetId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        mutualFriends:
+                          type: integer
+                          minimum: 0
+                        friends:
+                          type: boolean
+                        incomingId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        outgoingId:
+                          type: string
+                          format: uuid
+                          nullable: true
                       required:
                         - userId
                         - displayName
                         - handle
                         - createdAt
+                        - avatarAssetId
+                        - mutualFriends
+                        - friends
+                        - incomingId
+                        - outgoingId
                   nextCursor:
                     type: string
                     nullable: true
@@ -36876,6 +36909,13 @@ paths:
             pattern: ^[A-Za-z0-9_-]+$
           in: query
           name: cursor
+          required: false
+        - schema:
+            type: string
+            enum:
+              - incoming
+          in: query
+          name: direction
           required: false
       security: *a12
       responses:

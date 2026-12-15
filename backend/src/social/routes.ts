@@ -3,6 +3,7 @@ import type pg from 'pg';
 import * as s from '../http/schemas.js';
 import {checkin as diaryCheckin} from '../checkins/routes.js';
 import {publication} from '../organizations/routes.js';
+import {discover} from './discovery.js';
 import * as r from './repository.js';
 import {tasteRoutes} from './taste-routes.js';
 const count={type:'integer',minimum:0};
@@ -31,12 +32,14 @@ export async function socialRoutes(app:FastifyInstance,pool:pg.Pool,allowTest:bo
    return reply.code(204).send();
   }
  });
- app.get<{Querystring:r.PageQuery}>('/v1/users',{schema:{...secure,querystring:s.object({...query,q:{type:'string',minLength:2,maxLength:80}},['q']),response:{...s.errors,200:s.page(s.object(person))}}},req=>r.search(pool,req.userId,req.query));
+ app.get<{Querystring:r.PageQuery}>('/v1/users',{schema:{...secure,querystring:s.object({...query,q:{type:'string',minLength:2,maxLength:80}},[]),
+  response:{...s.errors,200:s.page(s.object({...person,avatarAssetId:nullableUuid,mutualFriends:count,
+   friends:{type:'boolean'},incomingId:nullableUuid,outgoingId:nullableUuid}))}}},req=>discover(pool,req.userId,req.query));
  app.get<{Params:{id:string}}>('/v1/users/:id/relationship',{schema:{...secure,params:s.idParams,response:{...s.errors,200:s.object({friends:{type:'boolean'},incomingId:nullableUuid,outgoingId:nullableUuid})}}},req=>r.relationship(pool,req.userId,req.params.id));
  app.put<{Params:{id:string};Body:{userId:string}}>('/v1/friend-requests/:id',{schema:{...secure,params:s.idParams,body:s.object({userId:s.uuid}),response:{...s.errors,200:s.object(request)}}},req=>r.requestFriend(pool,req.userId,req.params.id,req.body.userId));
  app.put<{Params:{id:string};Body:{status:'accepted'|'rejected'|'cancelled'}}>('/v1/friend-requests/:id/decision',{schema:{...secure,params:s.idParams,body:s.object({status:{type:'string',enum:['accepted','rejected','cancelled']}}),response:{...s.errors,200:s.object(request)}}},req=>r.decide(pool,req.userId,req.params.id,req.body.status));
  app.delete<{Params:{id:string}}>('/v1/friends/:id',{schema:{...secure,params:s.idParams,response:{...s.errors,204:{type:'null'}}}},async(req,reply)=>{await r.removeFriend(pool,req.userId,req.params.id);return reply.code(204).send();});
- for(const requests of [false,true])app.get<{Querystring:r.PageQuery}>(requests?'/v1/friend-requests':'/v1/friends',{schema:{...secure,querystring:s.object(requests?query:{...query,q:{type:'string',maxLength:80}},[]),response:{...s.errors,200:s.page(s.object(requests?{...person,...request}:{...person,avatarAssetId:nullableUuid}))}}},req=>r.connections(pool,req.userId,req.query,requests));
+ for(const requests of [false,true])app.get<{Querystring:r.PageQuery}>(requests?'/v1/friend-requests':'/v1/friends',{schema:{...secure,querystring:s.object(requests?{...query,direction:{type:'string',enum:['incoming']}}:{...query,q:{type:'string',maxLength:80}},[]),response:{...s.errors,200:s.page(s.object(requests?{...person,...request}:{...person,avatarAssetId:nullableUuid}))}}},req=>r.connections(pool,req.userId,req.query,requests));
  app.get<{Querystring:r.PageQuery}>('/v1/feed',{schema:{...secure,querystring:s.object(query,[]),response:{...s.errors,200:s.page(socialCheckin)}}},req=>r.feed(pool,req.userId,req.query));
  app.get<{Querystring:r.ActivityQuery}>('/v1/feed/activity',{
   schema:{...secure,querystring:s.object({...query,scope:{type:'string',enum:['all','friends','subscriptions','breweries']}},[]),

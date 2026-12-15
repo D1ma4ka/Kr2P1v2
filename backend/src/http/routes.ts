@@ -39,11 +39,12 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
     req.usageEvent=`section_${req.body.section}`;
     return reply.code(204).send();
   });
-  app.get("/v1/me", { schema: { ...secure, response: { ...s.errors,200:s.profileSchema } } },async request => {
+  const ownProfile=s.object({...s.profileSchema.properties,searchable:{type:"boolean"}});
+  app.get("/v1/me", { schema: { ...secure, response: { ...s.errors,200:ownProfile } } },async request => {
     return profile(pool,request.userId);
   });
   app.put<{Body:{handle:string}}>('/v1/me/handle',{schema:{...secure,
-    body:s.object({handle:s.handleInput}),response:{...s.errors,200:s.profileSchema}}},async req=>{
+    body:s.object({handle:s.handleInput}),response:{...s.errors,200:ownProfile}}},async req=>{
     await claimProfileHandle(pool,req.userId,req.body.handle);
     return profile(pool,req.userId);
   });
@@ -56,8 +57,8 @@ export async function foundationRoutes(app: FastifyInstance,pool: pg.Pool, media
     return reply.header('Cache-Control','no-store').code(201).send(invitation);
   });
   app.patch<{ Body: ProfileUpdate }>("/v1/me/profile", { schema: { ...secure,
-    body:s.object({...s.profileFields,...s.extraProfileFields,version:s.version,handle:s.handleInput},[...Object.keys(s.profileFields),'version']),
-    response:{...s.errors,200:s.profileSchema} } },request=>updateProfile(pool,request.userId,request.body));
+    body:s.object({...s.profileFields,...s.extraProfileFields,version:s.version,searchable:{type:"boolean"},handle:s.handleInput},[...Object.keys(s.profileFields),'version']),
+    response:{...s.errors,200:ownProfile} } },request=>updateProfile(pool,request.userId,request.body));
   const placeQuery={type:'string',maxLength:120};
   app.get<{Querystring:{q?:string}}>('/v1/me/profile/locations/countries',{schema:{...secure,
     querystring:s.object({q:placeQuery},[]),response:{...s.errors,200:s.countrySuggestions}}},

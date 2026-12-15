@@ -46,13 +46,6 @@ function page(rows:any[],limit:number,hash:string,key='createdAt',id='id') {
  const items=rows.slice(0,limit),last=items.at(-1);
  return {items,nextCursor:rows.length>limit?d.encode(hash,last[key],last[id]):null};
 }
-export async function search(pool:pg.Pool,user:string,q:PageQuery) {
- const {limit,hash,after}=paging(q,`people:${user}`);
- const rows=(await pool.query(`SELECT ${person},${time('u.created_at')} AS "createdAt" FROM users u JOIN user_profiles p ON p.user_id=u.id
- WHERE u.id<>$1 AND ${profileVisible} AND length(catalog_normalize($2))>=2 AND (catalog_normalize(u.display_name) LIKE '%'||catalog_normalize($2)||'%' OR strpos(coalesce(u.handle,''),lower(ltrim($2,'@')))>0)
- AND ($3::timestamptz IS NULL OR (u.created_at,u.id)<($3,$4::uuid)) ORDER BY u.created_at DESC,u.id DESC LIMIT $5`,[user,q.q??'',after?.[0]??null,after?.[1]??null,limit+1])).rows;
- return page(rows,limit,hash,'createdAt','userId');
-}
 export async function pairLock(client:pg.PoolClient,a:string,b:string) {
  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,26))',[[a.toLowerCase(),b.toLowerCase()].sort().join(':')]);
 }
@@ -122,13 +115,14 @@ export async function blockedUsers(pool:pg.Pool,user:string,q:PageQuery) {
 export async function removeFriend(pool:pg.Pool,user:string,target:string) {
  await transaction(pool,async client=>{await pairLock(client,user,target);await client.query('DELETE FROM friendships WHERE user_low=least($1::uuid,$2::uuid) AND user_high=greatest($1::uuid,$2::uuid)',[user,target]);});
 }
-export async function connections(pool:pg.Pool,user:string,q:PageQuery,requests=false) {
+export async function connections(pool:pg.Pool,user:string,q:PageQuery & {direction?:'incoming'},requests=false) {
  const {limit,hash,after}=paging(q,`${requests?'requests':'friends'}:${user}`);
  if(requests){
  const rows=(await pool.query(`SELECT fr.id,fr.from_user_id AS "fromUserId",fr.to_user_id AS "toUserId",fr.status,${person},${time('fr.created_at')} AS "createdAt"
  FROM friend_requests fr JOIN users u ON u.id=CASE WHEN fr.from_user_id=$1 THEN fr.to_user_id ELSE fr.from_user_id END
  WHERE (fr.from_user_id=$1 OR fr.to_user_id=$1) AND fr.status='pending' AND u.status='active'
- AND ($2::timestamptz IS NULL OR (fr.created_at,fr.id)<($2,$3::uuid)) ORDER BY fr.created_at DESC,fr.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1])).rows;return page(rows,limit,hash);
+ AND NOT users_blocked(u.id,$1) AND ($5::boolean=false OR fr.to_user_id=$1)
+ AND ($2::timestamptz IS NULL OR (fr.created_at,fr.id)<($2,$3::uuid)) ORDER BY fr.created_at DESC,fr.id DESC LIMIT $4`,[user,after?.[0]??null,after?.[1]??null,limit+1,q.direction==='incoming'])).rows;return page(rows,limit,hash);
  }
  // Membership reveals only identity needed to manage the relationship; no private profile fields.
  const rows=(await pool.query(`SELECT ${person},${time('f.accepted_at')} AS "createdAt",
