@@ -1,0 +1,20 @@
+// Opt-in only. Does not change the app or the regular JVM/connected test suites.
+allprojects { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.android.testOptions.unitTests.includeAndroidResources = true
+        project.android.sourceSets.test.java.srcDir(project.rootProject.file('../tools/p13-3-2/ui'))
+        project.dependencies.add('testImplementation', 'org.robolectric:robolectric:4.16.1')
+        project.dependencies.add('testImplementation', project.dependencies.platform('androidx.compose:compose-bom:2025.04.01'))
+        project.dependencies.add('testImplementation', 'androidx.compose.ui:ui-test-junit4')
+        project.tasks.withType(Test).configureEach {
+            maxHeapSize = '1600m'
+            outputs.upToDateWhen { false }
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            ['maven.repo.local','http.proxyHost','https.proxyHost','http.proxyPort','https.proxyPort',
+             'http.nonProxyHosts','javax.net.ssl.trustStore'].each { name ->
+                if (System.getProperty(name)) systemProperty name, System.getProperty(name)
+            }
+            testLogging { events 'passed','failed','standardOut'; exceptionFormat 'full' }
+        }
+    }
+}
