@@ -21,7 +21,7 @@ at test end. No external recipients, fake HTTP responses or production fixtures.
 
 | Route | Semantics |
 |---|---|
-| GET /v1/users?q=... | Search visible profiles by display name, >=2 characters |
+| GET /v1/users?q=... | Search visible profiles by handle or display name, >=2 characters. Omit q for recommendations |
 | GET /v1/users/:id | Existing P3 field-level profile privacy |
 | GET /v1/users/:id/relationship | Own friendship and pending request IDs |
 | GET /v1/friends | Own mutual friends, bounded pages |
@@ -70,3 +70,22 @@ survives recreation and an explicit fresh entry resets it; logout clears the sco
 The local container drill (`backend/test/runtime-check.mjs`) additionally checks
 social UUIDs/feed/counts after API+PostgreSQL restart and isolated SQL/media restore.
 Do not run acceptance against production or external mail recipients.
+
+## П13.3.2 · Поиск и рекомендации
+
+До обновления API применить миграцию `079_people_search.sql` от владельца схемы. Она сохраняет все прежние уровни приватности и создаёт GIN для ников и двухсимвольных сочетаний. Планировать окно для построения индексов, поскольку обычный CREATE INDEX блокирует запись. При откате приложения оставить добавленные объекты и согласовать с API контрольные суммы миграций. Не редактировать историю миграций.
+
+- `GET /v1/users?limit=20` без q возвращает рекомендации. Учитываются общие друзья с открытыми профилями, совпавшие позиции в чекинах, активность, дата регистрации и наличие аватара или описания. Используется выборка последних 2 000 публичных чекинов за 90 дней. Собственные оценки, приватные предпочтения и имена общих друзей в ответ не входят. При нехватке сигналов остаются открытые профили. Действующие друзья в рекомендации не попадают.
+- `GET /v1/users?q=%40MasterBear` ищет по нику и имени. В обеих выдачах исключены сам пользователь, блокировки в обе стороны, приостановленные, ограниченные и скрытые аккаунты. В поиске доступны также друзья с видимостью «Друзья». Приватный профиль не виден даже при точном совпадении. Ник может отсутствовать у старого аккаунта.
+- Ответ дополняют `avatarAssetId`, `mutualFriends`, `friends`, `incomingId` и `outgoingId`. Передавать nextCursor без изменений с тем же q и аккаунтом. Лимит от 1 до 50. При изменении запроса начинать с первой страницы. Порядок при равном ранге определяет UUID.
+- `GET /v1/me` возвращает `searchable`. Поле необязательно в `PATCH /v1/me/profile`, старый клиент сохраняет прежний выбор. По умолчанию профиль остаётся закрытым. Для видимости незнакомым людям открыть «Профиль» → «Редактировать профиль» → «Видимость профиля и фото» → «Все пользователи», включить «Показывать меня в поиске и рекомендациях» и сохранить. Открытие профиля делает доступными другим пользователям также его публичные данные и фото. Выключение поиска не закрывает доступ по прямой ссылке.
+- `GET /v1/friend-requests?direction=incoming` возвращает входящие ожидающие заявки. Центр уведомлений запрашивает пять последних при открытии и обновлении. Остальные доступны в «Заявках». Одно состояние на сервере исключает дубликаты уведомлений после повтора запроса. Решение, отмена и блокировка убирают заявку из списка. Внешний push не требуется.
+
+Из каталога backend после сборки и запуска изолированных PostgreSQL и Mailpit выполнить следующие команды.
+
+```sh
+node --env-file=../.env --test --test-concurrency=1 dist/test/social.test.js dist/test/handles.test.js
+node --env-file=../.env test/people-load.mjs
+```
+
+Сценарии создают отдельные базы через testDatabase. Запускать только с локальным TEST_DATABASE_URL. Нагрузочный тест переносит данные между размерами одной временной базы, проверяет HTTP-ответы с авторизацией и удаляет временную базу после завершения.
