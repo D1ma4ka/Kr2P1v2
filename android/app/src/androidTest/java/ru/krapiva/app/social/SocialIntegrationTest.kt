@@ -532,8 +532,20 @@ class SocialIntegrationTest {
             compose.onNodeWithTag("social-filters").assertDoesNotExist()
             compose.runOnIdle { model.open(SocialPage.FRIENDS) };ready(model)
             compose.onNodeWithText("Поиск").performScrollTo().performClick();ready(model)
-            compose.onNodeWithText("Имя пользователя").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };ready(model)
-            click("P6 Android B");ready(model)
+            val field = compose.onNodeWithTag("friend-query")
+            field.performTextInput("P")
+            ready(model)
+            assertTrue(model.state.value.items.isEmpty())
+            val started = android.os.SystemClock.elapsedRealtime()
+            field.assertIsEnabled().performTextInput("6 Android B")
+            val result = hasText("P6 Android B") and hasAnyAncestor(hasTestTag("social-content"))
+            compose.waitUntil(20_000) { compose.onAllNodes(result).fetchSemanticsNodes().size == 1 }
+            compose.onNode(result).assertIsDisplayed()
+            android.util.Log.i("P1332", "Friend result ms=" + (android.os.SystemClock.elapsedRealtime() - started))
+            compose.runOnIdle { keyboard?.hide() }
+            compose.onNode(result).performScrollTo().assertIsEnabled().performClick()
+            ready(model)
+            assertEquals(b.getString("userId"), model.state.value.data?.getString("userId"))
             val links = ProfileQrLinks("")
             val target = requireNotNull(links.target(links.link(b.getString("userId"))))
             compose.runOnIdle { model.entry(1, target, SocialPage.PROFILE) }

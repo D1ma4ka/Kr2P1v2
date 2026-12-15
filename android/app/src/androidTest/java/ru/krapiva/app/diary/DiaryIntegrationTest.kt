@@ -88,6 +88,10 @@ class DiaryIntegrationTest {
                     }
                 }
                 ready(model)
+                // The shared fixture may already contain ratings from the photo and history journey.
+                val before = checkNotNull(model.state.value.statistics)
+                fun countAt(stats: JSONObject, quarters: Int) = stats.getJSONArray("histogram")
+                    .getJSONObject(quarters - 1).getInt("count")
                 compose.onNodeWithText("Чекин").performClick()
                 ready(model)
                 val position = "Synthetic Android Тёмный Ёж"
@@ -131,10 +135,13 @@ class DiaryIntegrationTest {
                 assertEquals(20, runBlocking { api.json("v1/checkins/$id").getInt("ratingQuarters") })
                 compose.runOnIdle { model.open(DiaryPage.STATISTICS) }
                 ready(model)
-                assertEquals("20", model.state.value.statistics!!.getString("ratingSumQuarters"))
+                val after = checkNotNull(model.state.value.statistics)
+                assertEquals(before.getLong("ratingSumQuarters") + 20, after.getLong("ratingSumQuarters"))
+                assertEquals(countAt(before, 17), countAt(after, 17))
+                assertEquals(countAt(before, 20) + 1, countAt(after, 20))
                 compose.onNodeWithText("Записи по оценке").performScrollTo().performClick()
-                compose.onNodeWithText("5 · 1").assertIsDisplayed()
-                compose.onNodeWithText("4,25 · 1").assertDoesNotExist()
+                compose.onNodeWithText("5 · ${countAt(before, 20) + 1}").assertIsDisplayed()
+                compose.onNodeWithText("4,25 · ${countAt(before, 17) + 1}").assertDoesNotExist()
                 shot("p131-diary-rating-after-edit.png")
                 if (InstrumentationRegistry.getArguments().getString("p132Statistics") == "true") {
                     compose.onNodeWithText("Закрыть").performClick()

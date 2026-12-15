@@ -251,8 +251,8 @@ class AccountIntegrationTest {
             context.contentResolver.delete(photo, null, null)
         }
         compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Аватар профиля").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обложка профиля"))
-        compose.onNodeWithText("Обложка профиля").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Обложка профиля"))
+        compose.onNodeWithContentDescription("Обложка профиля").performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Просмотр фото").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Просмотр фото").assertIsDisplayed()
         compose.onNodeWithText("Закрыть").performClick()
@@ -277,7 +277,7 @@ class AccountIntegrationTest {
         compose.onNodeWithText("Сохранить").performScrollTo().performClick()
         waitForScreen(model, AccountScreen.PROFILE, 20_000)
         compose.onNodeWithContentDescription("Аватар профиля").assertExists()
-        compose.onNodeWithText("Обложка профиля").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Обложка профиля").assertDoesNotExist()
         runBlocking {
             val reopened = AccountApi(AccountStore(context)); assertTrue(reopened.restore())
             assertTrue(reopened.json("v1/me").isNull("coverAssetId"))
