@@ -98,6 +98,7 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
     var displayName by rememberSaveable(version) { mutableStateOf(profile.getString("displayName")) }
     var gender by rememberSaveable(version) { mutableStateOf(oldGender.takeIf { it in genderOptions }.orEmpty()) }
     var genderChanged by rememberSaveable(version) { mutableStateOf(false) }
+    var searchable by rememberSaveable(version) { mutableStateOf(profile.optBoolean("searchable", true)) }
     var visibility by rememberSaveable(version) { mutableStateOf(profile.getString("profileVisibility")) }
     var countryId by rememberSaveable(version) { mutableStateOf(oldCountry) }
     var countryName by rememberSaveable(version) { mutableStateOf(profile.optionalText("country").orEmpty()) }
@@ -242,6 +243,14 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
         displayName = it.singleLineProfileInput(80)
     }
     ProfileChoice("Видимость профиля и фото", visibility, profileVisibilityOptions, enabled) { visibility = it }
+    if (visibility == "public") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Показывать меня в поиске и рекомендациях", Modifier.weight(1f))
+            Switch(searchable, { searchable = it }, enabled = enabled)
+        }
+    } else {
+        Text("Чтобы вас могли найти новые друзья, выберите «Все пользователи» и включите показ в поиске.")
+    }
     photoNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Link(if (avatarUri != null) "Другой аватар · фото выбрано" else "Выбрать аватар", enabled && !openingPicker) {
         openPhotoPicker { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -262,7 +271,7 @@ internal fun ProfileEditor(state: AccountState, model: AccountViewModel) {
             .put("bio", bio.jsonText()).put("displayName", displayName.trim())
             .put("gender", (if (genderChanged) gender else oldGender).jsonText())
             .put("genderVisibility", if (genderChanged && gender.isNotBlank()) "public" else profile.getString("genderVisibility"))
-            .put("profileVisibility", visibility)
+            .put("profileVisibility", visibility).put("searchable", searchable)
             .put("avatarAssetId", avatarId ?: JSONObject.NULL).put("coverAssetId", coverId ?: JSONObject.NULL)
 
         if (countryId != oldCountry || cityId != oldCity) {

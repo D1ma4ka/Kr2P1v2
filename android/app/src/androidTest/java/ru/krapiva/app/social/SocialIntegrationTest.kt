@@ -532,8 +532,8 @@ class SocialIntegrationTest {
             compose.onNodeWithTag("social-filters").assertDoesNotExist()
             compose.runOnIdle { model.open(SocialPage.FRIENDS) };ready(model)
             compose.onNodeWithText("Поиск").performScrollTo().performClick();ready(model)
-            compose.onNodeWithText("Имя пользователя").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };click("Найти");ready(model)
-            click("Открыть профиль");ready(model)
+            compose.onNodeWithText("Имя пользователя").performTextInput("P6 Android B");compose.runOnIdle { keyboard?.hide() };ready(model)
+            click("P6 Android B");ready(model)
             val links = ProfileQrLinks("")
             val target = requireNotNull(links.target(links.link(b.getString("userId"))))
             compose.runOnIdle { model.entry(1, target, SocialPage.PROFILE) }

@@ -150,7 +150,7 @@ internal fun CheckinCompanions(api: AccountApi, data: JSONObject, enabled: Boole
 }
 
 @Composable
-private fun CompanionAvatar(api: AccountApi, friend: JSONObject, modifier: Modifier) {
+internal fun CompanionAvatar(api: AccountApi, friend: JSONObject, modifier: Modifier) {
     val avatar = friend.text("avatarAssetId")
     if (avatar != null) ClubPhoto(api, avatar, friend.getString("displayName"), modifier.clip(CircleShape))
     else Box(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {

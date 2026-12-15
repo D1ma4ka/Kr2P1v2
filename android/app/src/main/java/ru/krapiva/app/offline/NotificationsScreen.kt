@@ -28,6 +28,7 @@ import java.util.UUID
     val context=LocalContext.current;val scope=rememberCoroutineScope();val repo=remember(api){ReminderRepository(api)}
     var data by remember{mutableStateOf(JSONObject())};var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
+    var requestsRefresh by remember { mutableIntStateOf(0) }
     var kind by remember{mutableStateOf("DRAFTS")};var delayHours by remember{mutableIntStateOf(24)}
     fun action(block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{block();data=repo.read()}catch(e:Exception){if(e is CancellationException)throw e;message=e.message ?: "Не удалось сохранить напоминание"}finally{busy=false}}}
     fun schedule(){action{
@@ -43,6 +44,7 @@ import java.util.UUID
     LaunchedEffect(api){action{}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Уведомления",style=MaterialTheme.typography.headlineMedium)
+        FriendRequestNotices(api, requestsRefresh)
         ru.krapiva.app.moderation.ReportQuestions(api)
         PlatformAnnouncements(api)
         openCheckin?.let {
@@ -66,7 +68,7 @@ import java.util.UUID
             runCatching { context.startActivity(ReminderJobs.settingsIntent(context)) }
                 .onFailure { message = "Не удалось открыть настройки Android." }
         }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Настройки уведомлений Android") }
-        TextButton({action{}},enabled=!busy){Text("Обновить центр уведомлений")}
+        TextButton({ requestsRefresh++; action{} },enabled=!busy){Text("Обновить центр уведомлений")}
         val rows=data.optJSONArray("items")?.objects().orEmpty().filter{!it.optBoolean("deleted")&&!it.optBoolean("cancelled")}.sortedByDescending{it.optLong("dueAt")}
         if(rows.isEmpty())Text("Нет личных напоминаний.",color=KraPivaColors.Muted)
         rows.forEach{row->
@@ -78,6 +80,43 @@ import java.util.UUID
                 TextButton({action{repo.change(row.getString("id"));open(row.getString("kind"))}},enabled=!busy){Text("Открыть раздел")}
                 if(!pending&&!row.optBoolean("read"))TextButton({action{repo.change(row.getString("id"))}},enabled=!busy){Text("Отметить прочитанным")}
                 TextButton({action{repo.change(row.getString("id"),true);api.ownerId()?.let{ReminderJobs.cancel(context,it,row.getString("id"))}}},enabled=!busy){Text(if(pending)"Отменить и удалить" else "Удалить уведомление")}
+            }
+        }
+    }
+}
+
+// A pending request is the notification. A decision, cancellation or block removes it server-side.
+@Composable
+internal fun FriendRequestNotices(api: AccountApi, refresh: Int) {
+    val owner = api.ownerId()
+    val scope = rememberCoroutineScope()
+    var rows by remember(owner) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var busy by remember(owner) { mutableStateOf(false) }
+    var failed by remember(owner) { mutableStateOf(false) }
+    suspend fun update(id: String? = null, decision: String? = null) {
+        busy = true
+        failed = false
+        try {
+            if (id != null) api.json("v1/friend-requests/$id/decision", "PUT", JSONObject().put("status", decision))
+            rows = api.json("v1/friend-requests?direction=incoming&limit=5", cancellableRead = true)
+                .getJSONArray("items").objects().filter { it.getString("toUserId") == owner }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            rows = emptyList()
+            failed = true
+        } finally {
+            busy = false
+        }
+    }
+    LaunchedEffect(owner, refresh) { if (!busy) update() }
+    if (failed) TextButton({ scope.launch { update() } }) { Text("Не удалось загрузить заявки. Повторить") }
+    for (row in rows) ClubCard(Modifier.fillMaxWidth()) {
+        Text("Заявка в друзья", style = MaterialTheme.typography.titleMedium)
+        Text(row.getString("displayName"))
+        Row {
+            for ((status, label) in listOf("accepted" to "Принять", "rejected" to "Отклонить")) {
+                TextButton({ scope.launch { update(row.getString("id"), status) } }, enabled = !busy) { Text(label) }
             }
         }
     }

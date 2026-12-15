@@ -574,6 +574,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             }
         }
         AccountScreen.REGISTER -> {
+            Text("Профиль изначально закрыт. После входа вы сможете открыть его для поиска в редакторе профиля.")
             registrationError?.let { Text(it, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
             Button(onClick = {

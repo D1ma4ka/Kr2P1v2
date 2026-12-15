@@ -124,8 +124,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 if (state.page == SocialPage.FEED) IconButton(onSettings) {
                     ClubGlyph(ClubIcon.SETTINGS, description = "Настройки")
                 }
-                if (state.page != SocialPage.TASTE) IconButton({ model.refresh() }, enabled = !state.busy &&
-                    (state.page != SocialPage.SEARCH || state.query.trim().length >= 2)) {
+                if (state.page != SocialPage.TASTE) IconButton({ model.refresh() }, enabled = !state.busy) {
                     ClubGlyph(ClubIcon.REFRESH, description = "Обновить")
                 }
             }
@@ -133,12 +132,17 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 Row(Modifier.fillMaxWidth().testTag("social-filters").horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((page, label) in friendsPages) FilterChip(state.page == page, { model.open(page) },
-                        label = { Text(label) }, enabled = !state.busy)
+                        label = { Text(label) }, enabled = !state.busy || state.page == SocialPage.SEARCH)
                 }
+            }
+            if (state.page == SocialPage.SEARCH) {
+                OutlinedTextField(state.query, model::query, label = { Text("Имя пользователя") },
+                    placeholder = { Text("Имя или @ник") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("friend-query"))
             }
             if (state.busy && state.page != SocialPage.FEED) LinearProgressIndicator(Modifier.fillMaxWidth())
             val list: @Composable () -> Unit = {
-                if (!state.busy || state.data != null || state.items.isNotEmpty()) {
+                if (state.page == SocialPage.SEARCH || !state.busy || state.data != null || state.items.isNotEmpty()) {
                     savedLists.SaveableStateProvider("${state.page.name}:${state.target.orEmpty()}:${state.feedScope.name}") {
             val scroll = if (state.page == SocialPage.FEED) feedScroll else rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize().testTag("social-content"), state = scroll,
@@ -164,12 +168,9 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                 if (state.page == SocialPage.FRIENDS && onInviteFriends != null) item {
                     FilledTonalButton(onInviteFriends, Modifier.heightIn(min = 48.dp), enabled = !state.busy) { Text("Пригласить друзей") }
                 }
-                if(state.page == SocialPage.SEARCH) item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(state.query,model::query,label = { Text("Имя пользователя") },singleLine = true,enabled = !state.busy,modifier = Modifier.fillMaxWidth())
-                        DiaryButton("Найти",!state.busy && state.query.trim().length >= 2) { model.refresh() }
-                        Text("В поиске видны только доступные вам профили.", color = KraPivaColors.Muted)
-                    }
+                if (state.page == SocialPage.SEARCH && state.query.trim().removePrefix("@").isBlank()) item {
+                    Text("Возможно, вы знакомы", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onProfile) { Text("Как меня найти? Видимость в профиле") }
                 }
                 if(state.page == SocialPage.PROFILE) state.data?.let { p -> item {
                     key(state.revision) {
@@ -220,7 +221,11 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                     OutlinedTextField(state.comment,model::comment,label = { Text("Ваш комментарий") },enabled = !state.busy && !state.pendingComment,modifier = Modifier.fillMaxWidth(),maxLines = 6)
                     DiaryButton(if(state.pendingComment)"Повторить отправку" else "Отправить комментарий",!state.busy && state.comment.isNotBlank(),model::sendComment)
                 }
-                if(state.page != SocialPage.TASTE && state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> if (state.feedScope == FeedScope.SUBSCRIPTIONS) "Здесь появятся публикации организаций, на которые вы подписаны." else "В ленте пока пусто.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> "Введите имя — от двух символов. Если результатов нет, проверьте запрос.";else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
+                if(state.page != SocialPage.TASTE && state.items.isEmpty() && !state.busy && state.error == null) item { Text(when(state.page) { SocialPage.FEED -> if (state.feedScope == FeedScope.SUBSCRIPTIONS) "Здесь появятся публикации организаций, на которые вы подписаны." else "В ленте пока пусто.";SocialPage.BLOCKS -> "Вы никого не заблокировали";SocialPage.REQUESTS -> "Нет ожидающих заявок";SocialPage.FRIENDS -> "Друзей пока нет";SocialPage.DETAIL -> "Комментариев пока нет";SocialPage.SEARCH -> when (state.query.trim().removePrefix("@").trim().length) {
+                    0 -> "Пока нет рекомендаций. Попробуйте найти друга по нику."
+                    1 -> "Введите хотя бы два символа."
+                    else -> "Никого не нашли. Проверьте имя или попросите друга открыть профиль для поиска."
+                };else -> "Нет доступных записей" },color = KraPivaColors.Muted) }
                 items(state.items,key = { it.optString("type") + ":" + it.optString("id",it.optString("userId")) }) { item ->
                     when(state.page) {
                         SocialPage.FEED,SocialPage.PROFILE -> if (item.has("organizationId")) {
@@ -235,6 +240,7 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
                             ) { Text("Заблокировать автора") }
                             if(item.getString("userId") == userId) TextButton({ remove = item.getString("id") to false },enabled = !state.busy) { Text("Удалить комментарий") }
                         }
+                        SocialPage.SEARCH -> PersonCard(item, model, !state.busy)
                         SocialPage.BLOCKS -> DiaryCard {
                             Text(item.getString("displayName") + (item.text("handle")?.let { " · @$it" } ?: ""))
                             TextButton({ model.setBlock(item.getString("userId"), false) }, enabled = !state.busy) {
@@ -352,4 +358,33 @@ fun SocialApp(api: AccountApi,userId: String,onHome: () -> Unit,onProfile: () ->
         },
         confirmButton = { TextButton({ full = false }) { Text("Закрыть") } },
     )
+}
+
+@Composable
+private fun PersonCard(person: JSONObject, model: SocialViewModel, enabled: Boolean) {
+    val id = person.getString("userId")
+    val incoming = person.text("incomingId")
+    val outgoing = person.text("outgoingId")
+    ClubCard(Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "Открыть профиль") {
+        model.open(SocialPage.PROFILE, id)
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CompanionAvatar(model.api, person, Modifier.size(48.dp))
+            Column(Modifier.weight(1f)) {
+                Text(person.getString("displayName"), style = MaterialTheme.typography.titleMedium)
+                person.text("handle")?.let { Text("@$it", color = KraPivaColors.Muted) }
+                val mutual = person.optInt("mutualFriends")
+                if (mutual > 0) Text("Общих друзей · $mutual", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        when {
+            person.optBoolean("friends") -> Text("В друзьях", color = KraPivaColors.Muted)
+            incoming != null -> DiaryButton("Принять заявку", enabled) { model.decide(incoming, "accepted") }
+            outgoing != null -> {
+                Text("Заявка отправлена", color = KraPivaColors.Muted)
+                TextButton({ model.decide(outgoing, "cancelled") }, enabled = enabled) { Text("Отменить заявку") }
+            }
+            else -> DiaryButton("Добавить в друзья", enabled) { model.invite(id) }
+        }
+    }
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
     private val mutable = MutableStateFlow(SocialState())
     val state = mutable.asStateFlow()
     private var job: Job? = null
+    private var readingPeople = false
     private var generation = 0
     private var lastRequest: Int? = null
     // Keep route context only. Each return revalidates the visible content with the API.
@@ -50,8 +53,9 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         statistics = null, relationship = null, taste = null, tasteError = false, revision = revision + 1)
     private fun clearContent() { mutable.value = mutable.value.withoutContent() }
     fun hide() { generation++;job?.cancel();clearContent();mutable.value = mutable.value.copy(busy = false) }
-    private fun task(block: suspend () -> Unit) {
+    private fun task(peopleRead: Boolean = false, block: suspend () -> Unit) {
         if(mutable.value.busy) return
+        readingPeople = peopleRead
         val epoch = generation
         mutable.value = mutable.value.copy(busy = true,error = null)
         job = viewModelScope.launch {
@@ -74,7 +78,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
     }
     fun open(page: SocialPage,target: String? = null) {
         val current = mutable.value
-        if (current.busy || current.page == page && current.target == target) return
+        if (current.busy && !readingPeople || current.page == page && current.target == target) return
         if (page in setOf(SocialPage.DETAIL, SocialPage.PROFILE, SocialPage.TASTE)) {
             if (history.size >= 16) history.removeFirst()
             history.addLast(current.withoutContent().copy(comment = "", pendingComment = false, error = null))
@@ -109,21 +113,42 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         mutable.value = mutable.value.copy(feedScope = scope, feedSize = 0)
         restore()
     }
-    fun query(value: String) { if(!mutable.value.busy) mutable.value = mutable.value.copy(query = value.take(80)) }
+    private fun term(value: String) = value.trim().removePrefix("@").trimStart()
+        .replace(Regex("\\s+"), " ").lowercase()
+
+    fun query(value: String) {
+        val old = mutable.value
+        if (old.page != SocialPage.SEARCH) return
+        val input = value.take(80)
+        val normalized = term(input)
+        mutable.value = old.copy(query = input)
+        if (normalized == term(old.query)) return
+        // A pending write must finish. It will reload the latest text after the server acknowledges it.
+        if (old.busy && !readingPeople) return
+        hide()
+        task(peopleRead = true) {
+            if (normalized.length >= 2) delay(300)
+            load()
+        }
+    }
     fun comment(value: String) { if(!mutable.value.busy && !mutable.value.pendingComment) mutable.value = mutable.value.copy(comment = value.take(2000)) }
-    fun refresh(more: Boolean = false) = task { load(if(more)mutable.value.next else null) }
-    fun restore() = task { load(feedSize = mutable.value.feedSize) }
+    fun refresh(more: Boolean = false) = task(peopleRead = mutable.value.page == SocialPage.SEARCH) { load(if(more)mutable.value.next else null) }
+    fun restore() = task(peopleRead = mutable.value.page == SocialPage.SEARCH) { load(feedSize = mutable.value.feedSize) }
 
     private suspend fun load(cursor: String? = null, feedSize: Int = 0) {
         val old = mutable.value
-        clearContent()
+        if (old.page == SocialPage.SEARCH) readingPeople = true
+        if (cursor == null) clearContent()
         if (old.page == SocialPage.FEED) {
             loadFeed(old, cursor, feedSize)
             return
         }
         val params = "limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         val path = when(old.page) {
-            SocialPage.SEARCH -> if(old.query.trim().length >= 2) "v1/users?$params&q=${Uri.encode(old.query.trim())}" else null
+            SocialPage.SEARCH -> when (val input = term(old.query)) {
+                "" -> "v1/users?$params"
+                else -> if (input.length >= 2) "v1/users?$params&q=${Uri.encode(input)}" else null
+            }
             SocialPage.FRIENDS -> "v1/friends?$params"
             SocialPage.BLOCKS -> "v1/me/blocks?$params"
             SocialPage.REQUESTS -> "v1/friend-requests?$params"
@@ -138,7 +163,7 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
             relationship = api.json("v1/users/${old.target}/relationship")
         }
         if(old.page == SocialPage.DETAIL) data = api.json("v1/social/checkins/${old.target}")
-        val result = path?.let { api.json(it) }
+        val result = path?.let { api.json(it, cancellableRead = old.page == SocialPage.SEARCH) }
         val items = result?.getJSONArray("items")?.objects().orEmpty()
         var taste: JSONObject? = null
         var tasteError = false
@@ -152,8 +177,9 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
                 tasteError = true
             }
         }
+        currentCoroutineContext().ensureActive()
         mutable.value = mutable.value.copy(data = data, statistics = stats, relationship = relationship,
-            items = if (cursor == null) items else (old.items + items).distinctBy { it.optString("id") },
+            items = if (cursor == null) items else (old.items + items).distinctBy { it.optString("id", it.optString("userId")) },
             next = result?.text("nextCursor"), taste = taste, tasteError = tasteError)
     }
 
@@ -174,8 +200,8 @@ class SocialViewModel(val api: AccountApi, private val expired: () -> Unit): Vie
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         mutable.value = mutable.value.copy(items = distinct, next = next, feedSize = distinct.size)
     }
-    fun invite() = task {
-        val target = mutable.value.target ?: return@task
+    fun invite() = mutable.value.target?.let { invite(it) } ?: Unit
+    fun invite(target: String) = task {
         val id = invitation?.takeIf { it.first == target }?.second ?: UUID.randomUUID().toString().also { invitation = target to it }
         api.json("v1/friend-requests/$id","PUT",JSONObject().put("userId",target));invitation = null;load()
     }
