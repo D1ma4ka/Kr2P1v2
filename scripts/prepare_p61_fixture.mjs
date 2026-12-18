@@ -7,7 +7,7 @@ import {propose,decide} from '../backend/dist/src/catalog/proposals.js';
 if(process.env.NODE_ENV!=='development'||new URL(process.env.DATABASE_URL).hostname!=='127.0.0.1') throw Error('Local development fixtures only');
 if(!process.env.P61_FIXTURE_PHOTO) throw Error('Set P61_FIXTURE_PHOTO to a local test-only PNG');
 const viewport=process.argv[2];
-if(viewport && !/^(320|360|393|412|600):1\.[03]$/.test(viewport)) throw Error('Invalid Home fixture viewport');
+if(viewport && !/^(320|360|393|400|412|600):1\.[03]$/.test(viewport)) throw Error('Invalid Home fixture viewport');
 const baselinePath='work/p61-android.json';
 const fixturePath=viewport ? `work/p61-android-${viewport.replace(':','-')}.json` : baselinePath;
 try { await access(fixturePath); throw Error('Fixture already exists; reuse it'); } catch(e) { if(e.code!=='ENOENT') throw e; }

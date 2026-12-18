@@ -40,3 +40,9 @@
 
 - В backend после сборки `node --env-file=../.env --test --test-name-pattern='P3 real' dist/test/accounts.test.js` — 1/1 PASS с контролем 200 → 204 → 401, сбросом и удалением только синтетического владельца. `node --env-file=../.env --test --test-concurrency=1 dist/test/{diary,media-mail,personal-search,profile-polish,organizations,reactions,companions}.test.js` — 9/9 PASS. Включены закрытые фото, ссылки, подборки, реакции, права и уведомления. Проверки поиска, блокировки и отзыва в social.test.ts указаны в 3.04.
 - В коде проверены clearSession, AccountApi.requireSameLogin, AccountStore.clear и WidgetViews.clear. Обычный выход сохраняет локальные документы владельца и убирает содержимое виджетов. Явное удаление данных всех профилей имеет отдельное подтверждение. Визуальный контроль виджетов, напоминаний и offline после A → B → A остаётся за 4.03. UPDATE на S9+ относится к 4.05, LEGACY и KP-132-08 — к 4.08, без совместимых подписей BLOCKED.
+
+## 3.07 · PALETTE, KP-132-01/02, LINT · частично
+
+База 8c98b03. В старом цикле Home отсутствовали обе пробы 400 dp, а генератор запрещал эту ширину. Список CI и scripts/prepare_p61_fixture.mjs теперь содержат шесть ширин и два масштаба, по две темы на метод. `node --check scripts/prepare_p61_fixture.mjs`, actionlint и сверка произведения ширин на шрифты прошли. Это подготовка 24 сочетаний, не пройденная аппаратная матрица.
+
+По цветам Theme.kt из c842504 проверен контраст на background, surface, surfaceVariant, surfaceContainer, surfaceContainerHigh и surfaceContainerHighest по относительной яркости sRGB. Минимумы тёмной и светлой темы соответственно для onSurface — 8,30 и 12,42, onSurfaceVariant — 5,88 и 4,59, outline — 3,71 и 3,35. Для активной вкладки на surface — 6,73 и 6,68. В ClubComponents.kt у вкладки минимум 52 dp по высоте, у кнопки создания 48 dp. Оснований менять цвета по этим пробам нет. Нужны фактические касания, обе темы с IME, системное переключение и AMOLED в 4.03–4.05.
