@@ -17,7 +17,7 @@
 | KP-132-01 | P1 | UI | R | [K](P13_2_BUG_BACKLOG.md#L7) · [M1.1 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L12) | Роли обеих тем и системный режим | ThemeContrastTest и диалоги без чужого акцента | 3.07 | NOT RUN |
 | KP-132-02 | P2 | UI | R | [K](P13_2_BUG_BACKLOG.md#L8) · [M1.2 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L13) | Обводки, крапива и повтор заголовка | P132DarkEvidenceTest, сравнить читаемость профиля и настроек | 3.07 | NOT RUN |
 | KP-132-03 | P1 | Frontend | R | [K](P13_2_BUG_BACKLOG.md#L9) · [M2.1 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L15) | Повторная загрузка главной | HomeIntegrationTest, счётчик запросов при возврате и после записи | 3.09 | NOT RUN |
-| KP-132-04 | P1 | UX | R | [K](P13_2_BUG_BACKLOG.md#L10) · [M3.2 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L18) | Шесть вкладок и Back | CatalogRetentionTest, DiaryRetentionTest, вернуться к той же позиции | 3.08 | NOT RUN |
+| KP-132-04 | P1 | UX | R | [K](P13_2_BUG_BACKLOG.md#L10) · [M3.2 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L18) | Пять вкладок, «Моё пиво» через профиль и Back | CatalogRetentionTest, DiaryRetentionTest, вернуться к той же позиции | 3.08 | NOT RUN |
 | KP-132-05 | P1 | Frontend | R | [K](P13_2_BUG_BACKLOG.md#L11) · [M5.1 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L23) | Ввод при busy, отмена и поздний ответ | cancelsAnInFlightSearchAndRendersTheNewerQuery, виден новый результат | 3.10 | NOT RUN |
 | KP-132-06 | P2 | UX | R | [K](P13_2_BUG_BACKLOG.md#L12) · [M8.2 · c95413d](P13_2_REQUIREMENTS_MATRIX.md#L37) | Жест обновления и приватность после паузы | SocialIntegrationTest, публикация и отзыв исчезают по обновлению | 3.16 | NOT RUN |
 | KP-132-07 | P1 | Интеграция | B | [K](P13_2_BUG_BACKLOG.md#L13) · [U · 7f31d2e](P13_3_1_REPORT.md) | Реальная карта, камера и возврат из меню | ViewportTest + маршрут метка → карточка → меню → два Back, камера прежняя | 3.17 | BLOCKED |
@@ -158,7 +158,7 @@
 
 П12.7 проверена целиком. Из 40 строк шесть BLOCKED и одна IMPLEMENTED, NOT TESTED. Открытые D5.2, D6.2, D8.1, D8.2, D8.7 и D8.9 распределены выше по фактической строке. Локальные PASS с такими же номерами относятся к другим проверкам. Отдельная [D3, WidgetKit](../p12/P12_7_MATRIX.md#L20) остаётся BLOCKED для iOS вне текущей заморозки. Остальные строки — история в исходной матрице, включая импорт, сети, отчёты, обучение и виджеты.
 
-[QA_TEST_PLAN на 2405380](../QA_TEST_PLAN.md) задаёт дополнительные связи с E2E. В A23 прежнее число вкладок заменено текущими шестью по M3.1. A31–A43 относятся к обязательному будущему клиенту iOS и не входят в знаменатель этой версии.
+[QA_TEST_PLAN на 2405380](../QA_TEST_PLAN.md) задаёт дополнительные связи с E2E. A23 сверять по пяти фактическим вкладкам и дополнительному входу через профиль. Исторический пункт M3.1 с шестью вкладками изменён в 09ba898. См. [карту действий](P1332_ACTIONS.md). A31–A43 относятся к обязательному будущему клиенту iOS и не входят в знаменатель этой версии.
 
 | A | Наблюдения по порядку, по одному на ID |
 |---|---|
