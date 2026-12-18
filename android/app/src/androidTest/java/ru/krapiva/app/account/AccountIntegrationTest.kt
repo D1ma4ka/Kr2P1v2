@@ -32,6 +32,20 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class AccountIntegrationTest {
     @get:Rule val compose = createComposeRule()
+    private val started = android.os.SystemClock.elapsedRealtime()
+    private fun stage(name: String) {
+        Log.i("KPAccount", "stage=$name ms=${android.os.SystemClock.elapsedRealtime() - started}")
+    }
+
+    private fun mailpit(path: String): JSONObject {
+        val connection = URL("http://10.0.2.2:58025/api/v1/$path").openConnection() as java.net.HttpURLConnection
+        return try {
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 10_000
+            connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally { connection.disconnect() }
+    }
+
     private fun screenshot(name: String) {
         compose.waitForIdle()
         TestEvidence.screenshot(name)
@@ -86,6 +100,7 @@ class AccountIntegrationTest {
     @Test fun androidAccountFlowAndCacheIsolation() {
         check(BuildConfig.API_ENVIRONMENT == "development" && BuildConfig.API_BASE_URL.startsWith("http://10.0.2.2:"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        stage("start")
         val store = AccountStore(context)
         store.clear()
         val email = "android${UUID.randomUUID().toString().replace("-", "")}@example.invalid"
@@ -112,14 +127,17 @@ class AccountIntegrationTest {
         compose.onNodeWithText("Пароль — от 8 символов").performTextInput(password)
         compose.onNodeWithText("Повторите пароль").performTextInput(password)
         compose.onNode(isToggleable()).performScrollTo().performClick()
+        stage("register")
         activate("Зарегистрироваться", keyboard)
         waitForScreen(model, AccountScreen.VERIFY, 35_000)
         screenshot("p101-verify-countdown.png")
+        stage("verify_mail")
         val code = runBlocking {
-            val messages = JSONObject(URL("http://10.0.2.2:58025/api/v1/search?query=to:$email").readText()).getJSONArray("messages")
-            val message = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/${messages.getJSONObject(0).getString("ID")}").readText())
+            val messages = mailpit("search?query=to:$email").getJSONArray("messages")
+            val message = mailpit("message/${messages.getJSONObject(0).getString("ID")}")
             Regex("Код подтверждения: ([0-9]{6})").find(message.getString("Text"))!!.groupValues[1]
         }
+        stage("verify_code")
         compose.onNodeWithText("Код из 6 цифр").performTextReplacement(code)
         // Wait for token-driven enabled semantics and native IME layout before the physical click.
         compose.waitUntil(15_000) { compose.onAllNodes(hasText("Подтвердить") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -142,6 +160,7 @@ class AccountIntegrationTest {
             compose.onNodeWithText("Настройки").performScrollTo().assertIsDisplayed()
             screenshot("p102-settings-${mode.name.lowercase()}.png")
         }
+        stage("editor")
         compose.onNodeWithText("Имя, аватар и информация о себе").performScrollTo().performClick()
         compose.onNodeWithText("Никнейм").assertExists()
         compose.onNodeWithText("Имя").performScrollTo().performTextReplacement("Дарья 李")
@@ -208,6 +227,7 @@ class AccountIntegrationTest {
             store.close()
             return
         }
+        stage("picker")
         val photo = insertSyntheticProfilePhoto()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {
@@ -235,6 +255,7 @@ class AccountIntegrationTest {
                     waitForScreen(model, AccountScreen.PROFILE, 20_000)
                 }
             }
+            stage("select_photos")
             Log.i("KP132Profile", "Select and save avatar and cover")
             pickLatestPhoto("Выбрать аватар", "Другой аватар · фото выбрано")
             pickLatestPhoto("Выбрать обложку", "Другая обложка · фото выбрано")
@@ -273,6 +294,7 @@ class AccountIntegrationTest {
         // A second real DELETE path: removing only the cover keeps the avatar
         // and makes the old media unavailable on the server after Save.
         compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
+        stage("delete_cover")
         compose.onNodeWithText("Удалить обложку").performScrollTo().performClick()
         compose.onNodeWithText("Сохранить").performScrollTo().performClick()
         waitForScreen(model, AccountScreen.PROFILE, 20_000)
@@ -285,6 +307,7 @@ class AccountIntegrationTest {
             assertTrue("Removed cover is deleted by the real API", missing is ApiFailure && missing.status == 404)
         }
         try {
+            stage("offline")
             shell("svc wifi disable"); shell("svc data disable")
             compose.waitUntil(20_000) { !networkReady() }
             compose.runOnIdle(model::refresh)
@@ -293,6 +316,7 @@ class AccountIntegrationTest {
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
             compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
         } finally { shell("svc data enable"); shell("svc wifi enable") }
+        stage("restore_network")
         compose.waitUntil(30_000) { networkReady() }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обновить профиль"))
         compose.onNodeWithText("Обновить профиль").performClick()
@@ -302,6 +326,7 @@ class AccountIntegrationTest {
             assertNull(store.session())
         }
         if (stressPicker) {
+            stage("switch_account")
             val second = ParcelFileDescriptor.AutoCloseInputStream(
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/p4-android.json")
             ).use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
@@ -332,6 +357,7 @@ class AccountIntegrationTest {
             }
             Log.i("KP132Profile", "Account switch preserved owner draft and kept it out of the other account")
         }
+        stage("finished")
         store.close()
     }
 
@@ -363,6 +389,7 @@ class AccountIntegrationTest {
         compose.onNodeWithTag("nav-HOME").performClick()
         compose.onNodeWithTag("home-settings").assertIsDisplayed().performClick()
         waitForScreen(model, AccountScreen.SETTINGS, 20_000)
+        stage("logout")
         activate("Выйти из аккаунта", keyboard)
         waitForScreen(model, AccountScreen.LOGIN, 30_000)
         afterLogout()
@@ -370,24 +397,28 @@ class AccountIntegrationTest {
         compose.onNodeWithText("E-mail").performTextReplacement(email)
         activate("Получить код", keyboard)
         waitForScreen(model, AccountScreen.RESET, 30_000)
+        stage("reset_mail")
         val resetCode = runBlocking {
-            val messages = JSONObject(URL("http://10.0.2.2:58025/api/v1/search?query=to:$email").readText()).getJSONArray("messages")
-            val message = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/${messages.getJSONObject(0).getString("ID")}").readText())
+            val messages = mailpit("search?query=to:$email").getJSONArray("messages")
+            val message = mailpit("message/${messages.getJSONObject(0).getString("ID")}")
             Regex("Код восстановления: ([0-9]{6})").find(message.getString("Text"))!!.groupValues[1]
         }
         compose.onNodeWithText("Код из 6 цифр").performTextReplacement(resetCode)
         compose.onNodeWithText("Пароль — от 8 символов").performScrollTo().performTextInput("New synthetic Android password!")
         compose.onNodeWithText("Повторите пароль").performScrollTo().performTextInput("New synthetic Android password!")
+        stage("reset_password")
         activate("Сменить пароль", keyboard)
         waitForScreen(model, AccountScreen.LOGIN, 30_000)
         compose.onNodeWithText("Почта или никнейм").performTextReplacement(email)
         compose.onNodeWithText("Пароль — от 8 символов").performScrollTo().performTextInput("New synthetic Android password!")
+        stage("relogin")
         activate("Войти", keyboard)
         waitForScreen(model, AccountScreen.HOME, 35_000)
         compose.onNodeWithTag("nav-PROFILE").performClick()
         compose.onNodeWithText("@$handle").assertExists()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
         compose.onNodeWithText("Moscow", substring = true).performScrollTo().assertIsDisplayed()
+        stage("restored")
         screenshot("p3-reset-login.png")
     }
 }

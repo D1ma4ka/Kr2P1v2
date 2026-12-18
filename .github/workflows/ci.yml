@@ -599,6 +599,15 @@ jobs:
           elif [[ "$GITHUB_REF_NAME" == p13.3.2/friends-search || "$GITHUB_REF_NAME" == fix/p1332-stabilization ]]; then
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if [[ "$GITHUB_REF_NAME" == fix/p1332-stabilization && "$BASELINE" != true ]]; then
+              cd ..
+              # Explicit focused pass, followed by the regular full P3 suite and cold start.
+              if [[ "$(git log -1 --format=%s)" == *"[account-trace]"* ]]; then
+                python scripts/check_android_account.py account
+              fi
+              python scripts/check_android_account.py suite
+              exit 0
+            fi
             suite=ru.krapiva.app.P3AcceptanceSuite
             if [[ "$BASELINE" == true ]]; then
               echo '::notice::Partial diagnostic only. Full P3 and authenticated cold start remain open.'
@@ -984,6 +993,7 @@ jobs:
             work/screenshots/
             work/p131-*-result.txt
             work/p1332-regression-result.txt
+            work/account-*.txt
             work/p131-release-install.txt
             work/p131-release-welcome.png
             work/p132-home-result.txt
