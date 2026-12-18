@@ -99,7 +99,7 @@ fun HomeApp(api: AccountApi, profile: JSONObject, avatar: Bitmap?, onCheckin: ()
     KraPivaBackdrop {
         Column(Modifier.safeDrawingPadding()) {
             HomeContent(state,profile,avatar,api,onCheckin,onScanner,onCollection,onOwnCheckin,onSocial,onFriends,onProfile,onSettings,refresh,model::like,
-                Modifier.weight(1f), update, onSubscriptions) {
+                Modifier.weight(1f), update, onSubscriptions, model::retryLatest, model::retryFeed) {
                 DiscoveryContent(discovery, discoveryCity, radius, onPlaces, onVenue, api, expired,
                     { denied = false; onCity(it) }, preference::select, locate, denied, { discoveryRefresh++ })
             }
@@ -113,7 +113,8 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
     onCheckin: () -> Unit,onScanner: () -> Unit,
     onCollection: () -> Unit,onOwnCheckin: (String) -> Unit,onSocial: (String?) -> Unit,
     onFriends: () -> Unit,onProfile: () -> Unit,onSettings: () -> Unit,onRefresh: () -> Unit,onLike: () -> Unit,modifier: Modifier,
-    update: UpdateNotice?, onSubscriptions: () -> Unit, nearby: @Composable () -> Unit) {
+    update: UpdateNotice?, onSubscriptions: () -> Unit,
+    retryLatest: () -> Unit, retryFeed: () -> Unit, nearby: @Composable () -> Unit) {
     val scroll = rememberLazyListState()
     LazyColumn(modifier.fillMaxWidth().testTag("club-home"),state = scroll,contentPadding = PaddingValues(horizontal = KraPivaSpacing.Medium,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") {
@@ -182,7 +183,7 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
         }
         item(key = "nearby") { nearby() }
         if(state.offline) item { Text("Нет связи · сохранённая копия ваших записей",color = KraPivaColors.Muted,style = MaterialTheme.typography.bodyMedium) }
-        state.error?.let { message -> item { StatusCard("Записи недоступны",message,"Повторить",onRefresh) } }
+        state.error?.let { message -> item { StatusCard("Записи недоступны",message,"Повторить",retryLatest) } }
         item(key = "latest") {
             val latest = state.latest
             when {
@@ -209,8 +210,8 @@ private fun HomeContent(state: HomeState, profile: JSONObject, avatar: Bitmap?, 
         }
         item(key = "friends") {
             when {
-                state.loading && state.feed == null -> LoadingCard()
-                state.socialError != null -> StatusCard("Лента недоступна",state.socialError,"Повторить",onRefresh)
+                state.feedLoading && state.feed == null -> LoadingCard()
+                state.socialError != null -> StatusCard("Лента недоступна",state.socialError,"Повторить",retryFeed)
                 state.feed != null -> key(state.revision) { FriendCard(state,api,onLike) { onSocial(state.feed.getString("id")) } }
                 else -> OutlinedButton(onFriends) { Text("Найти друзей") }
             }
