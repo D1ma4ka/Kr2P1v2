@@ -36,3 +36,23 @@ test("real PostgreSQL: concurrent/repeated migrations, checksums, rollback, rela
     await assert.rejects(migrate(db.pool,directory), /checksum changed/);
   } finally { await db.close(); await rm(directory, { recursive: true, force: true }); }
 });
+
+test("migration waits for a slower peer without relaxing application or DDL timeouts", async () => {
+  const db = await testDatabase();
+  try {
+    const owner = await db.pool.connect();
+    try {
+      await owner.query("SELECT pg_advisory_lock(220020)");
+      // Hold longer than the ordinary 2 s lock budget. Release even on rejection.
+      const [result] = await Promise.allSettled([
+        migrate(db.pool),
+        owner.query("SELECT pg_sleep(2.5)").then(() => owner.query("SELECT pg_advisory_unlock(220020)")),
+      ]);
+      if (result.status === "rejected") throw result.reason;
+      // The owner still occupies its connection, so the pool reuses the migrator.
+      const settings = await db.pool.query("SELECT current_setting('lock_timeout') AS lock, current_setting('statement_timeout') AS statement");
+      assert.deepEqual(settings.rows, [{lock: "2s", statement: "5s"}]);
+      assert.equal((await owner.query("SELECT pg_try_advisory_lock(220020) AS free")).rows[0].free, true);
+    } finally { owner.release(true); }
+  } finally { await db.close(); }
+});

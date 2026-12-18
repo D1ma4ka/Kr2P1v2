@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
+import {databaseReady} from '../src/db/readiness.js';
 import {testDatabase} from './database.js';
 import {fixtures} from './fixtures.js';
 
@@ -147,7 +148,7 @@ test('serving labels support litres and millilitres without changing unknown or 
   assert.deepEqual(read(value),{volumeMl:null,servingFormat:value});
 });
 
-test('078 upgrades existing draft and published rows without changing original offers', async () => {
+test('077 → 078 → 079 preserves profiles, friendship, checkins and both menu snapshots', async () => {
  const {mkdtemp, readdir, copyFile, rm}=await import('node:fs/promises');
  const {tmpdir}=await import('node:os');
  const {join}=await import('node:path');
@@ -156,7 +157,16 @@ test('078 upgrades existing draft and published rows without changing original o
  try {
   for(const name of await readdir('migrations')) if(name<'078') await copyFile(join('migrations',name),join(directory,name));
   await migrate(db.pool,directory);
-  const {position}=await fixtures(db.pool);
+  const {a,b,position}=await fixtures(db.pool);
+  await db.pool.query("UPDATE user_profiles SET profile_visibility='public' WHERE user_id=$1",[a.id]);
+  await db.pool.query("INSERT INTO friendships(user_low,user_high) VALUES(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))",[a.id,b.id]);
+  await db.pool.query("INSERT INTO checkins(user_id,position_id,occurred_at,rating_quarters) VALUES($1,$2,now(),17)",[a.id,position]);
+  const snapshot=async()=>({
+   profiles:(await db.pool.query("SELECT user_id,profile_visibility,version FROM user_profiles ORDER BY user_id")).rows,
+   friends:(await db.pool.query("SELECT * FROM friendships")).rows,
+   checkins:(await db.pool.query("SELECT * FROM checkins")).rows,
+   menus:(await db.pool.query("SELECT venue_id,state,revision FROM venue_menus ORDER BY state")).rows,
+  });
   const venue=randomUUID(), section=randomUUID();
   await db.pool.query("INSERT INTO venues(id,name,type,city,source,status) VALUES ($1,'Test','bar','Test','QA','verified')",[venue]);
   for(const state of ['draft','published']) {
@@ -167,10 +177,29 @@ test('078 upgrades existing draft and published rows without changing original o
   }
   const old=await db.pool.query('SELECT * FROM venue_menu_items ORDER BY state');
   assert.equal(old.rowCount,2);
+  const before=await snapshot();
+  const ledger=async()=> (await db.pool.query("SELECT * FROM schema_migrations ORDER BY name")).rows;
+  assert.equal((await ledger()).length,77);
+  await copyFile('migrations/078_menu_servings.sql',join(directory,'078_menu_servings.sql'));
+  await migrate(db.pool,directory);
+  assert.equal((await ledger()).length,78);
+  await assert.rejects(databaseReady(db.pool),/history differs/);
+  const menu=async()=> (await db.pool.query('SELECT * FROM venue_menu_items ORDER BY state')).rows;
+  assert.deepEqual(await menu(),old.rows.map(row=>({...row,extra_offers:[]})));
+  const extra={offerId:randomUUID(),price:4,currency:'EUR',volumeMl:500,servingFormat:'can',available:true};
+  await db.pool.query("UPDATE venue_menu_items SET extra_offers=$1::jsonb",[JSON.stringify([extra])]);
+  const portions=await menu();
+  await Promise.all([migrate(db.pool),migrate(db.pool)]);
+  const applied=await ledger();
+  assert.equal(applied[78].name,'079_people_search.sql');
   await migrate(db.pool);
-  await migrate(db.pool);
-  const updated=await db.pool.query('SELECT * FROM venue_menu_items ORDER BY state');
-  assert.deepEqual(updated.rows,old.rows.map(row=>({...row,extra_offers:[]})));
+  await databaseReady(db.pool);
+  assert.deepEqual(await ledger(),applied);
+  assert.deepEqual(await snapshot(),before);
+  assert.deepEqual(await menu(),portions);
+  assert.equal((await db.pool.query("SELECT * FROM user_profiles WHERE searchable")).rowCount,2);
+  assert.equal((await db.pool.query(`SELECT indexrelid FROM pg_index WHERE indisvalid AND indisready
+    AND indexrelid IN ('users_handle_trgm'::regclass,'users_people_pairs'::regclass)`)).rowCount,2);
  } finally {
   await db.close();
   await rm(directory,{recursive:true,force:true});

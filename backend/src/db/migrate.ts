@@ -16,7 +16,14 @@ export async function migrate(pool: pg.Pool, directory = resolve("migrations")) 
   const client = await pool.connect();
   let locked = false;
   try {
-    await client.query("SELECT pg_advisory_lock(220020)"); locked = true;
+    // Waiting for another migrator can take longer than one DDL statement.
+    // The session lock survives COMMIT, but the two LOCAL settings do not.
+    await client.query("BEGIN");
+    await client.query("SET LOCAL lock_timeout = '30s'");
+    await client.query("SET LOCAL statement_timeout = '35s'");
+    await client.query("SELECT pg_advisory_lock(220020)");
+    await client.query("COMMIT");
+    locked = true;
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY, sha256 char(64) NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
     const applied = await client.query<{ name: string; sha256: string }>("SELECT name,sha256 FROM schema_migrations ORDER BY name");
@@ -34,8 +41,12 @@ export async function migrate(pool: pg.Pool, directory = resolve("migrations")) 
       } catch (error) { await client.query("ROLLBACK"); throw error; }
     }
   } finally {
-    if (locked) await client.query("SELECT pg_advisory_unlock(220020)").catch(() => undefined);
-    client.release();
+    // Discard a failed acquisition (possibly still in a transaction) or a
+    // connection with uncertain lock state. Never return it to the pool.
+    const unlocked = locked && await client.query<{released: boolean}>(
+      "SELECT pg_advisory_unlock(220020) AS released"
+    ).then(result => result.rows[0]?.released === true, () => false);
+    client.release(!unlocked);
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
