@@ -81,6 +81,14 @@ test('P3 real HTTP/SQL/SMTP: registration, single-use confirmation/reset, sessio
   assert.equal((await call('/v1/auth/refresh',{refreshToken:login.body.refreshToken})).status,401);
   assert.equal((await call('/v1/me',undefined,rotated.body.accessToken)).status,401);
   const fresh=(await call('/v1/auth/login',{email,password})).body;
+  // Offline logout cannot send DELETE /session. A subsequent login creates an
+  // independent session, so only a confirmed revocation can be reported as such.
+  const otherSession=(await call('/v1/auth/login',{email,password})).body;
+  assert.notEqual(otherSession.accessToken,fresh.accessToken);
+  assert.equal((await call('/v1/me',undefined,fresh.accessToken)).status,200);
+  assert.equal((await call('/v1/session',undefined,otherSession.accessToken,'DELETE')).status,204);
+  assert.equal((await call('/v1/me',undefined,otherSession.accessToken)).status,401);
+  assert.equal((await call('/v1/me',undefined,fresh.accessToken)).status,200);
   assert.equal((await call('/v1/auth/forgot-password',{email})).status,202);
   const reset=await code(email,true);
   assert.equal((await call('/v1/auth/forgot-password',{email})).status,202);

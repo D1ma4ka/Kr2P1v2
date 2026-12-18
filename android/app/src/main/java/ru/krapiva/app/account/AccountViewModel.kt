@@ -457,7 +457,7 @@ class AccountViewModel(
         mutable.value = AccountState(screen = AccountScreen.LOGIN, notice = if (serverFailure == null) {
             "Вы вышли из аккаунта. Черновики, подборки и другие локальные данные сохранены для вашего аккаунта на этом устройстве."
         } else {
-            "Вы вышли из аккаунта на этом устройстве. Черновики сохранены; сервер обновится при следующем входе."
+            "Вы вышли на этом устройстве. Черновики сохранены. Сервер не подтвердил выход. Сессия может оставаться активной до истечения срока или сброса пароля."
         })
     }
     fun clearLocally() = task { clearSession(false); mutable.value = AccountState(screen = AccountScreen.LOGIN,
