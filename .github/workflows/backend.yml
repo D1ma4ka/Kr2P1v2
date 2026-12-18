@@ -1,10 +1,10 @@
 name: Backend foundation
 on:
   push:
-    branches: [p10/admin-panel, p10/krapiva-for-business, p13/production-deployment, p13.1/ux-rework, p13.3.2/friends-search]
-    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
+    branches: [p10/admin-panel, p10/krapiva-for-business, p13/production-deployment, p13.1/ux-rework, p13.3.2/friends-search, fix/p1332-stabilization]
+    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', 'scripts/verify_p0.py', '.nvmrc', 'docs/api/openapi.yaml', '.env.example', '.github/workflows/backend.yml']
   pull_request:
-    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', '.env.example', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'infra/**', 'compose.yaml', 'compose.production.yaml', 'scripts/init_dev.py', 'scripts/verify_p0.py', '.nvmrc', 'docs/api/openapi.yaml', '.env.example', '.github/workflows/backend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
             echo 'backend=true' >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- backend/ infra/ compose.yaml compose.production.yaml .env.example scripts/init_dev.py .github/workflows/backend.yml ':(exclude,glob)backend/**/*.md'; then
+          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- backend/ infra/ compose.yaml compose.production.yaml .env.example scripts/init_dev.py scripts/verify_p0.py .nvmrc docs/api/openapi.yaml .github/workflows/backend.yml ':(exclude,glob)backend/**/*.md'; then
             echo 'backend=false' >> "$GITHUB_OUTPUT"
           else
             echo 'backend=true' >> "$GITHUB_OUTPUT"
@@ -61,6 +61,7 @@ jobs:
         working-directory: .
         run: docker compose up -d --wait db mailpit
       - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npm run typecheck
       - run: npm run build
       - name: Unit, HTTP, SQL, media, SMTP and OpenAPI
         run: node --env-file=../.env --test --test-concurrency=1 dist/test/*.test.js

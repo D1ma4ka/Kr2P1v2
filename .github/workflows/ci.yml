@@ -1,14 +1,15 @@
 name: Foundation checks
 on:
   push:
-    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade, p13.1/ux-rework, p13.2/final-polish, p13.3.2/friends-search]
-    paths: ['android/**', 'backend/**', 'tools/p12/**', '.github/workflows/ci.yml']
+    branches: [p10/pre-release-quality-audit, codex/p10-8-social-community, p10/social-expansion, p12/experience-business-upgrade, p13.1/ux-rework, p13.2/final-polish, p13.3.2/friends-search, fix/p1332-stabilization]
+    paths: ['android/**', 'backend/**', 'assets/**', 'tools/p12/**', 'tools/p13-3-2/**', 'scripts/**', 'compose.yaml', '.env.example', '.nvmrc', '.github/workflows/ci.yml']
   pull_request:
     paths:
       - 'android/**'
       - 'assets/**'
       - 'scripts/**'
       - 'tools/p12/**'
+      - 'tools/p13-3-2/**'
       - '.github/**'
       - '.gitignore'
       - '.gitattributes'
@@ -39,6 +40,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       android: ${{ steps.changes.outputs.android }}
+      baseline: ${{ steps.changes.outputs.baseline }}
       android_release: ${{ steps.changes.outputs.android_release }}
       p131_visual: ${{ steps.changes.outputs.p131_visual }}
       p131_upgrade: ${{ steps.changes.outputs.p131_upgrade }}
@@ -55,6 +57,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           P132_FOCUS: ${{ inputs.p132_focus || 'all' }}
         run: |
+          # Explicit stage-1 diagnostic only for CI/docs changes. Product pushes keep the full suite.
+          if [[ "$EVENT_NAME" == push && "$GITHUB_REF_NAME" == fix/p1332-stabilization ]] &&
+             [[ "$(git log -1 --format=%s "$HEAD_SHA")" == *"[p1332-baseline]"* ]] &&
+             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- . ':!.github/workflows/' ':!docs/' ':!CODEX_RECOVERY.md'; then
+            echo 'baseline=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$EVENT_NAME" == push && "$GITHUB_REF_NAME" == p12/experience-business-upgrade ]] &&
              ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- tools/p12/acceptance-diagnostics.py tools/p12/acceptance-diagnostics-admin.mjs &&
              git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ backend/ assets/ tools/p12/acceptance-pets.mjs; then
@@ -62,7 +70,7 @@ jobs:
           fi
           if [[ "$EVENT_NAME" == workflow_dispatch || ( "$EVENT_NAME" == push && "$GITHUB_REF_NAME" != p12/experience-business-upgrade ) ]]; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ tools/p12/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
+          elif git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- android/ assets/ tools/p12/ tools/p13-3-2/ .github/workflows/ci.yml scripts/check_android_motion.py scripts/check_android_cold_start.py scripts/prepare_android_emulator.py scripts/preview_android_evidence.py ':(exclude,glob)android/**/*.md' ':(exclude,glob)assets/**/*.md'; then
             echo 'android=false' >> "$GITHUB_OUTPUT"
           else
             echo 'android=true' >> "$GITHUB_OUTPUT"
@@ -99,7 +107,7 @@ jobs:
       - name: Whitespace in authored files (original handoffs verified by SHA above)
         run: git diff --check ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD -- . ':!docs/TECHNICAL_SPECIFICATION.md' ':!docs/handoff/v1.0/**' ':!docs/handoff/v1.3/**' ':!docs/handoff/CODEX_MASTER_PROMPT.md' ':!docs/handoff/README_START_HERE.md'
   android:
-    name: ${{ github.ref_name == 'p13.2/final-polish' && format('android ({0})', matrix.focus) || 'android' }}
+    name: ${{ needs.changed-components.outputs.baseline == 'true' && 'android (partial baseline)' || github.ref_name == 'p13.2/final-polish' && format('android ({0})', matrix.focus) || 'android' }}
     needs: changed-components
     if: needs.changed-components.outputs.android == 'true'
     strategy:
@@ -108,7 +116,7 @@ jobs:
         # A complete P13.2 run uses independent emulators, databases and HTTP rate limits.
         focus: ${{ fromJSON(github.ref_name == 'p13.2/final-polish' && (inputs.p132_focus || 'all') == 'all' && '["regression","device","experience"]' || format('["{0}"]', inputs.p132_focus || 'all')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && 35 || 20 }}
+    timeout-minutes: ${{ (github.ref_name == 'fix/p1332-stabilization' || github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && 35 || 20 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -149,6 +157,24 @@ jobs:
             cat "$lint_report"
           fi
           exit "$build_status"
+      - name: Record debug package identity and JVM results
+        if: github.ref_name == 'fix/p1332-stabilization'
+        working-directory: android
+        run: |
+          for apk in app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk; do
+            stat -c '%s %n' "$apk"
+            sha256sum "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:)'
+          done
+          python - <<'PYTHON'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(f).getroot() for f in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          assert suites
+          print({k: sum(int(s.get(k)) for s in suites) for k in ('tests', 'failures', 'errors', 'skipped')})
+          for suite in suites:
+              for case in suite.findall('testcase[skipped]'):
+                  print('SKIP', case.get('classname'), case.get('name'))
+          PYTHON
       - name: Verify and package P10.9 debug APK
         if: github.ref_name == 'p10/social-expansion'
         run: |
@@ -178,15 +204,19 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - name: Start real local API, database and test mailbox for Android
-        env:
-          ANDROID_FOCUS: ${{ matrix.focus }}
+      - name: Prepare database, test mailbox and backend for Android
+        id: backend
         run: |
           python scripts/init_dev.py
           docker compose up -d --wait db mailpit
           cd backend
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build
+      - name: Start real local API for Android
+        env:
+          ANDROID_FOCUS: ${{ matrix.focus }}
+        working-directory: backend
+        run: |
           node --env-file=../.env dist/src/db/migrate.js
           node --env-file=../.env dist/src/operations/catalog-device-fixtures.js
           mkdir -p ../work
@@ -198,6 +228,7 @@ jobs:
             node ../scripts/p132-delayed-catalog.mjs > ../work/p132-delay-proxy.log 2>&1 &
           fi
           PORT="$port" node --env-file=../.env dist/src/main.js > ../work/android-api.log 2>&1 &
+          echo "$!" > ../work/android-api.pid
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:53000/health/ready; then exit 0; fi
             sleep 1
@@ -549,6 +580,7 @@ jobs:
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && (matrix.focus == 'all' || matrix.focus == 'regression') }}
         id: ui
         env:
+          BASELINE: ${{ needs.changed-components.outputs.baseline }}
           P12_DIAGNOSTICS_ONLY: ${{ needs.changed-components.outputs.p12_diagnostics_only }}
         working-directory: android
         run: |
@@ -564,14 +596,22 @@ jobs:
               -e class 'ru.krapiva.app.social.SocialIntegrationTest#contextualHintsSupportBothThemesDismissalAndReplay' \
               "$runner" | tee ../work/p12-7-android-result.txt
             grep -Fq 'OK (1 test)' ../work/p12-7-android-result.txt
-          elif [[ "$GITHUB_REF_NAME" == p13.3.2/friends-search ]]; then
-            # Run the complete suite against the two verified APKs without a second Gradle/UTP download.
+          elif [[ "$GITHUB_REF_NAME" == p13.3.2/friends-search || "$GITHUB_REF_NAME" == fix/p1332-stabilization ]]; then
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P3AcceptanceSuite \
+            suite=ru.krapiva.app.P3AcceptanceSuite
+            if [[ "$BASELINE" == true ]]; then
+              echo '::notice::Partial diagnostic only. Full P3 and authenticated cold start remain open.'
+              suite='ru.krapiva.app.social.SocialIntegrationTest#twoRegisteredAccountsFriendshipFeedPhotosReactionsCommentsPrivacyAndOffline'
+            fi
+            adb shell am instrument --user 0 -w -r -e class "$suite" \
               ru.krapiva.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee ../work/p1332-regression-result.txt
             adb logcat -d -s P1332:I '*:S'
             grep -Eq '^OK \([0-9]+ tests?\)' ../work/p1332-regression-result.txt
+            if [[ "$BASELINE" == true ]]; then
+              grep -Fq 'OK (1 test)' ../work/p1332-regression-result.txt
+              grep -Eq '^INSTRUMENTATION_STATUS_CODE: 0' ../work/p1332-regression-result.txt
+            fi
           elif [[ "$GITHUB_REF_NAME" == p13.1/ux-rework || "$GITHUB_REF_NAME" == p13.2/final-polish ]]; then
             adb shell pm clear ru.krapiva.app.debug
             adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.P3AcceptanceSuite \
@@ -614,7 +654,7 @@ jobs:
           node --env-file=.env tools/p12/acceptance-diagnostics-admin.mjs | tee -a work/p12-7-diagnostics-result.txt || result=1
           exit "$result"
       - name: Cold process restores real authenticated profile
-        if: ${{ !cancelled() && (matrix.focus == 'all' || matrix.focus == 'regression') && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
+        if: ${{ !cancelled() && needs.changed-components.outputs.baseline != 'true' && (matrix.focus == 'all' || matrix.focus == 'regression') && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
         run: python scripts/check_android_cold_start.py
       - name: Exercise taste and training with their isolated server flags enabled
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && matrix.focus == 'experience' }}
@@ -904,6 +944,21 @@ jobs:
           adb shell am instrument --user 0 -w -r -e class ru.krapiva.app.home.AndroidUpdateAcceptanceTest \
             -e releaseAcceptance true "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee work/p132-update-notice-result.txt
           grep -Fq 'OK (1 test)' work/p132-update-notice-result.txt
+      - name: Smart Bar journey on an isolated database
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.backend.outcome == 'success' }}
+        run: |
+          export TEST_DATABASE_URL="$(node --env-file=.env -p 'process.env.TEST_DATABASE_URL')"
+          (cd android && KRAPIVA_SMART_BAR_TEST_BACKEND="$GITHUB_WORKSPACE/backend" ./gradlew --no-daemon :app:testDebugUnitTest --tests '*SmartBarJourneyTest')
+          grep -E '<testsuite .*tests="1" skipped="0" failures="0" errors="0"' android/app/build/test-results/testDebugUnitTest/TEST-*SmartBarJourneyTest.xml
+      - name: Two-process friends journey on an isolated database
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.backend.outcome == 'success' }}
+        run: |
+          # Release port 53000 after the emulator checks. Stop only our own API.
+          if [[ -s work/android-api.pid ]]; then
+            kill -TERM "$(cat work/android-api.pid)"
+            timeout 15 bash -c 'while curl -s -o /dev/null http://127.0.0.1:53000/health/ready; do sleep 1; done'
+          fi
+          bash tools/p13-3-2/run.sh
       - name: Retain synthetic UI evidence (no APK or credentials)
         if: always()
         run: |
