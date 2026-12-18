@@ -233,12 +233,29 @@ class HomeIntegrationTest {
         compose.waitUntil(60_000) { !home.state.value.likeBusy }
         assertNull(home.state.value.socialError)
         runBlocking { assertEquals(!likedBefore,root.api.json("v1/social/checkins/$postId").getBoolean("liked")) }
-        // Each tab enters the existing feature, and shared navigation stays available.
-        for ((tag,screen) in listOf("CATALOG" to AccountScreen.CATALOG,"COLLECTION" to AccountScreen.DIARY,"FEED" to AccountScreen.SOCIAL,"PROFILE" to AccountScreen.PROFILE)) {
-            compose.onNodeWithTag("nav-$tag").performClick()
-            compose.waitUntil(60_000) { root.state.value.screen == screen }
-            compose.onNodeWithTag("club-navigation").assertExists()
+        // A tab is selected by its enum, the personal diary is a profile shortcut.
+        for (tab in ClubDestination.entries) {
+            val screen = when (tab) {
+                ClubDestination.HOME -> AccountScreen.HOME
+                ClubDestination.CATALOG -> AccountScreen.CATALOG
+                ClubDestination.FEED -> AccountScreen.SOCIAL
+                ClubDestination.PETS -> AccountScreen.PETS
+                ClubDestination.PROFILE -> AccountScreen.PROFILE
+            }
+            val target = compose.onNodeWithTag("nav-${tab.name}")
+            target.assertIsEnabled().performClick()
+            compose.waitUntil(15_000) { root.state.value.screen == screen }
+            target.assertIsSelected()
         }
+        compose.onNodeWithTag("nav-PROFILE").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Моё пиво"))
+        compose.onNodeWithText("Моё пиво").performClick()
+        compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.DIARY }
+        assertEquals("UNIQUE", root.diaryEntry)
+        awaitNode("diary-list")
+        UiDevice.getInstance(instrumentation).pressBack()
+        compose.waitUntil(15_000) { root.state.value.screen == AccountScreen.PROFILE }
+        compose.onNodeWithTag("nav-PROFILE").assertIsSelected()
         compose.onNodeWithTag("nav-HOME").performClick()
         awaitNode("home-latest")
         compose.onNodeWithTag("club-home").performScrollToIndex(0)

@@ -23,6 +23,7 @@ import ru.krapiva.app.account.AccountApp
 import ru.krapiva.app.account.AccountScreen
 import ru.krapiva.app.account.AccountStore
 import ru.krapiva.app.account.AccountViewModel
+import ru.krapiva.app.designsystem.ClubDestination
 import ru.krapiva.app.designsystem.KraPivaTheme
 import ru.krapiva.app.designsystem.ThemeMode
 import java.util.concurrent.CountDownLatch
@@ -105,8 +106,8 @@ class P131EvidenceTest {
                 compose.onNodeWithTag("home-new-checkin").assertIsDisplayed()
                 compose.onNodeWithTag("home-scanner").assertIsDisplayed()
                 compose.onNodeWithTag("home-notifications").assertDoesNotExist()
-                for (destination in listOf("HOME", "CATALOG", "COLLECTION", "FEED", "PETS", "PROFILE")) {
-                    compose.onNodeWithTag("nav-$destination").assertIsDisplayed()
+                for (destination in ClubDestination.entries) {
+                    compose.onNodeWithTag("nav-${destination.name}").assertIsDisplayed()
                 }
                 shot("home", dark = darkWalkthrough)
                 compose.onNodeWithTag("home-notifications").assertDoesNotExist()
