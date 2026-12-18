@@ -9,6 +9,59 @@ components:
       scheme: bearer
   schemas: {}
 paths:
+  /health/live:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+  /v1/legal/documents:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  version:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  approved:
+                    type: boolean
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        text:
+                          type: string
+                      required:
+                        - id
+                        - title
+                        - text
+                required:
+                  - version
+                  - approved
+                  - documents
   /v1/auth/deletion-request:
     post:
       requestBody:

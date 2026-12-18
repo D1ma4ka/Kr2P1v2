@@ -65,10 +65,13 @@ export function buildApp(config: Config, pool?: pg.Pool, media?: MediaService, m
       code: status === 500 ? "INTERNAL_ERROR" : "INVALID_REQUEST",
       message: status === 500 ? "Внутренняя ошибка сервера" : "Некорректный запрос" } });
   });
-  app.get("/health/live", { schema: { response: { 200: {
-    type: "object", additionalProperties: false, required: ["status"],
-    properties: { status: { type: "string", const: "ok" } } } } } }, async () => ({ status: "ok" }));
-  publicDocuments(app,config.approvedLegalVersion);
+  // Register after Swagger has installed its onRoute hook, including without a DB.
+  app.register(async publicApi => {
+    publicApi.get("/health/live", { schema: { response: { 200: {
+      type: "object", additionalProperties: false, required: ["status"],
+      properties: { status: { type: "string", const: "ok" } } } } } }, async () => ({ status: "ok" }));
+    publicDocuments(publicApi,config.approvedLegalVersion);
+  });
   if (pool) {
     const measurements=trackPlatformMeasurements(app,pool);
     const maintenanceExceptions = new Set(['/v1/auth/deletion-request','/v1/me/deletion-request',
