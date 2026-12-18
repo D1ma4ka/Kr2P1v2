@@ -542,6 +542,8 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
             else -> ContentType.EmailAddress
         }
         Input(if (screen == AccountScreen.LOGIN) "Почта или никнейм" else "E-mail", email, enabled,
+            error = if (screen in setOf(AccountScreen.FORGOT, AccountScreen.RESET) &&
+                email.isNotBlank() && !AuthValidation.email(email)) "Введите корректный e-mail" else null,
             keyboard = KeyboardType.Email, autofill = emailHint) { email = it.replace("\n", "").replace("\r", "").take(254) }
     }
     if (screen in setOf(AccountScreen.LOGIN, AccountScreen.REGISTER, AccountScreen.RESET)) {
@@ -616,7 +618,7 @@ private fun AccountContent(model: AccountViewModel, state: AccountState, reminde
                 model.mail(state.authEmail, false)
             }
         }
-        AccountScreen.FORGOT -> Action("Получить код", enabled && email.isNotBlank()) { model.mail(email, true) }
+        AccountScreen.FORGOT -> Action("Получить код", enabled && AuthValidation.email(email)) { model.mail(email, true) }
         AccountScreen.RESET -> {
             if (password.isNotEmpty() && !AuthValidation.password(password)) Text(if (AuthValidation.passwordLength(password) > 128) "Пароль слишком длинный" else "Пароль — от 8 символов", color = MaterialTheme.colorScheme.error)
             if (confirm.isNotEmpty() && confirm != password) Text("Пароли должны совпадать", color = MaterialTheme.colorScheme.error)

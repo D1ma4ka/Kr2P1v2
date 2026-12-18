@@ -2,8 +2,15 @@ package ru.krapiva.app.account
 
 /** Matches the server's required fields; passwords are never trimmed or truncated. */
 internal object AuthValidation {
-    fun email(value: String): Boolean = value.trim().let {
-        it.length <= 254 && Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(it)
+    // Match the API's ASCII email format without applying these rules to login handles.
+    private val atom = Regex("[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+")
+    private val label = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")
+    fun email(value: String): Boolean {
+        val address = value.trim()
+        if (address.length > 254 || address.count { it == '@' } != 1) return false
+        val domain = address.substringAfter('@')
+        return '.' in domain && domain.split('.').all(label::matches) &&
+            address.substringBefore('@').split('.').all(atom::matches)
     }
     fun passwordLength(value: String): Int = value.codePointCount(0, value.length)
     fun password(value: String): Boolean = passwordLength(value) in 8..128

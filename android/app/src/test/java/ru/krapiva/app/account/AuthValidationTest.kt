@@ -24,6 +24,11 @@ class AuthValidationTest {
         assertEquals(5, AuthValidation.registrationIssues("invalid", " ", "short", "different", false).size)
         assertFalse(AuthValidation.email("a b@example.invalid"))
         assertFalse(AuthValidation.email("a@@example.invalid"))
+        assertTrue(AuthValidation.email("  Fan.Test+tag@club-2.example.invalid "))
+        for (invalid in listOf("a..b@test.invalid", "a@-test.invalid", "a@test-.invalid",
+            "a@localhost", "a@te_st.invalid", "а@test.invalid", ".a@test.invalid", "b.@test.invalid")) {
+            assertFalse(invalid, AuthValidation.email(invalid))
+        }
         assertFalse(AuthValidation.password("a".repeat(7)))
         assertTrue(AuthValidation.password("a".repeat(8)))
         assertTrue(AuthValidation.password("a".repeat(128)))
