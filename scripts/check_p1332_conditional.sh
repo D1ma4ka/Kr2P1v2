@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Only the disposable API 35 runner. The regular P3 job keeps its own DB and session.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF_NAME:-}" == fix/p1332-stabilization ]]
+[[ "$(adb get-serialno)" == emulator-* ]]
+adb install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+check_method() {
+  adb shell pm clear ru.krapiva.app.debug | grep -Fx Success || return 1
+  python scripts/check_android_account.py method "$@"
+}
+result=0
+check_method network 'catalog.CatalogIntegrationTest#cancelsAnInFlightSearchAndRendersTheNewerQuery' -e p132CatalogNetwork true || result=1
+curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
+  jq -e '.started == 1 and .cancelled == 1 and .forwarded == 0 and
+         .recoveringStarted == 1 and .recoveringForwarded == 1 and
+         .breweryReads == 2 and .venueReads == 1' || result=1
+
+# Give the ten writes and their warm-up the same minute budget as the P13.2 run.
+sleep "$((60 - $(date -u +%s) % 60))"
+check_method timing 'diary.DiaryIntegrationTest#measuresRepeatedPublicationsWithoutPhotos' -e p132Timing true || result=1
+[[ "$(grep -oE 'p132DiaryTiming=sample=([1-9]|10) ' work/account-timing.txt | sort -u | wc -l)" == 10 ]] || result=1
+
+mkdir -p work/p7
+P132_EDITOR_CHOICES=1 node --env-file=.env scripts/prepare_p7_fixture.mjs
+adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
+(
+  trap 'adb shell wm size reset; adb shell wm density reset; adb shell settings delete system font_scale' EXIT
+  adb shell wm size 640x1280 && adb shell wm density 320 &&
+    adb shell settings put system font_scale 1.3 &&
+    check_method editor 'diary.DiaryIntegrationTest#publishesAnUnratedCheckinWithTasteVenueAndCompanion' -e p132EditorChoices true
+) || result=1
+
+set_experience() {
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v enabled="$1" <<'SQL'
+UPDATE platform_settings SET taste_compatibility=:'enabled',experience_training=:'enabled' WHERE version=1;
+SQL
+}
+trap 'set_experience false' EXIT
+set_experience true
+suite=social.SocialIntegrationTest
+check_method taste "$suite#tasteComparisonRespectsSharingAndOpensDetails" -e tasteAcceptance true || result=1
+check_method training "$suite#trainingOffersPreferencesAfterConfirmationAndRemembersCompletion" -e tasteAcceptance true || result=1
+check_method hints "$suite#contextualHintsSupportBothThemesDismissalAndReplay" -e tasteAcceptance true || result=1
+exit "$result"

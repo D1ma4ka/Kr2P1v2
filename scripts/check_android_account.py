@@ -46,6 +46,7 @@ def run(label, target, seconds, stress=False, options=()):
     report = Path("work") / ("account-" + label + ".txt")
     report.parent.mkdir(exist_ok=True)
     results, active = {}, set()
+    app_crash = threading.Event()
     ok = False
     lock = threading.Lock()
     with report.open("w", buffering=1) as out:
@@ -62,6 +63,9 @@ def run(label, target, seconds, stress=False, options=()):
                     emit(stage[1])
                 elif "AndroidRuntime" in line and "FATAL EXCEPTION" in line:
                     emit("fatal exception")
+                elif "AndroidRuntime" in line and f"Process: {PACKAGE}," in line:
+                    app_crash.set()
+                    emit("debug process crashed")
                 elif "AndroidRuntime" in line and "performMeasureAndLayout" in line:
                     emit("Compose measure during layout")
                 elif "AndroidRuntime" in line:
@@ -87,9 +91,12 @@ def run(label, target, seconds, stress=False, options=()):
                     else:
                         results["invalid"] = -1
                     method = None
+                elif re.fullmatch(r"INSTRUMENTATION_STATUS: p132DiaryTiming=sample=\d+ confirmation_to_screen_ms=\d+", line):
+                    emit(line.split(": ", 1)[1])
                 elif re.fullmatch(r"OK \(\d+ tests?\)", line):
                     ok = True
                 elif "Process crashed" in line:
+                    app_crash.set()
                     emit("instrumentation process crashed")
                 elif line.startswith("INSTRUMENTATION_STATUS: stack="):
                     error = re.search(r"stack=([\w.]+)(?::|$)", line)
@@ -135,7 +142,7 @@ def run(label, target, seconds, stress=False, options=()):
         skipped = {k for k, v in results.items() if v == -4}
         passed = {k for k, v in results.items() if v == 0}
         emit(f"passed={len(passed)} skipped={len(skipped)} incomplete={len(active)}")
-        valid = not proc.returncode and ok and not active and len(passed | skipped) == len(results)
+        valid = not app_crash.is_set() and not proc.returncode and ok and not active and len(passed | skipped) == len(results)
         if target == SUITE:
             return valid and len(results) >= 34 and skipped <= CONDITIONAL and ACCOUNT.split("#")[1] in passed
         return valid and passed == {target.split("#")[1]} and not skipped

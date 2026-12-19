@@ -107,14 +107,14 @@ jobs:
       - name: Whitespace in authored files (original handoffs verified by SHA above)
         run: git diff --check ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD -- . ':!docs/TECHNICAL_SPECIFICATION.md' ':!docs/handoff/v1.0/**' ':!docs/handoff/v1.3/**' ':!docs/handoff/CODEX_MASTER_PROMPT.md' ':!docs/handoff/README_START_HERE.md'
   android:
-    name: ${{ needs.changed-components.outputs.baseline == 'true' && 'android (partial baseline)' || github.ref_name == 'p13.2/final-polish' && format('android ({0})', matrix.focus) || 'android' }}
+    name: ${{ needs.changed-components.outputs.baseline == 'true' && 'android (partial baseline)' || (matrix.focus == 'stage3-extra' || github.ref_name == 'p13.2/final-polish') && format('android ({0})', matrix.focus) || 'android' }}
     needs: changed-components
     if: needs.changed-components.outputs.android == 'true'
     strategy:
       fail-fast: false
       matrix:
         # A complete P13.2 run uses independent emulators, databases and HTTP rate limits.
-        focus: ${{ fromJSON(github.ref_name == 'p13.2/final-polish' && (inputs.p132_focus || 'all') == 'all' && '["regression","device","experience"]' || format('["{0}"]', inputs.p132_focus || 'all')) }}
+        focus: ${{ fromJSON(github.ref_name == 'fix/p1332-stabilization' && contains(github.event.head_commit.message, '[stage3-extra]') && '["all","stage3-extra"]' || github.ref_name == 'p13.2/final-polish' && (inputs.p132_focus || 'all') == 'all' && '["regression","device","experience"]' || format('["{0}"]', inputs.p132_focus || 'all')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (github.ref_name == 'fix/p1332-stabilization' || github.ref_name == 'p13.1/ux-rework' || github.ref_name == 'p13.2/final-polish') && 35 || 20 }}
     steps:
@@ -144,10 +144,12 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-36' 'platforms;android-35' 'build-tools;35.0.0'
       - name: Build and lint
+        env:
+          ANDROID_FOCUS: ${{ matrix.focus }}
         working-directory: android
         run: |
           build_status=0
-          if [ "$GITHUB_REF_NAME" = p12/experience-business-upgrade ]; then
+          if [[ "$GITHUB_REF_NAME" == p12/experience-business-upgrade || "$ANDROID_FOCUS" == stage3-extra ]]; then
             ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest || build_status=$?
           else
             ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest lintDebug testDebugUnitTest || build_status=$?
@@ -158,7 +160,7 @@ jobs:
           fi
           exit "$build_status"
       - name: Record debug package identity and JVM results
-        if: github.ref_name == 'fix/p1332-stabilization'
+        if: github.ref_name == 'fix/p1332-stabilization' && matrix.focus != 'stage3-extra'
         working-directory: android
         run: |
           for apk in app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk; do
@@ -221,7 +223,7 @@ jobs:
           node --env-file=../.env dist/src/operations/catalog-device-fixtures.js
           mkdir -p ../work
           port=53000
-          if [[ "$ANDROID_FOCUS" == catalog-network || "$ANDROID_FOCUS" == feed-photo || "$ANDROID_FOCUS" == home-loading ]]; then
+          if [[ "$ANDROID_FOCUS" == stage3-extra || "$ANDROID_FOCUS" == catalog-network || "$ANDROID_FOCUS" == feed-photo || "$ANDROID_FOCUS" == home-loading ]]; then
             port=53001
             if [[ "$ANDROID_FOCUS" == feed-photo ]]; then export P132_DELAY_MEDIA=1; fi
             if [[ "$ANDROID_FOCUS" == home-loading ]]; then export P132_DELAY_HOME=1; fi
@@ -666,7 +668,7 @@ jobs:
         if: ${{ !cancelled() && needs.changed-components.outputs.baseline != 'true' && (matrix.focus == 'all' || matrix.focus == 'regression') && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
         run: python scripts/check_android_cold_start.py
       - name: Focused Home and profile checks on the disposable API 35 device
-        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.fixture.outcome == 'success' && contains(github.event.head_commit.message, '[stage3-ui]') }}
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.fixture.outcome == 'success' && matrix.focus == 'all' && contains(github.event.head_commit.message, '[stage3-ui]') }}
         timeout-minutes: 10
         run: |
           set -eo pipefail
@@ -696,6 +698,10 @@ jobs:
           check_method photo 'account.ProfilePhotoProcessFixture#insertsPhotoForTheExternalProcessDeathScenario' || result=1
           timeout 150 python scripts/check_p132_profile_process.py --background-task || result=1
           exit "$result"
+      - name: Run the six conditional P3 methods with isolated fixtures and rate budgets
+        if: matrix.focus == 'stage3-extra'
+        timeout-minutes: 16
+        run: bash scripts/check_p1332_conditional.sh
       - name: Exercise taste and training with their isolated server flags enabled
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && matrix.focus == 'experience' }}
         run: |
@@ -985,13 +991,13 @@ jobs:
             -e releaseAcceptance true "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee work/p132-update-notice-result.txt
           grep -Fq 'OK (1 test)' work/p132-update-notice-result.txt
       - name: Smart Bar journey on an isolated database
-        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.backend.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && matrix.focus != 'stage3-extra' && steps.backend.outcome == 'success' }}
         run: |
           export TEST_DATABASE_URL="$(node --env-file=.env -p 'process.env.TEST_DATABASE_URL')"
           (cd android && KRAPIVA_SMART_BAR_TEST_BACKEND="$GITHUB_WORKSPACE/backend" ./gradlew --no-daemon :app:testDebugUnitTest --tests '*SmartBarJourneyTest')
           grep -E '<testsuite .*tests="1" skipped="0" failures="0" errors="0"' android/app/build/test-results/testDebugUnitTest/TEST-*SmartBarJourneyTest.xml
       - name: Two-process friends journey on an isolated database
-        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.backend.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && matrix.focus != 'stage3-extra' && steps.backend.outcome == 'success' }}
         run: |
           # Release port 53000 after the emulator checks. Stop only our own API.
           if [[ -s work/android-api.pid ]]; then
@@ -1017,7 +1023,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: ${{ github.ref_name == 'p13.2/final-polish' && format('p3-android-test-evidence-{0}', matrix.focus) || 'p3-android-test-evidence' }}
+          name: ${{ (matrix.focus == 'stage3-extra' || github.ref_name == 'p13.2/final-polish') && format('p3-android-test-evidence-{0}', matrix.focus) || 'p3-android-test-evidence' }}
           path: |
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
