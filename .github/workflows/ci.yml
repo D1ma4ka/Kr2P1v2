@@ -225,6 +225,7 @@ jobs:
           port=53000
           if [[ "$ANDROID_FOCUS" == stage3-extra || "$ANDROID_FOCUS" == catalog-network || "$ANDROID_FOCUS" == feed-photo || "$ANDROID_FOCUS" == home-loading ]]; then
             port=53001
+            if [[ "$ANDROID_FOCUS" == stage3-extra ]]; then export P1332_RETRY_HOME=1; fi
             if [[ "$ANDROID_FOCUS" == feed-photo ]]; then export P132_DELAY_MEDIA=1; fi
             if [[ "$ANDROID_FOCUS" == home-loading ]]; then export P132_DELAY_HOME=1; fi
             node ../scripts/p132-delayed-catalog.mjs > ../work/p132-delay-proxy.log 2>&1 &

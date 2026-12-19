@@ -10,6 +10,9 @@ check_method() {
   python scripts/check_android_account.py method "$@"
 }
 result=0
+check_method retry 'home.HomeIntegrationTest#revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed' -e p1332Retry true || result=1
+curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
+  jq -e '.homeReads == 2 and .feedReads == 4' || result=1
 check_method network 'catalog.CatalogIntegrationTest#cancelsAnInFlightSearchAndRendersTheNewerQuery' -e p132CatalogNetwork true || result=1
 curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
   jq -e '.started == 1 and .cancelled == 1 and .forwarded == 0 and

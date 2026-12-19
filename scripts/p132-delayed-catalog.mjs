@@ -2,6 +2,8 @@ import { createServer, request } from 'node:http';
 
 const slowQuery = 'p132 slow search fixture';
 const recoveringQuery = 'synthetic android второе';
+let homeReads = 0;
+let feedReads = 0;
 let armed = false;
 let breweryReads = 0;
 let venueReads = 0;
@@ -38,6 +40,16 @@ function relay(incoming, outgoing) {
 
 createServer((incoming, outgoing) => {
   const url = new URL(incoming.url, 'http://localhost');
+  // The extra job opens Home first, with empty local caches. Fail different
+  // sections on first entry and on return so each retry has a healthy sibling.
+  if (process.env.P1332_RETRY_HOME === '1' && incoming.method === 'GET') {
+    if ((url.pathname === '/v1/me/home' && ++homeReads === 1) ||
+        (url.pathname === '/v1/feed' && ++feedReads === 2)) {
+      outgoing.writeHead(503, { 'Content-Type': 'application/json' });
+      outgoing.end(JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'QA' } }));
+      return;
+    }
+  }
   const delayedHome = process.env.P132_DELAY_HOME === '1' && url.pathname === '/v1/me/home';
   const delayedThumbnail = process.env.P132_DELAY_MEDIA === '1' &&
     url.pathname.startsWith('/v1/media/') && url.searchParams.get('size') === 'thumbnail';
@@ -48,7 +60,7 @@ createServer((incoming, outgoing) => {
   }
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
-    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads, breweryReads, venueReads }));
+    outgoing.end(JSON.stringify({ homeReads, feedReads, started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads, breweryReads, venueReads }));
     return;
   }
   const query = url.searchParams.get('q');

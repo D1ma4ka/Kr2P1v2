@@ -176,19 +176,30 @@ class HomeIntegrationTest {
             val owner = root.state.value.profile!!.getString("userId")
             home = ViewModelProvider(root.catalogOwner)["home-$owner", HomeViewModel::class.java]
         }
-        fun awaitLoaded() {
+        val testRetry = InstrumentationRegistry.getArguments().getString("p1332Retry") == "true"
+        fun awaitLoaded(visit: Int) {
             compose.waitUntil(15_000) { !home.state.value.loading }
+            if (testRetry && visit < 2) {
+                val state = home.state.value
+                assertEquals(visit == 0, state.error != null)
+                assertEquals(visit == 1, state.socialError != null)
+                val list = compose.onNodeWithTag("club-home")
+                list.performScrollToNode(hasText("Повторить"))
+                compose.onNodeWithText("Повторить").performClick()
+                compose.waitUntil(15_000) { !home.state.value.loading }
+                list.performScrollToIndex(0)
+            }
             assertNull(home.state.value.error)
             assertNull(home.state.value.socialError)
         }
-        awaitLoaded()
-        repeat(2) {
+        awaitLoaded(0)
+        repeat(2) { index ->
             compose.onNodeWithTag("home-settings").performClick()
             compose.onNodeWithText("Настройки").assertIsDisplayed()
             assertNull(home.state.value.feed)
             compose.onNodeWithTag("nav-HOME").performClick()
             awaitNode("home-new-checkin")
-            awaitLoaded()
+            awaitLoaded(index + 1)
         }
     }
 
