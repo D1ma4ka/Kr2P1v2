@@ -9,12 +9,18 @@ Node24 (версия в .nvmrc), Docker Engine/Compose. Из корня репо
 
 ```sh
 python scripts/init_dev.py
-chmod 644 infra/postgres/01-runtime-role.sql
 docker compose up -d --wait db mailpit
 docker compose build api
 docker compose run --rm migrate
 docker compose up -d --wait api
 ```
+
+При локальном запуске Compose копирует скрипт создания роли в каталог
+инициализации внутри контейнера. Исходный SQL может оставаться с правами
+0600. Официальный entrypoint выполняет скрипт только при создании кластера.
+Если первая инициализация ранее оборвалась, проверьте наличие роли
+`krapiva_app` и [описание восстановления](audits/P1332_FREEZE.md#L76).
+Существующий том сохраняйте.
 
 init_dev создаёт случайные локальные пароли в ignored `.env` (0600), никогда
 не перезаписывает существующий файл. Не выполнять `docker compose config`
