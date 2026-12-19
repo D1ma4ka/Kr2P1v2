@@ -41,7 +41,7 @@ def snapshot(emit):
             emit(name + " timeout")
 
 
-def run(label, target, seconds, stress=False):
+def run(label, target, seconds, stress=False, options=()):
     started = time.monotonic()
     report = Path("work") / ("account-" + label + ".txt")
     report.parent.mkdir(exist_ok=True)
@@ -111,7 +111,7 @@ def run(label, target, seconds, stress=False):
         try:
             flags = ["-e", "p132ProfileTransitions", "true"] if stress else []
             proc, reader = observe(["shell", "am", "instrument", "--user", "0", "-w", "-r",
-                                    *flags, "-e", "class", target, RUNNER], collect_status)
+                                    *flags, *options, "-e", "class", target, RUNNER], collect_status)
             try:
                 proc.wait(timeout=seconds)
             except sp.TimeoutExpired:
@@ -148,6 +148,11 @@ if __name__ == "__main__":
             if not run(f"single-{repeat}", ACCOUNT, 240, stress=True):
                 sys.exit(1)
             sp.run(["adb", "shell", "pm", "clear", PACKAGE], check=True, timeout=15)
+    elif len(sys.argv) >= 4 and sys.argv[1] == "method":
+        label, target, *options = sys.argv[2:]
+        if not re.fullmatch(r"[a-z0-9-]+", label) or not re.fullmatch(r"[\w.]+#\w+", target):
+            sys.exit("expected label and Class#method")
+        sys.exit(0 if run(label, "ru.krapiva.app." + target, 180, options=options) else 1)
     elif sys.argv[1:] == ["suite"]:
         sys.exit(0 if run("suite", SUITE, 720) else 1)
     else:

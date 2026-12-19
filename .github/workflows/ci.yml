@@ -665,6 +665,37 @@ jobs:
       - name: Cold process restores real authenticated profile
         if: ${{ !cancelled() && needs.changed-components.outputs.baseline != 'true' && (matrix.focus == 'all' || matrix.focus == 'regression') && (steps.ui.outcome == 'success' && github.ref_name != 'p12/experience-business-upgrade' || steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish') }}
         run: python scripts/check_android_cold_start.py
+      - name: Focused Home and profile checks on the disposable API 35 device
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.fixture.outcome == 'success' && contains(github.event.head_commit.message, '[stage3-ui]') }}
+        timeout-minutes: 10
+        run: |
+          set -eo pipefail
+          package=ru.krapiva.app.debug
+          check_method() {
+            adb shell pm clear "$package" | grep -Fx Success || return 1
+            python scripts/check_android_account.py method "$@"
+          }
+          result=0
+          start=$(wc -c < work/android-api.log)
+          check_method budget 'home.HomeIntegrationTest#revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed' || result=1
+          tail -c "+$((start + 1))" work/android-api.log |
+            jq -s 'map(select(.method == "GET") | .route) | group_by(.) | map({key: .[0], value: length}) | from_entries' |
+            tee work/p132-home-requests.json |
+            jq -e '."/v1/me/home" == 1 and ."/v1/feed" == 3 and (."/v1/friends" // 0) == 0' || result=1
+          P61_FIXTURE_PHOTO=assets/brand/avatar.png node --env-file=.env scripts/prepare_p61_fixture.mjs
+          adb push work/p61-android.json /data/local/tmp/p61-android.json
+          check_method home 'home.HomeIntegrationTest#realHomeThemesNavigationAndConfirmedLike' || result=1
+          (
+            trap 'adb shell wm size reset; adb shell wm density reset; adb shell settings delete system font_scale' EXIT
+            adb shell wm density 320
+            adb shell wm size 640x1280
+            adb shell settings put system font_scale 1.3
+            check_method compact 'home.HomeIntegrationTest#primaryActionsAndTabsFitTheConfiguredWidthInBothThemes' -e p132Width 320 -e p132FontScale 1.3
+          ) || result=1
+          check_method recreate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' || result=1
+          check_method photo 'account.ProfilePhotoProcessFixture#insertsPhotoForTheExternalProcessDeathScenario' || result=1
+          timeout 150 python scripts/check_p132_profile_process.py --background-task || result=1
+          exit "$result"
       - name: Exercise taste and training with their isolated server flags enabled
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' && github.ref_name == 'p13.2/final-polish' && matrix.focus == 'experience' }}
         run: |

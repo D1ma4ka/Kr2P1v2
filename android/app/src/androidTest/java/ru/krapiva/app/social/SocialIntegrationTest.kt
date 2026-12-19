@@ -420,18 +420,35 @@ class SocialIntegrationTest {
                     ru.krapiva.app.account.AccountApp(model, profileLink = target.value, consumeProfileLink = { target.value = null })
                 }
             }
-            compose.waitUntil(20_000) { model.state.value.screen == ru.krapiva.app.account.AccountScreen.WELCOME && !model.state.value.busy }
-            compose.runOnIdle { model.register(email, "P10.9 Synthetic!", handle, true) }
+            // The restored ViewModel can reach WELCOME before AccountContent has
+            // observed the pending link. Enter registration through the rendered UI.
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithText("Создать аккаунт").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Создать аккаунт").performScrollTo().performClick()
+            compose.onNodeWithText("E-mail").performTextReplacement(email)
+            compose.onNodeWithText("Никнейм").performTextReplacement(handle)
+            compose.onNodeWithText("Пароль — от 8 символов").performTextReplacement("P10.9 Synthetic!")
+            compose.onNodeWithText("Повторите пароль").performTextReplacement("P10.9 Synthetic!")
+            compose.onNode(isToggleable()).performScrollTo().performClick()
+            compose.onNodeWithText("Зарегистрироваться").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
             compose.waitUntil(25_000) { model.state.value.screen == ru.krapiva.app.account.AccountScreen.VERIFY && !model.state.value.busy }
             val messages = JSONObject(URL("http://10.0.2.2:58025/api/v1/search?query=to:$email").readText()).getJSONArray("messages")
             val mail = JSONObject(URL("http://10.0.2.2:58025/api/v1/message/${messages.getJSONObject(0).getString("ID")}").readText())
             val code = Regex("Код подтверждения: ([0-9]{6})").find(mail.getString("Text"))!!.groupValues[1]
-            compose.runOnIdle { model.verifyCode(email, code) }
+            compose.onNodeWithText("Код из 6 цифр").performTextReplacement(code)
+            compose.onNodeWithText("Подтвердить").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
             val invitation = compose.onAllNodesWithText("Открыть профиль")
             compose.waitUntil(30_000) {
-                !model.state.value.busy && (model.state.value.error != null || invitation.fetchSemanticsNodes().isNotEmpty())
+                !model.state.value.busy && (model.state.value.error != null || target.value == null ||
+                    invitation.fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodesWithText("Профиль недоступен.").fetchSemanticsNodes().isNotEmpty())
             }
             assertNull(model.state.value.error)
+            assertNotNull("The invitation must wait for an explicit choice", target.value)
+            compose.onNodeWithText("Открыть профиль").assertIsDisplayed()
             TestEvidence.screenshot("p109-invitation-after-registration.png")
             assertEquals(0, request("v1/friend-requests", inviterToken).getJSONArray("items").length())
             compose.onNodeWithText("Открыть профиль").performClick()
