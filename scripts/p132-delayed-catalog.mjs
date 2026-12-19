@@ -42,9 +42,10 @@ createServer((incoming, outgoing) => {
   const url = new URL(incoming.url, 'http://localhost');
   // The extra job opens Home first, with empty local caches. Fail different
   // sections on first entry and on return so each retry has a healthy sibling.
+  // AccountApi retries GET twice. Exhaust one logical read before the UI retry.
   if (process.env.P1332_RETRY_HOME === '1' && incoming.method === 'GET') {
-    if ((url.pathname === '/v1/me/home' && ++homeReads === 1) ||
-        (url.pathname === '/v1/feed' && ++feedReads === 2)) {
+    if ((url.pathname === '/v1/me/home' && ++homeReads <= 3) ||
+        (url.pathname === '/v1/feed' && ++feedReads >= 2 && feedReads <= 4)) {
       outgoing.writeHead(503, { 'Content-Type': 'application/json' });
       outgoing.end(JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'QA' } }));
       return;
@@ -69,7 +70,7 @@ createServer((incoming, outgoing) => {
   if (!armed) return relay(incoming, outgoing);
   if (incoming.method === 'GET') {
     if (query === recoveringQuery && url.pathname === '/v1/venues') venueReads++;
-    if (query === recoveringQuery && url.pathname === '/v1/breweries' && ++breweryReads === 1) {
+    if (query === recoveringQuery && url.pathname === '/v1/breweries' && ++breweryReads <= 3) {
       outgoing.writeHead(503, { 'Content-Type': 'application/json' });
       outgoing.end(JSON.stringify({ error: 'unavailable' }));
       return;

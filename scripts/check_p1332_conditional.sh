@@ -12,12 +12,12 @@ check_method() {
 result=0
 check_method retry 'home.HomeIntegrationTest#revisitingHomeReusesPersonalSummaryAndReloadsPrivateFeed' -e p1332Retry true || result=1
 curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
-  jq -e '.homeReads == 2 and .feedReads == 4' || result=1
+  jq -e '.homeReads == 4 and .feedReads == 6' || result=1
 check_method network 'catalog.CatalogIntegrationTest#cancelsAnInFlightSearchAndRendersTheNewerQuery' -e p132CatalogNetwork true || result=1
 curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
   jq -e '.started == 1 and .cancelled == 1 and .forwarded == 0 and
          .recoveringStarted == 1 and .recoveringForwarded == 1 and
-         .breweryReads == 2 and .venueReads == 1' || result=1
+         .breweryReads == 4 and .venueReads == 1' || result=1
 
 # Give the ten writes and their warm-up the same minute budget as the P13.2 run.
 sleep "$((60 - $(date -u +%s) % 60))"

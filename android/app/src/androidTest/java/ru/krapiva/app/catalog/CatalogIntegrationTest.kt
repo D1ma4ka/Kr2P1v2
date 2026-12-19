@@ -138,7 +138,7 @@ class CatalogIntegrationTest {
                 model.state.value.groups[CatalogPage.BREWERIES]?.let { !it.loading && !it.failed } == true
             }
             val retried = counters()
-            assertEquals(2, retried.getInt("breweryReads"))
+            assertEquals(4, retried.getInt("breweryReads")) // initial GET + 2 automatic retries + button
             assertEquals(1, retried.getInt("venueReads"))
             assertEquals(1, retried.getInt("recoveringStarted"))
             assertTrue(model.state.value.items.any { it.getString("id") == recoveredPosition })
