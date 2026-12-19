@@ -213,3 +213,7 @@ b8ac057 3.23 [stage3-compact] [stage3-extra] Scroll to lazy Home content and ver
 a2cbfe0 3.09–3.10: exhaust the client GET retry policy before testing manual section recovery
 7560d02 3.15 [stage3-extra] Verify consent on profile return, selected training style and current location hint
 ```
+
+## 3.01 · TIME · парный контроль от 1805247 (код 7560d02)
+
+Cloud Linux без adb и KVM. Архивы jobs 152324049915, 146249837654, 146413677543 после redirect недоступны (403). По 2.03 у 794f181 последний завершённый метод из ShareImageTest, далее только старт аккаунта. Сравнение git diff 794f181..7560d02 по этим двум классам показывает неизменный сосед и новые ограничения чтения Mailpit и метки, но не место зависания. Ранее одиночный запуск включал p132ProfileTransitions, P3 нет. Если виноват порядок, single-0 без этого флага должен завершиться, а P3 остановится после соседа. Три stress остаются отдельным контролем. Команды account → suite → cold start из начала журнала. За 30 с до лимита снимаем состояния потоков основного процесса и instrumentation, окно, adb и HTTP готовности на хосте. Это не стек и не доказательство связи из AVD. python3 scripts/test_android_account.py — 2/2 на синтетических ответах, включая отказ adb и фильтрацию. TIME открыт до данных API 35.

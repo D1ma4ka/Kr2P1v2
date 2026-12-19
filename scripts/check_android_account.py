@@ -1,5 +1,6 @@
 """Bound the API 35 runner and retain only structured, non-sensitive events."""
 from pathlib import Path
+from collections import Counter
 import re
 import subprocess as sp
 import sys
@@ -22,23 +23,53 @@ CONDITIONAL = {
 
 
 def snapshot(emit):
+    pids = set()
     for name, args in [
+        ("adb", ["get-state"]),
         ("process", ["shell", "pidof", PACKAGE]),
+        ("threads", ["shell", "ps", "-A", "-T", "-o", "PID,TID,S,NAME"]),
         ("window", ["shell", "dumpsys", "window", "windows"]),
         ("runner", ["shell", "dumpsys", "activity", "instrumentation"]),
     ]:
         try:
-            result = sp.run(["adb", *args], capture_output=True, timeout=5, text=True)
+            result = sp.run(["adb", *args], capture_output=True, timeout=3, text=True)
             data = result.stdout
-            if name == "process":
+            if result.returncode:
+                emit(name + " unavailable")
+            elif name == "adb":
+                emit("adb online " + str(data.strip() == "device"))
+            elif name == "threads":
+                # AndroidJUnitRunner runs inside the target process. Never emit arbitrary names.
+                rows = [line.split(None, 3) for line in data.splitlines()]
+                rows = [r for r in rows if len(r) == 4 and r[0].isdigit() and r[1].isdigit()
+                        and re.fullmatch("[RSDTZIX]", r[2])]
+                for pid, tid, _, command in rows:
+                    if pid == tid and pid in pids:
+                        states = Counter(r[2] for r in rows if r[0] == pid)
+                        emit(f"threads pid={pid} states={dict(states)}")
+                        for group, thread, state, title in rows:
+                            if group == pid and (group == thread or title.startswith("Instr:")):
+                                role = "main" if group == thread else "runner"
+                                emit(f"{role} tid={thread} state={state}")
+            elif name == "process":
+                pids = {token for token in data.split() if token.isdigit()}
                 emit("app PID " + (data.strip() if re.fullmatch(r"[0-9 ]+\s*", data) else "missing"))
             elif name == "window":
                 focus = next((s for s in data.splitlines() if "mCurrentFocus" in s), "")
                 emit("focus " + ("app" if PACKAGE in focus else "external" if focus else "unknown"))
             else:
                 emit("runner present " + str(PACKAGE in data))
-        except sp.TimeoutExpired:
+        except (OSError, sp.TimeoutExpired):
             emit(name + " timeout")
+
+    for service, url in [("api", "53000/health/ready"), ("mailpit", "58025/livez")]:
+        try:
+            probe = sp.run(["curl", "--noproxy", "*", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                            "http://127.0.0.1:" + url], capture_output=True, timeout=4, text=True)
+            code = probe.stdout if re.fullmatch(r"[1-5]\d{2}", probe.stdout) else "unavailable"
+            emit(service + " HTTP " + code)
+        except (OSError, sp.TimeoutExpired):
+            emit(service + " unavailable")
 
 
 def run(label, target, seconds, stress=False, options=()):
@@ -126,10 +157,14 @@ def run(label, target, seconds, stress=False, options=()):
             proc, reader = observe(["shell", "am", "instrument", "--user", "0", "-w", "-r",
                                     *flags, *options, "-e", "class", target, RUNNER], collect_status)
             try:
-                proc.wait(timeout=seconds)
+                try:
+                    proc.wait(timeout=max(0, seconds - 30))
+                except sp.TimeoutExpired:
+                    emit("pre-deadline probe")
+                    snapshot(emit)
+                    proc.wait(timeout=max(0, seconds - (time.monotonic() - started)))
             except sp.TimeoutExpired:
                 emit("TIMEOUT before job limit")
-                snapshot(emit)
                 proc.kill()
                 proc.wait()
                 return False
@@ -156,9 +191,10 @@ def run(label, target, seconds, stress=False, options=()):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["account"]:
-        for repeat in range(1, 4):
+        # Match the suite flags before introducing the picker/restore stress factor.
+        for repeat in range(4):
             # Only the disposable debug install on the isolated Actions AVD.
-            if not run(f"single-{repeat}", ACCOUNT, 240, stress=True):
+            if not run(f"single-{repeat}", ACCOUNT, 240, stress=repeat != 0):
                 sys.exit(1)
             sp.run(["adb", "shell", "pm", "clear", PACKAGE], check=True, timeout=15)
     elif len(sys.argv) >= 4 and sys.argv[1] == "method":
