@@ -2,6 +2,9 @@ import { createServer, request } from 'node:http';
 
 const slowQuery = 'p132 slow search fixture';
 const recoveringQuery = 'synthetic android второе';
+let armed = false;
+let breweryReads = 0;
+let venueReads = 0;
 let started = 0;
 let cancelled = 0;
 let forwarded = 0;
@@ -45,11 +48,20 @@ createServer((incoming, outgoing) => {
   }
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
-    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads }));
+    outgoing.end(JSON.stringify({ started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads, breweryReads, venueReads }));
     return;
   }
   const query = url.searchParams.get('q');
+  // Keep the normal suite untouched until the dedicated test starts.
+  if (url.pathname === '/v1/positions' && query === slowQuery) armed = true;
+  if (!armed) return relay(incoming, outgoing);
   if (incoming.method === 'GET') {
+    if (query === recoveringQuery && url.pathname === '/v1/venues') venueReads++;
+    if (query === recoveringQuery && url.pathname === '/v1/breweries' && ++breweryReads === 1) {
+      outgoing.writeHead(503, { 'Content-Type': 'application/json' });
+      outgoing.end(JSON.stringify({ error: 'unavailable' }));
+      return;
+    }
     if (/^\/v1\/positions\/[^/]+\/statistics$/.test(url.pathname)) ratingReads++;
     if (/^\/v1\/me\/wishlist\/[^/]+$/.test(url.pathname)) wishlistReads++;
   }

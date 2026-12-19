@@ -124,6 +124,24 @@ class CatalogIntegrationTest {
             val readsAfterResults = counters()
             assertEquals(readsBeforeResults.getInt("ratingReads"), readsAfterResults.getInt("ratingReads"))
             assertEquals(readsBeforeResults.getInt("wishlistReads"), readsAfterResults.getInt("wishlistReads"))
+
+            // Only the brewery group failed. Retrying it must preserve beer and venue results.
+            compose.waitUntil(10_000) {
+                val groups = model.state.value.groups
+                groups[CatalogPage.BREWERIES]?.failed == true &&
+                    groups[CatalogPage.VENUES]?.let { !it.loading && !it.failed } == true
+            }
+            val retry = "Не удалось загрузить · повторить"
+            compose.onNodeWithTag("catalog-results").performScrollToNode(hasText(retry))
+            compose.onNodeWithText(retry).performClick()
+            compose.waitUntil(10_000) {
+                model.state.value.groups[CatalogPage.BREWERIES]?.let { !it.loading && !it.failed } == true
+            }
+            val retried = counters()
+            assertEquals(2, retried.getInt("breweryReads"))
+            assertEquals(1, retried.getInt("venueReads"))
+            assertEquals(1, retried.getInt("recoveringStarted"))
+            assertTrue(model.state.value.items.any { it.getString("id") == recoveredPosition })
         }
     }
 
