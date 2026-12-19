@@ -48,6 +48,26 @@ class ProfilePhotoRecreationTest {
         val latestPhoto = By.res(Pattern.compile(".*:id/icon_thumbnail"))
         val avatar = "Другой аватар · фото выбрано"
         val cover = "Другая обложка · фото выбрано"
+        fun trace(phase: String) {
+            if (!stress) return
+            val activity = compose.activity
+            compose.runOnIdle {
+                val view = activity.window.decorView
+                val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
+                val height = androidx.core.view.ViewCompat.getRootWindowInsets(view)?.getInsets(ime)?.bottom ?: 0
+                android.util.Log.i("KP132Profile", "phase=$phase task=${activity.taskId} " +
+                    "focus=${view.hasWindowFocus()} ime_px=$height frame_ms=${view.drawingTime}")
+            }
+        }
+        fun awaitKeyboard() {
+            val view = compose.activity.window.decorView
+            compose.waitUntil(15_000) {
+                compose.runOnIdle {
+                    androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                }
+            }
+        }
         fun pick(button: String, status: String) {
             compose.onNodeWithText(button).performScrollTo().performClick()
             checkNotNull(device.wait(Until.findObject(latestPhoto), 15_000)) { "Missing native picker thumbnail" }.click()
@@ -55,6 +75,18 @@ class ProfilePhotoRecreationTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithText(status).fetchSemanticsNodes().isNotEmpty() }
         }
         try {
+            if (stress) {
+                // Same field and IME, returning to the profile without leaving the Activity.
+                compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
+                val field = compose.onNodeWithText("Имя").performScrollTo()
+                field.performTouchInput { click() }
+                field.performTextReplacement("Контроль без фото")
+                awaitKeyboard()
+                trace("control_input")
+                compose.onNodeWithText("Отменить изменения").performScrollTo().performClick()
+                compose.waitUntil(20_000) { model.state.value.screen == AccountScreen.PROFILE }
+                trace("control_back")
+            }
             repeat(if (stress) 10 else 1) { cycle ->
                 val editedName = "Сценарий восстановления" + if (stress) " ${cycle + 1}" else ""
                 compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
@@ -62,13 +94,8 @@ class ProfilePhotoRecreationTest {
                 if (stress) name.performTouchInput { click() }
                 name.performTextReplacement(editedName)
                 if (stress) {
-                    val view = compose.activity.window.decorView
-                    compose.waitUntil(15_000) {
-                        compose.runOnIdle {
-                            androidx.core.view.ViewCompat.getRootWindowInsets(view)
-                                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-                        }
-                    }
+                    awaitKeyboard()
+                    trace("before_cancel")
                     compose.onNodeWithText("Выбрать аватар").performScrollTo().performClick()
                     assertTrue(device.wait(Until.hasObject(latestPhoto), 15_000))
                     device.pressBack()
@@ -77,19 +104,29 @@ class ProfilePhotoRecreationTest {
                         compose.onAllNodesWithText("Фото не выбрано. Профиль не изменён.").fetchSemanticsNodes().isNotEmpty()
                     }
                     name.performScrollTo().assertTextContains(editedName)
+                    trace("cancel_return")
+                    name.performTouchInput { click() }
+                    awaitKeyboard()
+                    trace("before_select")
                 }
                 pick("Выбрать аватар", avatar)
+                trace("avatar_return")
                 pick("Выбрать обложку", cover)
+                trace("cover_return")
                 if (stress) {
                     device.setOrientationLeft()
                     compose.waitUntil(10_000) { device.displayWidth > device.displayHeight }
                     compose.onNodeWithText("Имя").performScrollTo().assertTextContains(editedName)
+                    compose.onNodeWithText(avatar).performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText(cover).performScrollTo().assertIsDisplayed()
+                    trace("landscape")
                     device.setOrientationNatural()
                     compose.waitUntil(10_000) { device.displayWidth < device.displayHeight }
                 }
                 val beforeRecreation = compose.activity
                 compose.activityRule.scenario.recreate()
                 assertNotSame(beforeRecreation, compose.activity)
+                trace("recreated")
                 compose.onNodeWithText("Имя").performScrollTo().assertTextContains(editedName)
                 compose.onNodeWithText(avatar).performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText(cover).performScrollTo().assertIsDisplayed()

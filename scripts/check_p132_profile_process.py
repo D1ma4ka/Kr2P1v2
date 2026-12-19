@@ -43,7 +43,14 @@ def main(background_task):
     ui.adb("shell", "input", "text", marker)
     ui.wait_node(marker, focused=True)
     ui.hide_keyboard()
-    ui.tap_after_scrolling("Выбрать аватар", width, height)
+    if background_task:
+        # Keep a pending cover URI while the avatar result crosses process death.
+        ui.tap_after_scrolling("Выбрать обложку", width, height)
+        ui.tap_node(ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail"))
+        ui.find_after_scrolling("Другая обложка · фото выбрано", width, height)
+        ui.tap_node(ui.find_after_scrolling("Выбрать аватар", width, height, down=False))
+    else:
+        ui.tap_after_scrolling("Выбрать аватар", width, height)
     ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail")
     ui.capture("before-process-death")
 
@@ -107,6 +114,8 @@ def main(background_task):
     mark("editor_restored", pid=int(new_pid))
     ui.find_after_scrolling(marker, width, height, down=False)
     ui.find_after_scrolling("Другой аватар · фото выбрано", width, height)
+    if background_task:
+        ui.find_after_scrolling("Другая обложка · фото выбрано", width, height)
     ui.capture("restored-editor")
     mark("draft_and_selection_restored")
     ui.tap_after_scrolling("Сохранить", width, height)
@@ -114,6 +123,8 @@ def main(background_task):
     saved = ui.read_fixture_api(fixture, "me")
     if saved.get("firstName") != marker or not saved.get("avatarAssetId"):
         raise RuntimeError("The isolated API did not return the saved draft and avatar")
+    if background_task and (not saved.get("coverAssetId") or saved["coverAssetId"] == saved["avatarAssetId"]):
+        raise RuntimeError("The restored cover and avatar must have distinct saved assets")
     mark("saved_profile_confirmed_by_api")
 
 

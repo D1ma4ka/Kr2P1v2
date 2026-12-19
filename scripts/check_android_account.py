@@ -91,11 +91,12 @@ def run(label, target, seconds, stress=False, options=()):
             for line in stream:
                 stage = re.search(r"KPAccount\s*\(\s*\d+\): (stage=[a-z_-]+ ms=\d+)\s*$", line)
                 picker = re.search(
-                    r"KP132Profile\s*\(\s*\d+\): (Launching native picker, IME: (?:true|false) → (?:true|false)"
+                    r"KP132Profile\s*\(\s*(\d+)\): (phase=[a-z_]+ task=\d+ focus=(?:true|false) ime_px=\d+ frame_ms=\d+"
+                    r"|Launching native picker, IME: (?:true|false) → (?:true|false)"
                     r"|Native (?:avatar|cover) picker returned, cancelled: (?:true|false)"
                     r"|Editor lifecycle ON_[A-Z]+, IME visible: (?:true|false))\s*$", line)
                 if picker:
-                    emit(picker[1])
+                    emit(f"pid={picker[1]} {picker[2]}")
                 elif stage:
                     emit(stage[1])
                 elif "AndroidRuntime" in line and "FATAL EXCEPTION" in line:
