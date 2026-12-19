@@ -67,6 +67,21 @@ class SnapshotTest(unittest.TestCase):
             runner.requests_since(path, 100, events.append)
         self.assertEqual(events, ["server +4ms PUT subscription HTTP 503"])
 
+    def test_neighbor_requires_all_four_shares_then_account(self):
+        account = runner.ACCOUNT.split("#")[1]
+        shares = sorted(runner.SHARE_METHODS)
+        for methods, expected in [(shares + [account], True), ([account] + shares, False),
+                                  (shares[:-1] + [account], False)]:
+            with self.subTest(methods=methods), tempfile.TemporaryDirectory() as work:
+                log = MagicMock(stdout=io.StringIO(""))
+                statuses = "".join(
+                    f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: {code}\n"
+                    for method in methods for code in (1, 0))
+                proc = MagicMock(returncode=0, stdout=io.StringIO(statuses + f"OK ({len(methods)} tests)\n"))
+                with patch.object(runner, "Path", return_value=Path(work)), \
+                     patch.object(runner.sp, "Popen", side_effect=[log, proc]):
+                    self.assertEqual(runner.run("pair", runner.NEIGHBOR, 240), expected)
+
     def test_dead_adb_still_checks_host(self):
         events = []
         with patch.object(runner.sp, "run", side_effect=subprocess.TimeoutExpired("adb", 5)):

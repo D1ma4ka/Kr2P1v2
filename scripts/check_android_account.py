@@ -12,6 +12,13 @@ import time
 PACKAGE = "ru.krapiva.app.debug"
 RUNNER = PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"
 ACCOUNT = "ru.krapiva.app.account.AccountIntegrationTest#androidAccountFlowAndCacheIsolation"
+NEIGHBOR = "ru.krapiva.app.offline.ShareImageTest," + ACCOUNT.split("#")[0]
+SHARE_METHODS = {
+    "previewFormatAndThemePickerRenderOnDevice",
+    "realPngLongTitlesAndContentUriWithoutExternalStorage",
+    "allCardFormatsAndThemesUseExactDimensions",
+    "privateFieldsChangePixelsOnlyWhenIncludedAndChooserIsGrantedReadAccess",
+}
 SUITE = "ru.krapiva.app.P3AcceptanceSuite"
 # These methods run with separate fixtures/flags. Any other skip fails the suite.
 CONDITIONAL = {
@@ -252,7 +259,15 @@ def run(label, target, seconds, stress=False, options=()):
         passed = {k for k, v in results.items() if v == 0}
         emit(f"passed={len(passed)} skipped={len(skipped)} incomplete={len(active)}")
         valid = not app_crash.is_set() and not proc.returncode and ok and not active and len(passed | skipped) == len(results)
-        if target == SUITE:
+        if target in (NEIGHBOR, SUITE):
+            order = list(results)
+            account = ACCOUNT.split("#")[1]
+            if account in order and order.index(account) > 0:
+                prior = order[order.index(account) - 1]
+                evidence.append("before account: " + (prior if prior in SHARE_METHODS else "other"))
+        if target == NEIGHBOR:
+            valid = valid and passed == SHARE_METHODS | {account} and order[-1] == account and not skipped
+        elif target == SUITE:
             valid = valid and len(results) >= 34 and skipped <= CONDITIONAL and ACCOUNT.split("#")[1] in passed
         else:
             valid = valid and passed == {target.split("#")[1]} and not skipped
@@ -263,9 +278,12 @@ def run(label, target, seconds, stress=False, options=()):
 if __name__ == "__main__":
     if sys.argv[1:] == ["account"]:
         # Match the suite flags before introducing the picker/restore stress factor.
-        for repeat in range(4):
+        # Isolate the last two classes in P3. A different execution order is not a valid control.
+        controls = [("single-0", ACCOUNT, False), ("share-account", NEIGHBOR, False)]
+        controls.extend((f"single-{i}", ACCOUNT, True) for i in range(1, 4))
+        for label, target, stress in controls:
             # Only the disposable debug install on the isolated Actions AVD.
-            if not run(f"single-{repeat}", ACCOUNT, 240, stress=repeat != 0):
+            if not run(label, target, 240, stress=stress):
                 sys.exit(1)
             sp.run(["adb", "shell", "pm", "clear", PACKAGE], check=True, timeout=15)
     elif len(sys.argv) >= 4 and sys.argv[1] == "method":
