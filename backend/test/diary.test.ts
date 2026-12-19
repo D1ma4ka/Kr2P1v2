@@ -152,3 +152,56 @@ test('P4 → P5 migration preserves historical checkins and legacy idempotency a
   assert.equal((await statistics(db.pool,f.a.id)).totalCheckins,1);assert.equal((await db.pool.query('SELECT * FROM taste_tags')).rowCount,12);assert.equal((await db.pool.query('SELECT * FROM beer_positions')).rowCount,1);
  }finally{await db.close();await rm(dir,{recursive:true,force:true});}
 });
+
+test('two photos survive lost acknowledgement, concurrent replay and API restart', async () => {
+ const db=await testDatabase();
+ const dir=await mkdtemp(join(tmpdir(),'krapiva-replay-'));
+ const media=new MediaService(db.pool,new FileStorage(dir));
+ const start=()=>buildApp(readConfig({NODE_ENV:'test',LOG_LEVEL:'silent'}),db.pool,media);
+ let app=start();
+ try {
+  await migrate(db.pool);
+  const {a,position}=await fixtures(db.pool);
+  const mediaIds=[];
+  for(const background of ['#ffad0a','#008888']) {
+   const bytes=await sharp({create:{width:32,height:32,channels:3,background}}).png().toBuffer();
+   mediaIds.push((await media.upload(a.id,bytes,'image/png')).id);
+  }
+  const key=randomUUID();
+  const headers={authorization:'Bearer '+a.token,'idempotency-key':key,'content-type':'application/json'};
+  const body=JSON.stringify({positionId:position,mediaIds,ratingQuarters:17,body:'QA',
+    occurredAt:'2026-11-07T10:00:00Z',visibility:'private'});
+  let dropped=false;
+  app.addHook('onSend',async (request,reply,payload)=>{
+   if(request.url==='/v1/checkins' && reply.statusCode===201) {
+    // The transaction has committed, but no acknowledgement has reached the caller.
+    dropped=true;
+    reply.raw.destroy();
+   }
+   return payload;
+  });
+  let host=await app.listen({host:'127.0.0.1',port:0});
+  const submit=()=>fetch(host+'/v1/checkins',{method:'POST',headers,body,signal:AbortSignal.timeout(10000)});
+  await assert.rejects(submit(),TypeError);
+  assert.ok(dropped);
+  await app.close();
+  app=start();
+  host=await app.listen({host:'127.0.0.1',port:0});
+  const status=await fetch(host+'/v1/me/checkin-requests/'+key,{headers:{authorization:headers.authorization}});
+  assert.equal(status.status,200);
+  const {checkinId}=await status.json() as {checkinId:string|null};
+  assert.ok(checkinId);
+  for(const replay of await Promise.all([submit(),submit()])) {
+   assert.equal(replay.status,200);
+   const item=await replay.json() as {id:string, mediaIds:string[], ratingQuarters:number};
+   assert.equal(item.id,checkinId);
+   assert.deepEqual(item.mediaIds,mediaIds);
+   assert.equal(item.ratingQuarters,17);
+  }
+  assert.deepEqual((await db.pool.query('SELECT id FROM checkins')).rows,[{id:checkinId}]);
+ } finally {
+  await app.close();
+  await db.close();
+  await rm(dir,{recursive:true,force:true});
+ }
+});
