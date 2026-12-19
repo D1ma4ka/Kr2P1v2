@@ -144,7 +144,7 @@ def run(label, target, seconds, stress=False, options=()):
                 line = f"{label} +{time.monotonic()-started:.1f}s {event}"
                 if event.startswith(("pid=", "server ", "exit history ", "threads ", "main tid=",
                                      "runner tid=", "focus ", "app PID ", "adb ", "api HTTP ", "mailpit HTTP ",
-                                     "TIMEOUT", "debug process crashed", "Compose measure", "frame ", "crash ")):
+                                     "TIMEOUT", "failure ", "debug process crashed", "Compose measure", "frame ", "crash ")):
                     evidence.append(f"{time.monotonic()-started:.1f} {event}")
                 print(line, flush=True)
                 print(line, file=out)
@@ -281,11 +281,15 @@ if __name__ == "__main__":
         # Isolate the last two classes in P3. A different execution order is not a valid control.
         controls = [("single-0", ACCOUNT, False), ("share-account", NEIGHBOR, False)]
         controls.extend((f"single-{i}", ACCOUNT, True) for i in range(1, 4))
+        success = True
         for label, target, stress in controls:
             # Only the disposable debug install on the isolated Actions AVD.
             if not run(label, target, 240, stress=stress):
-                sys.exit(1)
-            sp.run(["adb", "shell", "pm", "clear", PACKAGE], check=True, timeout=15)
+                success = False
+            cleared = sp.check_output(["adb", "shell", "pm", "clear", PACKAGE], timeout=15, text=True)
+            if cleared.strip() != "Success":
+                sys.exit("isolated app data not cleared")
+        sys.exit(0 if success else 1)
     elif len(sys.argv) >= 4 and sys.argv[1] == "method":
         label, target, *options = sys.argv[2:]
         if not re.fullmatch(r"[a-z0-9-]+", label) or not re.fullmatch(r"[\w.]+#\w+", target):

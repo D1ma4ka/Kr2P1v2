@@ -234,8 +234,13 @@ class AccountIntegrationTest {
             for (attempt in 1..3) {
                 Log.i("KP132Profile", "Pass $attempt: profile to editor with keyboard input")
                 compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-                compose.onNodeWithText("Редактировать профиль").performClick()
-                val nameInput = compose.onNodeWithText("Имя")
+                stage("open_editor")
+                compose.onNodeWithText("Редактировать профиль").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+                waitForScreen(model, AccountScreen.EDIT, 20_000)
+                stage("edit_ready")
+                val nameInput = compose.onNodeWithText("Имя").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled()
                 if (stressPicker && attempt == 1) nameInput.performTouchInput { click() }
                 nameInput.performTextReplacement("Дарья 李")
                 if (stressPicker && attempt == 1) {
