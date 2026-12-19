@@ -126,6 +126,34 @@ class SnapshotTest(unittest.TestCase):
             self.assertIn("MeasureAndLayoutDelegate.measureAndLayout:781", report)
             self.assertNotIn("secret", report)
 
+    def test_deadline_keeps_last_activity_and_does_not_accept_incomplete_suite(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder / "android-api.log").write_text(
+                '{"time":1012,"route":"/v1/me/profile/locations/countries",'
+                '"method":"GET","statusCode":200,"query":"secret"}\n')
+            log = MagicMock(stdout=io.StringIO(
+                "I/KPAccount( 21): stage=query_country ms=1000\n"
+                "I/KPAccount( 21): sample=query_country delay=15 thread=main at=android.os.Looper.loop:12\n"
+                "I/KPAccount( 21): sample=query_country delay=30 thread=runner at=java.lang.Thread.sleep:11\n"))
+            proc = MagicMock(returncode=-9, stdout=io.StringIO(
+                "INSTRUMENTATION_STATUS: test=androidAccountFlowAndCacheIsolation\n"
+                "INSTRUMENTATION_STATUS_CODE: 1\n"))
+            proc.wait.side_effect = [subprocess.TimeoutExpired("adb", 60), subprocess.TimeoutExpired("adb", 30), -9]
+            with patch.object(runner, "Path", return_value=folder), \
+                 patch.object(runner.time, "time_ns", return_value=1_000_000_000), \
+                 patch.object(runner.sp, "Popen", side_effect=[log, proc]), \
+                 patch.object(runner.sp, "run", return_value=subprocess.CompletedProcess([], 0, "")), \
+                 patch.object(runner, "snapshot") as snapshot:
+                self.assertFalse(runner.run("deadline", runner.SUITE, 90))
+            snapshot.assert_called_once()
+            proc.kill.assert_called_once()
+            report = (folder / "account-deadline.txt").read_text()
+            for item in ("pre-deadline probe", "TIMEOUT before job limit", "stage=query_country",
+                         "thread=main", "thread=runner", "server +12ms GET countries HTTP 200"):
+                self.assertIn(item, report)
+            self.assertNotIn("secret", report)
+
     def test_dead_adb_still_checks_host(self):
         events = []
         with patch.object(runner.sp, "run", side_effect=subprocess.TimeoutExpired("adb", 5)):
