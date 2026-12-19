@@ -36,6 +36,11 @@ def main(background_task):
     ui.tap_after_scrolling("Редактировать профиль", width, height)
     ui.wait_node("Редактирование профиля")
 
+    # Once the editor is ready, an off-screen field cannot appear without scrolling.
+    # Four filled links add four separate visibility controls to the form.
+    def field(label, *, down=True):
+        return ui.find_after_scrolling(label, width, height, down=down, attempts=14, viewport_timeout=1)
+
     # Use a unique draft value in the first-name field of the disposable profile.
     marker = "ProfileRecoveryQA"
     ui.tap("Имя")
@@ -50,7 +55,7 @@ def main(background_task):
         for label, host in [("Telegram", "t.me"), ("YouTube", "youtube.com"),
                             ("VK", "vk.com"), ("Untappd", "untappd.com")]:
             url = f"https://{host}/qa{suffix}"
-            ui.tap_after_scrolling(label, width, height)
+            ui.tap_node(field(label))
             ui.adb("shell", "input", "keycombination", "113", "29")
             ui.adb("shell", "input", "text", url)
             ui.wait_node(url, focused=True, timeout=6)
@@ -58,7 +63,7 @@ def main(background_task):
             links[label.lower()] = {"url": url, "visibility": "private"}
         mark("draft_links_entered", count=len(links))
         # Keep a pending cover URI while the avatar result crosses process death.
-        ui.tap_after_scrolling("Выбрать обложку", width, height)
+        ui.tap_node(field("Выбрать обложку"))
         ui.tap_node(ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail"))
         ui.find_after_scrolling("Другая обложка · фото выбрано", width, height)
         ui.tap_node(ui.find_after_scrolling("Выбрать аватар", width, height, down=False))
@@ -125,10 +130,12 @@ def main(background_task):
     if not new_pid.isdecimal() or new_pid == pid:
         raise RuntimeError("Expected a new app PID after returning from the system picker")
     mark("editor_restored", pid=int(new_pid))
-    ui.find_after_scrolling(marker, width, height, down=False)
-    ui.find_after_scrolling("Другой аватар · фото выбрано", width, height)
+    field(marker, down=False)
+    mark("name_restored")
+    field("Другой аватар · фото выбрано")
+    mark("avatar_restored")
     if background_task:
-        ui.find_after_scrolling("Другая обложка · фото выбрано", width, height)
+        field("Другая обложка · фото выбрано")
     ui.capture("restored-editor")
     mark("draft_and_selection_restored")
     ui.tap_after_scrolling("Сохранить", width, height)

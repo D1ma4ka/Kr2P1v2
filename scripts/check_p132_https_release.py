@@ -77,14 +77,14 @@ def tap_after_scrolling(label, width, height):
     tap_node(find_after_scrolling(label, width, height))
 
 
-def find_after_scrolling(label, width, height, *, down=True):
+def find_after_scrolling(label, width, height, *, down=True, attempts=7, viewport_timeout=4):
     top, bottom = height // 3, height * 7 // 10
     start, end = (bottom, top) if down else (top, bottom)
-    for attempt in range(7):
+    for attempt in range(attempts):
         try:
-            return wait_node(label, timeout=4)
+            return wait_node(label, timeout=viewport_timeout)
         except RuntimeError as error:
-            if not str(error).startswith("Timed out waiting") or attempt == 6:
+            if not str(error).startswith("Timed out waiting") or attempt + 1 == attempts:
                 raise
             adb("shell", "input", "swipe", str(width // 2), str(start),
                 str(width // 2), str(end), "350")

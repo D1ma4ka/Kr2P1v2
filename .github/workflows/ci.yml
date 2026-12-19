@@ -697,7 +697,8 @@ jobs:
           ) || result=1
           check_method recreate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' || result=1
           check_method photo 'account.ProfilePhotoProcessFixture#insertsPhotoForTheExternalProcessDeathScenario' || result=1
-          timeout 150 python scripts/check_p132_profile_process.py --background-task || result=1
+          # Includes entering four links and traversing the expanded editor in both directions.
+          timeout 270 python scripts/check_p132_profile_process.py --background-task || result=1
           exit "$result"
       - name: Verify the populated Home viewport on the disposable API 35 device
         if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.fixture.outcome == 'success' && matrix.focus == 'all' && contains(github.event.head_commit.message, '[stage3-compact]') }}
