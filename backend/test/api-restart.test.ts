@@ -94,3 +94,55 @@ test('statistics after restart count releases by ID and exclude private ratings 
     await db.close();
   }
 });
+
+test('people search rechecks visibility between pages across API restarts and fresh sessions', async () => {
+  const db = await testDatabase();
+  try {
+    await migrate(db.pool);
+    const {a, b} = await fixtures(db.pool);
+    const {a: exact} = await fixtures(db.pool, 'exact');
+    await db.pool.query("UPDATE users SET handle='pivaclub' WHERE id=$1", [exact.id]);
+    await db.pool.query("UPDATE users SET handle='pivaclubtwo' WHERE id=$1", [b.id]);
+    await db.pool.query("UPDATE user_profiles SET profile_visibility='public', searchable=true WHERE user_id IN ($1,$2)",
+      [exact.id,b.id]);
+    const search = async (server:string, token:string, cursor?:string) => {
+      const query = new URLSearchParams({q:'@PivaClub',limit:'1'});
+      if (cursor) query.set('cursor', cursor);
+      const response = await fetch(server+'/v1/users?'+query, {headers:{authorization:'Bearer '+token}});
+      assert.equal(response.status,200);
+      const page = await response.json() as {items:{userId:string}[];nextCursor:string|null};
+      return {ids:page.items.map(row => row.userId), next:page.nextCursor};
+    };
+    const setVisibility = async (server:string, searchable:boolean) => {
+      const headers = {authorization:'Bearer '+b.token,'content-type':'application/json'};
+      const profile = await fetch(server+'/v1/me', {headers});
+      assert.equal(profile.status,200);
+      const {version} = await profile.json() as {version:number};
+      const response = await fetch(server+'/v1/me/profile', {method:'PATCH', headers,
+        body:JSON.stringify({firstName:null,lastName:null,country:null,city:null,bio:null,
+          gender:'secret',genderVisibility:'private',profileVisibility:'public',searchable,version})});
+      assert.equal(response.status,200);
+      assert.equal((await response.json() as {searchable:boolean}).searchable,searchable);
+    };
+    let cursor = '';
+    await withServer(db.url, async server => {
+      const first = await search(server,a.token);
+      assert.deepEqual(first.ids,[exact.id]);
+      assert.ok(first.next);
+      cursor = first.next;
+      assert.deepEqual(await search(server,a.token,cursor), {ids:[b.id],next:null});
+      await setVisibility(server,false);
+    });
+    const newSession = await issueSession(db.pool,a.id);
+    await withServer(db.url, async server => {
+      assert.deepEqual(await search(server,newSession,cursor), {ids:[],next:null});
+      assert.deepEqual(await search(server,newSession), {ids:[exact.id],next:null});
+      await setVisibility(server,true);
+    });
+    await withServer(db.url, async server => {
+      assert.deepEqual(await search(server,newSession,cursor), {ids:[b.id],next:null});
+    });
+  } finally {
+    await db.close();
+  }
+});
