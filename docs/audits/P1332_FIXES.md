@@ -163,3 +163,53 @@ HomeIntegrationTest:191 и CatalogIntegrationTest:129 не увидели оши
 ## 3.05, 3.15, 3.20 · SKIP, SOCIAL и TRAIN · повтор после FAIL
 
 База a2cbfe0. На b8ac057 тест сравнения вкусов обращался к «Обновить» на экране без такой кнопки с 9234ba1. Теперь после отзыва B выполняется явный возврат «К профилю друга», проверяются обновлённый статус unavailable и исчезновение результата. Тест знакомства получил пустой массив styles после нажатия без прокрутки. Добавлены прокрутка к стилю, проверка выбора до продолжения и точное количество на сервере. Тест подсказок ждал старую надпись «Рядом со мной» вместо «Моя геопозиция». Сверены строки с Android, сохранены проверки доступности фильтров и обеих тем. При перезапуске подсказок тест дожидается подтверждения до перехода.
+
+## 7560d02 · контроль исправлений
+
+[Дополнительный Android API 35](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/50466500453/job/155717768335) — **8/8 PASS**, все восемь вызовов завершились с кодом метода 0, без пропусков. Проверено на изолированной БД и отдельном эмуляторе через `bash scripts/check_p1332_conditional.sh`. Пересечения с P3 учитываются только один раз.
+
+| ID | Проверка | Результат |
+|---|---|---|
+| 3.09 | Ошибки главной | PASS. Успешный сосед сохранён, HTTP 4/6 с автоматическими и ручными повторами |
+| 3.10, SKIP | Отмена поиска, восстановление и отказ группы | PASS. Из одного медленного запроса отменён один, передано 0. Итоговый запрос передан один раз, пивоварни 4, места 1 |
+| 3.13, SKIP | Публикации без фото | PASS. Прогрев и 10 публикаций, каждый результат проверен через API |
+| 3.13, SKIP | Редактор при 320 dp × 1,3 | PASS. Запись без оценки со вкусом, заведением и другом |
+| 3.02 | Пересоздание с двумя фото | PASS. 10 смен видимой IME на скрытую, 10 отмен, 10 выборов аватара и 10 обложки, 10 подтверждённых сохранений. 150,7 с за метод |
+| 3.15, SKIP | Сравнение вкусов | PASS. После отзыва согласия и возврата в профиль статус unavailable, прежняя оценка исчезла |
+| 3.05, SKIP | Знакомство | PASS. Выбор стиля и города, сохранение через API, переход в каталог, пропуск другим пользователем и повторный вход |
+| 3.20, SKIP | Контекстные подсказки | PASS. Обе темы, закрытие, возврат, перезапуск и отключение подсказок |
+
+Контрольная серия отправки без фото, мс — 713, 650, 621, 606, 566, 725, 733, 642, 750, 694. Медиана 672, p95 750. Условия виртуального устройства не эквивалентны телефону, по этим двум сериям нельзя заключить об ускорении продукта.
+
+[Основное задание, попытка 1](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/50466500453/job/155717768316). P3 28 PASS и шесть ожидаемых SKIP за 290,2 с. В той же ревизии в дополнительном задании шесть из шести выполнены, поэтому суммарное покрытие P3 **34/34 разных методов**. Холодный запуск, имитация наклона устройства и Smart Bar прошли. JVM 67+1, lint 0 ошибок, 58 предупреждений, 2 подсказки. В конце Maven Central ответил HTTP 429 на получение POM Robolectric 4.16.1 при компиляции дополнительного пути Friends. Два метода Friends в этой попытке не стартовали. До этого оба метода прошли на b8ac057. Запрошен один повтор затронутого задания на том же SHA.
+
+[Основное задание, попытка 2](https://github.com/D1ma4ka/Kr2P1v2/actions/runs/50466500453/job/155721080298) — **PASS**. Maven Central не заблокировал сборку. FriendsEvidenceTest.journey и afterRestart прошли в разных процессах. P3 завершился за 355,6 с, 28 PASS и те же 6 условных пропусков. Подтверждены холодный старт, наклон, Smart Bar и INVITE. Итог Foundation checks — success. До и после временной ошибки 429 код не менялся.
+
+## Остаток и граница этапа
+
+На 19 декабря 2026 года закрыты подтверждённые в 2.01 отказы LOCK и SPEC. Новые INVITE и COMPACT прошли после исправления сценариев. Отдельно запущены все шесть SKIP. Зачёт P3 не распространяется на 56 методов вне набора. Общий статус **WIP, NO-GO**. Сборка и зелёные повторы не устанавливают причину прежнего зависания TIME, падения SUB или повторного входа в измерение KP-132-12. Оставить их открытыми и при новой трассе проверить первую точку расхождения. Связывать SUB и KP-132-12 без общего стека нельзя.
+
+Исполнитель Android продолжает 3.01–3.02 только после команды владельца. QA с владельцем предоставляют устройства для 4.03–4.06 и разрешённый внешний тестовый контур для 4.07. Для 4.08 потребуются разрешённые сборки и проверка совместимости обновления. Порог 700 мс на телефоне не подтверждён. Проверки этапа 4 не запускались как приёмка кандидата. Публикации APK, слияния в main и развёртывания не было.
+
+## Коммиты рабочей ветки после 849e864
+
+```text
+19d8058 3.01 [account-trace] Bound Mailpit reads and preserve filtered Android runner diagnostics
+2d53995 3.03: isolate migration lock budget and verify populated 077 to 079 upgrade
+318595b 3.04: include live and legal GETs in OpenAPI and enforce client route coverage
+d9bab56 3.05: reject invalid email segments before registration and password recovery
+8c98b03 3.06: distinguish local logout from confirmed server revocation
+251cf10 3.07: cover missing 400 dp Home matrix cases in both themes
+7235e77 3.08: exercise five current tabs and return from the profile diary shortcut
+805bc71 3.09: retry only the failed Home section and track each read independently
+b8f4934 3.01 [stage3-ui] Enter invitation onboarding through the UI and probe Home and profile restoration
+76ca055 3.10: exercise a grouped catalog failure and isolated retry after cancellation
+9224e61 3.13: drop a committed two-photo HTTP response and verify concurrent replay after restart
+e410ae3 3.01 [stage3-extra] Run six conditional Android scenarios separately and fail on app crashes
+6593982 3.09 [stage3-extra] Check each Home retry against real requests and a one-time 503
+584e9f0 3.02 [stage3-extra] Trace ten IME, native picker, rotation and recreation cycles on API 35
+b8ac057 3.23 [stage3-compact] [stage3-extra] Scroll to lazy Home content and verify both 400 dp cases
+9601ef3 3.14–3.25: record verified coverage, remaining device checks and search measurements
+a2cbfe0 3.09–3.10: exhaust the client GET retry policy before testing manual section recovery
+7560d02 3.15 [stage3-extra] Verify consent on profile return, selected training style and current location hint
+```
