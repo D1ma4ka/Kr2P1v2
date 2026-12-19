@@ -6,6 +6,7 @@ import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
 import {databaseReady} from '../src/db/readiness.js';
 import {testDatabase} from './database.js';
+import {withServer} from './with-server.js';
 import {fixtures} from './fixtures.js';
 
 test('venue menus: role delegation, venue isolation, publication, ratings, and package identity', async () => {
@@ -84,6 +85,23 @@ test('venue menus: role delegation, venue isolation, publication, ratings, and p
   assert.equal(updated.length,1);
   assert.deepEqual(updated[0].offers,[{...primary,price:4},extra]);
   assert.equal(updated[0].price,4);
+  await withServer(db.url, async origin => {
+   const api = await fetch(origin+path(second), {headers:{authorization:'Bearer '+b.token}});
+   assert.equal(api.status,200);
+   const {menu} = await api.json() as {menu:{items:typeof updated}};
+   assert.equal(menu.items.length,1);
+   assert.equal(menu.items[0].positionId,bottle);
+   assert.deepEqual(menu.items[0].offers,[{...primary,price:4},extra]);
+   assert.equal(menu.items[0].volumeMl,330);
+   assert.equal(menu.items[0].price,4);
+   const page = await fetch(origin+'/business/menu/'+second);
+   assert.equal(page.status,200);
+   const html = (await page.text()).replace(/\s+/g,' ');
+   assert.equal(html.match(/class="public-position"/g)?.length,1);
+   assert.match(html,/<p>330 мл[^<]*4,00 €[^<]*Сейчас нет в наличии<\/p>/);
+   assert.match(html,/<p>500 мл[^<]*5,00 €<\/p>/);
+   assert.ok(!html.includes('3,25 €'));
+  }, true);
   await db.pool.query(`INSERT INTO checkins(user_id,position_id,rating_quarters,body,visibility,occurred_at)
    VALUES ($1,$2,20,'','private',now())`,[b.id,position]);
   const published = (await call(path(first),b.token)).menu;

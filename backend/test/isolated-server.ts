@@ -6,7 +6,7 @@ if (!process.send || process.env.NODE_ENV !== 'test' || !process.env.DATABASE_UR
   throw new Error('Expected isolated test worker');
 }
 const pool = createPool(process.env.DATABASE_URL);
-const app = buildApp(readConfig({NODE_ENV: 'test', LOG_LEVEL: 'silent'}), pool);
+const app = buildApp(readConfig({...process.env, LOG_LEVEL: 'silent'}), pool);
 process.once('disconnect', async () => {
   await app.close();
   await pool.end();
