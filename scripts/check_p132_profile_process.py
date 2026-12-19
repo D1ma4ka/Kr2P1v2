@@ -43,7 +43,20 @@ def main(background_task):
     ui.adb("shell", "input", "text", marker)
     ui.wait_node(marker, focused=True)
     ui.hide_keyboard()
+    # Unique, unsaved values distinguish local draft restoration from reloading /me.
+    links = {}
     if background_task:
+        suffix = str(time.monotonic_ns())
+        for label, host in [("Telegram", "t.me"), ("YouTube", "youtube.com"),
+                            ("VK", "vk.com"), ("Untappd", "untappd.com")]:
+            url = f"https://{host}/qa{suffix}"
+            ui.tap_after_scrolling(label, width, height)
+            ui.adb("shell", "input", "keycombination", "113", "29")
+            ui.adb("shell", "input", "text", url)
+            ui.wait_node(url, focused=True, timeout=6)
+            ui.hide_keyboard()
+            links[label.lower()] = {"url": url, "visibility": "private"}
+        mark("draft_links_entered", count=len(links))
         # Keep a pending cover URI while the avatar result crosses process death.
         ui.tap_after_scrolling("Выбрать обложку", width, height)
         ui.tap_node(ui.wait_node("native picker", resource_suffix=":id/icon_thumbnail"))
@@ -125,7 +138,10 @@ def main(background_task):
         raise RuntimeError("The isolated API did not return the saved draft and avatar")
     if background_task and (not saved.get("coverAssetId") or saved["coverAssetId"] == saved["avatarAssetId"]):
         raise RuntimeError("The restored cover and avatar must have distinct saved assets")
-    mark("saved_profile_confirmed_by_api")
+    for network, expected in links.items():
+        if saved.get("socialLinks", {}).get(network) != expected:
+            raise RuntimeError(f"Lost {network} draft or changed visibility after process death")
+    mark("saved_profile_confirmed_by_api", links=len(links))
 
 
 if __name__ == "__main__":

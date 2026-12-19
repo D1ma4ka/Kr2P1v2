@@ -34,7 +34,9 @@ adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
     check_method editor 'diary.DiaryIntegrationTest#publishesAnUnratedCheckinWithTasteVenueAndCompanion' -e p132EditorChoices true
 ) || result=1
 
-check_method rotate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' -e p1332Rotate true || result=1
+check_method rotate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' -e p1332Rotate true -e p1332Locations true || result=1
+curl --fail --silent http://127.0.0.1:53000/__qa__/catalog-delay |
+  jq -e '.countryStarted == 1 and .countryCancelled == 1 and .countryForwarded == 0' || result=1
 [[ "$(grep -c 'stage=rotation_saved ' work/account-rotate.txt)" == 10 ]] || result=1
 
 # Separate instrumentation processes, same owner and app data. Do not clear between phases.

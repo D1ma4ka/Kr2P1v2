@@ -12,6 +12,9 @@ let cancelled = 0;
 let forwarded = 0;
 let recoveringStarted = 0;
 let recoveringForwarded = 0;
+let countryStarted = 0;
+let countryCancelled = 0;
+let countryForwarded = 0;
 let ratingReads = 0;
 let wishlistReads = 0;
 
@@ -44,6 +47,22 @@ createServer((incoming, outgoing) => {
   // sections on first entry and on return so each retry has a healthy sibling.
   // AccountApi retries GET twice. Exhaust one logical read before the UI retry.
   if (process.env.P1332_RETRY_HOME === '1' && incoming.method === 'GET') {
+    if (url.pathname === '/v1/me/profile/locations/countries' && url.searchParams.get('q') === 'p1332 slow country') {
+      countryStarted++;
+      let pending = true;
+      const timer = setTimeout(() => {
+        pending = false;
+        countryForwarded++;
+        relay(incoming, outgoing);
+      }, 8000);
+      outgoing.on('close', () => {
+        if (pending) {
+          clearTimeout(timer);
+          countryCancelled++;
+        }
+      });
+      return;
+    }
     if ((url.pathname === '/v1/me/home' && ++homeReads <= 3) ||
         (url.pathname === '/v1/feed' && ++feedReads >= 2 && feedReads <= 4)) {
       outgoing.writeHead(503, { 'Content-Type': 'application/json' });
@@ -61,7 +80,7 @@ createServer((incoming, outgoing) => {
   }
   if (incoming.method === 'GET' && url.pathname === '/__qa__/catalog-delay') {
     outgoing.writeHead(200, { 'Content-Type': 'application/json' });
-    outgoing.end(JSON.stringify({ homeReads, feedReads, started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads, breweryReads, venueReads }));
+    outgoing.end(JSON.stringify({ countryStarted, countryCancelled, countryForwarded, homeReads, feedReads, started, cancelled, forwarded, recoveringStarted, recoveringForwarded, ratingReads, wishlistReads, breweryReads, venueReads }));
     return;
   }
   const query = url.searchParams.get('q');

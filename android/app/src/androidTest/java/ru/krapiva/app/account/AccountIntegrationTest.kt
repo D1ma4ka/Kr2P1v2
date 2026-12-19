@@ -32,10 +32,8 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class AccountIntegrationTest {
     @get:Rule val compose = createComposeRule()
-    private val started = android.os.SystemClock.elapsedRealtime()
-    private fun stage(name: String) {
-        Log.i("KPAccount", "stage=$name ms=${android.os.SystemClock.elapsedRealtime() - started}")
-    }
+    @get:Rule val progress = ru.krapiva.app.ProgressTrace()
+    private fun stage(name: String) = progress.mark(name)
 
     private fun mailpit(path: String): JSONObject {
         val connection = URL("http://10.0.2.2:58025/api/v1/$path").openConnection() as java.net.HttpURLConnection
@@ -89,10 +87,13 @@ class AccountIntegrationTest {
         kind: String, label: String, query: String, id: String,
         keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?
     ) {
+        stage("open_$kind")
         compose.onNodeWithTag("profile-$kind").performScrollTo().performClick()
+        stage("query_$kind")
         compose.onNodeWithText(label).performTextReplacement(query)
         compose.runOnIdle { keyboard?.hide() }
         compose.waitUntil(25_000) { compose.onAllNodesWithTag("place-$id").fetchSemanticsNodes().isNotEmpty() }
+        stage("result_$kind")
         if (id in setOf("RU", "524901")) screenshot("p102-$kind-search.png")
         compose.onNodeWithTag("place-$id").performClick()
     }
@@ -162,14 +163,18 @@ class AccountIntegrationTest {
         }
         stage("editor")
         compose.onNodeWithText("Имя, аватар и информация о себе").performScrollTo().performClick()
+        waitForScreen(model, AccountScreen.EDIT, 20_000)
+        stage("editor_fields")
         compose.onNodeWithText("Никнейм").assertExists()
         compose.onNodeWithText("Имя").performScrollTo().performTextReplacement("Дарья 李")
         compose.onNodeWithText("Фамилия").performScrollTo().performTextReplacement("Стрельцова")
+        stage("gender")
         compose.onNodeWithTag("profile-choice-Пол").performScrollTo().assertTextContains("Не указывать").performClick()
         compose.onNodeWithText("Женский").performClick()
         compose.onNodeWithTag("profile-city").assertIsNotEnabled()
         choosePlace("country", "Поиск страны", "Рос", "RU", keyboard)
         choosePlace("city", "Поиск города", "Мос", "524901", keyboard)
+        stage("links")
         compose.onNodeWithText("Биография").performScrollTo().performTextReplacement("Крафт 🍻")
         compose.onNodeWithText("Telegram").performScrollTo().performTextReplacement("https://t.me/kra_profile")
         compose.runOnIdle { keyboard?.hide() }
@@ -186,10 +191,12 @@ class AccountIntegrationTest {
             compose.onNodeWithText("Untappd").performScrollTo().assertIsDisplayed()
             screenshot("p102-social-${mode.name.lowercase()}.png")
         }
+        stage("save_profile")
         activate("Сохранить", keyboard)
         waitForScreen(model, AccountScreen.PROFILE, 20_000)
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Moscow", substring = true))
         compose.onNodeWithText("Moscow", substring = true).assertIsDisplayed()
+        stage("profile_saved")
         screenshot("p3-profile.png")
         Log.i("KP132Profile", "Text profile saved; reopening editor for the city picker")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
@@ -253,6 +260,7 @@ class AccountIntegrationTest {
                     Log.i("KP132Profile", "Open native picker while the IME is visible")
                 } else compose.runOnIdle { keyboard?.hide() }
                 Log.i("KP132Profile", "Pass $attempt: launch and cancel native avatar picker")
+                stage("cancel_picker")
                 cancelAvatarPicker(device, context.packageName)
                 compose.onNodeWithText("Имя").performScrollTo().assertTextContains("Дарья 李")
                 if (attempt < 3) {

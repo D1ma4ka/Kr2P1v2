@@ -95,6 +95,37 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("server +2ms POST login HTTP 429", events)
         self.assertEqual(events[-1], "server auth requests=2 statuses={204: 1, 429: 1}")
 
+    def test_only_exit_of_observed_process_is_retained(self):
+        history = ("ApplicationExitInfo #0: pid=41 reason=10 status=0 description=secret\n"
+                   "ApplicationExitInfo #1: pid=410 reason=4 status=1 description=secret")
+        with patch.object(runner.sp, "run", return_value=subprocess.CompletedProcess([], 0, history)):
+            for pid, expected in [("410", "pid=410 reason=4 status=1"), ("4", "no matching PID"),
+                                  (None, "no matching PID")]:
+                events = []
+                runner.exit_reasons(events.append, pid)
+                self.assertEqual(events, ["exit history " + expected])
+
+    def test_stalled_worker_and_compose_stack_are_sanitized(self):
+        with tempfile.TemporaryDirectory() as work:
+            log = MagicMock(stdout=io.StringIO(
+                "I/KPAccount( 21): stage=query_country ms=1000\n"
+                "I/KPAccount( 21): sample=query_country delay=15 thread=runner at=java.lang.Thread.sleep:11\n"
+                "I/KPAccount( 21): sample=query_country delay=15 thread=main at=android.os.Looper.loop:12 secret\n"))
+            proc = MagicMock(returncode=1, stdout=io.StringIO(
+                "INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: "
+                "performMeasureAndLayout called during measure layout\n"
+                " at androidx.compose.ui.node.MeasureAndLayoutDelegate.measureAndLayout(MeasureAndLayoutDelegate.kt:781)\n"
+                " at example.secret.Other(Other.kt:1)\nINSTRUMENTATION_RESULT: shortMsg=Process crashed.\n"))
+            with patch.object(runner, "Path", return_value=Path(work)), \
+                 patch.object(runner.sp, "Popen", side_effect=[log, proc]), \
+                 patch.object(runner.sp, "run", return_value=subprocess.CompletedProcess([], 0, "")):
+                self.assertFalse(runner.run("probe", "Test#sample", 90))
+            report = (Path(work) / "account-probe.txt").read_text()
+            self.assertIn("pid=21 sample=query_country delay=15 thread=runner at=java.lang.Thread.sleep:11", report)
+            self.assertIn("Compose measure during layout", report)
+            self.assertIn("MeasureAndLayoutDelegate.measureAndLayout:781", report)
+            self.assertNotIn("secret", report)
+
     def test_dead_adb_still_checks_host(self):
         events = []
         with patch.object(runner.sp, "run", side_effect=subprocess.TimeoutExpired("adb", 5)):

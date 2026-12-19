@@ -63,18 +63,17 @@ internal fun ProfilePlaceSearch(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
-    var results by remember { mutableStateOf(emptyList<ProfilePlace>()) }
-    var loading by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
+    // A cancelled read can finish after the next query starts. Its finally block
+    // must not clear the new query's progress indicator or expose stale rows.
+    var results by remember(kind, countryId, query, retry) { mutableStateOf(emptyList<ProfilePlace>()) }
+    var loading by remember(kind, countryId, query, retry) { mutableStateOf(true) }
+    var failed by remember(kind, countryId, query, retry) { mutableStateOf(false) }
 
     LaunchedEffect(kind, countryId, query, retry) {
-        results = emptyList()
-        loading = true
-        failed = false
         if (query.isNotBlank()) delay(180)
         val scope = if (kind == PlaceKind.CITY) "&countryId=${Uri.encode(countryId.orEmpty())}" else ""
         try {
-            val items = api.json("v1/me/profile/locations/${kind.endpoint}?q=${Uri.encode(query.trim())}$scope").getJSONArray("items")
+            val items = api.json("v1/me/profile/locations/${kind.endpoint}?q=${Uri.encode(query.trim())}$scope", cancellableRead = true).getJSONArray("items")
             results = List(items.length()) { index ->
                 val item = items.getJSONObject(index)
                 ProfilePlace(item.getString("id"), item.getString("name"), item.optionalText("regionCode").orEmpty())

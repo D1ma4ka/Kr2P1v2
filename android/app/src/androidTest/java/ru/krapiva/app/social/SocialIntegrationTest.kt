@@ -34,6 +34,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class SocialIntegrationTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val progress = ru.krapiva.app.ProgressTrace()
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
     private fun request(path: String,token: String? = null,method: String = "GET",body: JSONObject? = null): JSONObject {
@@ -358,10 +359,7 @@ class SocialIntegrationTest {
     }
 
     @Test fun brewerySubscriptionPersistsAndCanBeManaged() {
-        val started = android.os.SystemClock.elapsedRealtime()
-        fun mark(step: String) {
-            android.util.Log.i("KPAccount", "stage=sub_$step ms=${android.os.SystemClock.elapsedRealtime() - started}")
-        }
+        fun mark(step: String) = progress.mark("sub_$step")
         val phase = InstrumentationRegistry.getArguments().getString("p1332Subscription")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
         val store = AccountStore(instrumentation.targetContext)
@@ -380,10 +378,16 @@ class SocialIntegrationTest {
             api.json("v1/positions/${fixture.getString("positionId")}").getString("breweryId")
         }
         val path = "v1/organizations/brewery/$brewery/subscription"
-        fun verify(expected: Boolean) {
+        fun verify(expected: Boolean, updates: Boolean = false) {
             mark("read")
             val response = runBlocking { api.json(path) }
             assertEquals(expected, response.getBoolean("following"))
+            if (expected) {
+                val prefs = response.getJSONObject("preferences")
+                assertTrue(prefs.getBoolean("news"))
+                assertTrue(prefs.getBoolean("events"))
+                assertEquals(updates, prefs.getBoolean("updates"))
+            } else assertTrue(response.isNull("preferences"))
             mark(if (expected) "confirmed" else "removed")
         }
         if (phase == "restore") verify(true)
@@ -409,7 +413,8 @@ class SocialIntegrationTest {
                 mark("follow")
                 compose.onNodeWithText("Подписаться").performClick()
                 waitFor("Вы подписаны")
-                verify(true)
+                verify(true, updates = true)
+                mark("dialog")
                 TestEvidence.screenshot("p109-brewery-subscription.png")
                 compose.onNodeWithText("Настройки уведомлений").performClick()
                 compose.onNodeWithContentDescription("Новые позиции").performClick()
@@ -417,8 +422,8 @@ class SocialIntegrationTest {
                 mark("preferences")
                 compose.onNodeWithText("Сохранить").performClick()
                 compose.waitUntil(15_000) { compose.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
+                verify(true)
                 if (phase == "seed") {
-                    verify(true)
                     preserveSession = true
                     return
                 }

@@ -87,6 +87,8 @@ def requests_since(path, start_ms, emit):
         "/v1/organizations/:kind/:id/subscription/preferences": "preferences",
         "/v1/me/subscriptions": "subscriptions",
         "/v1/me/profile": "profile",
+        "/v1/me/profile/locations/countries": "countries",
+        "/v1/me/profile/locations/cities": "cities",
         "/v1/auth/register": "register",
         "/v1/auth/login": "login",
         "/v1/auth/forgot-password": "forgot",
@@ -120,19 +122,23 @@ def requests_since(path, start_ms, emit):
         emit(f"server auth requests={sum(auth.values())} statuses={dict(auth)}")
 
 
-def exit_reasons(emit):
+def exit_reasons(emit, target_pid):
     try:
         result = sp.run(["adb", "shell", "dumpsys", "activity", "exit-info", PACKAGE],
                         capture_output=True, timeout=4, text=True, errors="replace")
-        # History can include older exits. Correlate by PID, never by order alone.
-        for record in result.stdout.split("ApplicationExitInfo #")[1:6]:
+        # Android keeps older records too. A PID match is evidence, not proof of the cause.
+        matched = False
+        for record in result.stdout.split("ApplicationExitInfo #")[1:]:
             fields = []
             for key in ("pid", "reason", "subreason", "status"):
                 match = re.search(rf"\b{key}=(-?\d+)\b", record)
                 if match:
                     fields.append(f"{key}={match[1]}")
-            if fields:
+            if target_pid and f"pid={target_pid}" in fields:
+                matched = True
                 emit("exit history " + " ".join(fields))
+        if not matched:
+            emit("exit history no matching PID")
     except (OSError, sp.TimeoutExpired):
         emit("exit history unavailable")
 
@@ -165,17 +171,27 @@ def run(label, target, seconds, stress=False, options=()):
                 detail = " | ".join(evidence)[-3000:]
                 print(f"::notice title={label} {result}::{detail}", flush=True)
 
+        target_pid = None
+
         def collect_log(stream):
+            nonlocal target_pid
             for line in stream:
+                sample = re.search(
+                    r"KPAccount\s*\(\s*(\d+)\): (sample=[a-z_]+ delay=(?:15|30) thread=(?:main|runner) "
+                    r"at=(?:ru\.krapiva\.app|androidx|android|java|kotlinx)\.[\w.$<>-]+:-?\d+)\s*$", line)
                 stage = re.search(r"KPAccount\s*\(\s*(\d+)\): (stage=[a-z_-]+ ms=\d+)\s*$", line)
                 picker = re.search(
                     r"KP132Profile\s*\(\s*(\d+)\): (phase=[a-z_]+ task=\d+ focus=(?:true|false) ime_px=\d+ frame_ms=\d+"
                     r"|Launching native picker, IME: (?:true|false) → (?:true|false)"
                     r"|Native (?:avatar|cover) picker returned, cancelled: (?:true|false)"
                     r"|Editor lifecycle ON_[A-Z]+, IME visible: (?:true|false))\s*$", line)
-                if picker:
+                if sample:
+                    emit(f"pid={sample[1]} {sample[2]}")
+                elif picker:
+                    target_pid = picker[1]
                     emit(f"pid={picker[1]} {picker[2]}")
                 elif stage:
+                    target_pid = stage[1]
                     emit(f"pid={stage[1]} {stage[2]}")
                 elif "AndroidRuntime" in line and "FATAL EXCEPTION" in line:
                     emit("fatal exception")
@@ -217,7 +233,9 @@ def run(label, target, seconds, stress=False, options=()):
                 elif line.startswith("INSTRUMENTATION_STATUS: stack="):
                     error = re.search(r"stack=([\w.]+)(?::|$)", line)
                     emit("failure " + (error[1] if error else "unknown"))
-                elif re.match(r"at ru\.krapiva\.app\.", line):
+                    if "performMeasureAndLayout called during measure layout" in line:
+                        emit("Compose measure during layout")
+                elif re.match(r"at (?:ru\.krapiva\.app|androidx\.compose|android\.view|android\.os)\.", line):
                     frame = re.match(r"at ([\w.$]+)\([\w.]+:(\d+)\)", line)
                     if frame:
                         emit(f"frame {frame[1]}:{frame[2]}")
@@ -262,9 +280,10 @@ def run(label, target, seconds, stress=False, options=()):
             log.stdout.close()
             requests_since(report.parent / "android-api.log", start_ms, emit)
             if proc is not None and proc.returncode == -9:
+                exit_reasons(emit, target_pid)
                 summary("killed")
         if app_crash.is_set() or proc.returncode or not ok or active:
-            exit_reasons(emit)
+            exit_reasons(emit, target_pid)
         skipped = {k for k, v in results.items() if v == -4}
         passed = {k for k, v in results.items() if v == 0}
         emit(f"passed={len(passed)} skipped={len(skipped)} incomplete={len(active)}")

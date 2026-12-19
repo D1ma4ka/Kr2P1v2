@@ -83,6 +83,29 @@ class ProfilePhotoRecreationTest {
                 field.performTextReplacement("Контроль без фото")
                 awaitKeyboard()
                 trace("control_input")
+                if (InstrumentationRegistry.getArguments().getString("p1332Locations") == "true") {
+                    // The proxy holds only the first query. Require a real in-flight request.
+                    fun counters(): JSONObject {
+                        val connection = java.net.URL("http://10.0.2.2:53000/__qa__/catalog-delay")
+                            .openConnection() as java.net.HttpURLConnection
+                        return try {
+                            connection.connectTimeout = 1_000
+                            connection.readTimeout = 1_000
+                            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        } finally { connection.disconnect() }
+                    }
+                    compose.onNodeWithTag("profile-country").performScrollTo().performClick()
+                    val search = compose.onNodeWithText("Поиск страны")
+                    search.performTextReplacement("p1332 slow country")
+                    compose.waitUntil(5_000) { counters().getInt("countryStarted") == 1 }
+                    search.performTextReplacement("Рос")
+                    compose.waitUntil(5_000) { counters().getInt("countryCancelled") == 1 }
+                    compose.waitUntil(10_000) { compose.onAllNodesWithTag("place-RU").fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNodeWithTag("place-RU").performClick()
+                    compose.onNodeWithTag("profile-city").assertIsEnabled()
+                    assertEquals(0, counters().getInt("countryForwarded"))
+                    trace("country_cancelled")
+                }
                 compose.onNodeWithText("Отменить изменения").performScrollTo().performClick()
                 compose.waitUntil(20_000) { model.state.value.screen == AccountScreen.PROFILE }
                 trace("control_back")
