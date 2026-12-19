@@ -5,6 +5,7 @@ import {buildApp} from '../src/app.js';
 import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
 import {testDatabase} from './database.js';
+import {withServer} from './with-server.js';
 import {fixtures} from './fixtures.js';
 
 test('KraPet real PostgreSQL: account isolation, verified publication, wallet, concurrent purchases and partner rewards',async()=>{
@@ -48,17 +49,39 @@ test('KraPet real PostgreSQL: account isolation, verified publication, wallet, c
       ('reward_plant','Растение','decor','plant','exclusive',NULL,'{shelf_slot_01}','{}')`);
     assert.equal((await pet('purchase','POST',{definitionId:'pretzel',requestId:randomUUID(),price:0})).statusCode,400);
     const buy=(id:string='pretzel',requestId:string=randomUUID())=>pet('purchase','POST',{definitionId:id,requestId});
-    const buyKey=randomUUID();
-    const results=await Promise.all([buy('pretzel',buyKey),buy('glasses'),buy(),buy()]);
+    const orders = ['pretzel','glasses','pretzel','pretzel'].map(definitionId => ({definitionId,requestId:randomUUID()}));
+    const results=await Promise.all(orders.map(order=>buy(order.definitionId,order.requestId)));
     assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,200,409,409]);
     assert.equal(await balance(),0);
-    if(results[0]!.statusCode===200) {
-      const itemId=results[0]!.json().itemId;
-      assert.equal((await buy('pretzel',buyKey)).json().itemId,itemId);
-      const requestId=randomUUID();
-      assert.equal((await pet('consume','POST',{itemId,requestId})).statusCode,200);
-      assert.equal((await pet('consume','POST',{itemId,requestId})).statusCode,200);
-    }
+    // Either concurrent winner can be first. At least one of the two must be food.
+    const winner=results.findIndex((r,i)=>r.statusCode===200 && orders[i]!.definitionId==='pretzel');
+    assert.ok(winner>=0);
+    const order=orders[winner]!;
+    const itemId=results[winner]!.json().itemId;
+    assert.equal((await buy('pretzel',order.requestId)).json().itemId,itemId);
+    await withServer(db.url, async origin => {
+      const headers={authorization:'Bearer '+f.a.token,'content-type':'application/json'};
+      const replay=()=>fetch(origin+'/v1/pets/purchase',{method:'POST',headers,body:JSON.stringify(order)});
+      for(const response of await Promise.all([replay(),replay()])) {
+        assert.equal(response.status,200);
+        assert.equal((await response.json() as {itemId:string}).itemId,itemId);
+      }
+      const state=await fetch(origin+'/v1/pets/state',{headers});
+      assert.equal(state.status,200);
+      const restored=await state.json() as {balance:number; inventory:{id:string}[]};
+      assert.equal(restored.balance,0);
+      assert.equal(restored.inventory.filter(i=>i.id===itemId).length,1);
+      const entries=await db.pool.query("SELECT amount FROM kra_wallet_entries WHERE user_id=$1 AND reason='purchase' AND event_id=$2",[f.a.id,order.requestId]);
+      assert.deepEqual(entries.rows,[{amount:-1}]);
+      const items=await db.pool.query("SELECT id FROM kra_items WHERE user_id=$1 AND source='purchase'",[f.a.id]);
+      const purchased=results.filter(r=>r.statusCode===200).map(r=>r.json().itemId as string).sort();
+      assert.deepEqual(items.rows.map(r=>r.id).sort(),purchased);
+      assert.deepEqual(restored.inventory.filter(i=>purchased.includes(i.id)).map(i=>i.id).sort(),purchased);
+    });
+    assert.equal((await buy()).json().error.code,'INSUFFICIENT_KC');
+    const requestId=randomUUID();
+    assert.equal((await pet('consume','POST',{itemId,requestId})).statusCode,200);
+    assert.equal((await pet('consume','POST',{itemId,requestId})).statusCode,200);
 
     const qr='krapiva:reward:synthetic-test-token-one';
     await db.pool.query(`INSERT INTO kra_partner_rewards VALUES
