@@ -699,6 +699,29 @@ jobs:
           check_method photo 'account.ProfilePhotoProcessFixture#insertsPhotoForTheExternalProcessDeathScenario' || result=1
           timeout 150 python scripts/check_p132_profile_process.py --background-task || result=1
           exit "$result"
+      - name: Verify the populated Home viewport on the disposable API 35 device
+        if: ${{ !cancelled() && github.ref_name == 'fix/p1332-stabilization' && steps.fixture.outcome == 'success' && matrix.focus == 'all' && contains(github.event.head_commit.message, '[stage3-compact]') }}
+        timeout-minutes: 6
+        run: |
+          set -eo pipefail
+          export P61_FIXTURE_PHOTO=assets/brand/avatar.png
+          if [[ ! -f work/p61-android.json ]]; then node --env-file=.env scripts/prepare_p61_fixture.mjs; fi
+          trap 'adb shell wm size reset; adb shell wm density reset; adb shell settings delete system font_scale' EXIT
+          adb shell wm density 320
+          result=0
+          for viewport in 320:1.3 400:1.0 400:1.3; do
+            width=${viewport%:*}
+            font=${viewport#*:}
+            node --env-file=.env scripts/prepare_p61_fixture.mjs "$viewport"
+            adb push "work/p61-android-$width-$font.json" /data/local/tmp/p61-android.json
+            adb shell pm clear ru.krapiva.app.debug | grep -Fx Success
+            adb shell wm size "$((width * 2))x1280"
+            adb shell settings put system font_scale "$font"
+            python scripts/check_android_account.py method "compact-$width-${font/./}" \
+              'home.HomeIntegrationTest#primaryActionsAndTabsFitTheConfiguredWidthInBothThemes' \
+              -e p132Width "$width" -e p132FontScale "$font" || result=1
+          done
+          exit "$result"
       - name: Run the six conditional P3 methods with isolated fixtures and rate budgets
         if: matrix.focus == 'stage3-extra'
         timeout-minutes: 16

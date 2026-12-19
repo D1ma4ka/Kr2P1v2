@@ -83,7 +83,9 @@ class HomeIntegrationTest {
             compose.onNodeWithTag("home-settings").performClick()
             compose.onNodeWithText(label).performScrollTo().performClick()
             compose.onNodeWithTag("nav-HOME").performClick()
-            awaitNode("home-latest")
+            // On a short display the latest card may be below the LazyColumn viewport.
+            // Check the initial actions before moving the list to the loaded card.
+            awaitNode("home-new-checkin")
             for (tag in listOf("home-new-checkin", "home-scanner", "home-settings")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
             }
@@ -105,6 +107,11 @@ class HomeIntegrationTest {
             assertNull(home.state.value.socialError)
             assertEquals(fixture.getString("ownCheckinId"), home.state.value.latest?.getString("id"))
             assertEquals(fixture.getString("friendCheckinId"), home.state.value.feed?.getString("id"))
+            val list = compose.onNodeWithTag("club-home")
+            list.performScrollToNode(hasTestTag("home-latest"))
+            compose.onNodeWithTag("home-latest").assertIsDisplayed()
+            list.performScrollToIndex(0)
+            compose.waitForIdle()
             TestEvidence.screenshot("p132-home-$width-$fontScale-$theme.png") { frame ->
                 (Color.luminance(frame.getPixel(frame.width * 63 / 64, frame.height / 6)) < 0.35f) == (theme == "dark")
             }
