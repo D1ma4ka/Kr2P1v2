@@ -138,8 +138,11 @@ class SocialIntegrationTest {
             compose.onNodeWithText("Средняя разница оценок · 1,0 из 5").assertExists()
             TestEvidence.screenshot("p12-7-taste-details-dark.png")
             request(sharing, tb, "PUT", JSONObject().put("visibility", "nobody"))
-            compose.onNodeWithContentDescription("Обновить").performClick()
+            // The details screen returns to the profile, which reloads sharing on entry.
+            click("К профилю друга")
             ready(model)
+            assertEquals(SocialPage.PROFILE, model.state.value.page)
+            assertEquals("unavailable", model.state.value.taste?.optString("status"))
             scrollTo("Сравнение доступно, когда оба друга делятся вкусовым профилем.")
             compose.onNodeWithText("100%").assertDoesNotExist()
         } finally {
@@ -185,7 +188,11 @@ class SocialIntegrationTest {
             confirmNewAccount()
             TestEvidence.screenshot("p12-7-training-welcome.png")
             choose("Далее")
-            choose("Synthetic Android Stout")
+            val style = "Synthetic Android Stout"
+            waitFor(style)
+            // More styles can push the option below the scrollable dialog viewport.
+            compose.onNodeWithText(style).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+            compose.onNodeWithText(style).assertIsSelected()
             choose("Далее")
             waitFor("Заведения рядом")
             compose.onNodeWithText("Найти город").performTextInput("Москва")
@@ -205,7 +212,8 @@ class SocialIntegrationTest {
             val saved = runBlocking { model.api.json("v1/me/experience") }
             assertFalse(saved.getBoolean("offerIntro"))
             assertEquals("Москва", saved.getJSONObject("city").getString("city"))
-            assertEquals("Synthetic Android Stout", saved.getJSONArray("styles").getJSONObject(0).getString("name"))
+            assertEquals(1, saved.getJSONArray("styles").length())
+            assertEquals(style, saved.getJSONArray("styles").getJSONObject(0).getString("name"))
             compose.runOnIdle { model.navigate(ru.krapiva.app.account.AccountScreen.CATALOG) }
             waitFor("Synthetic Android Stout")
             TestEvidence.screenshot("p12-7-training-catalog.png")
@@ -305,7 +313,7 @@ class SocialIntegrationTest {
                 "Оценка 0,25–5 · пусто = без оценки") { model.openDiary("new", editorPosition) }
             checkHint("collections", "Дай подборке имя, затем добавляй в неё позиции из каталога.",
                 "Добавить позиции из каталога") { model.openDiary("COLLECTIONS") }
-            checkHint("places", "Выбери город или нажми «Рядом со мной», чтобы посмотреть ближайшие заведения.", "Фильтры") {
+            checkHint("places", "Выбери город или нажми «Моя геопозиция», чтобы посмотреть ближайшие заведения.", "Фильтры") {
                 model.navigate(ru.krapiva.app.account.AccountScreen.VENUES)
             }
             checkHint("profile", "В профиле доступны личная статистика и дневник. Имя и аватар меняются в настройках.", "Редактировать профиль") {
@@ -335,6 +343,7 @@ class SocialIntegrationTest {
             compose.onNodeWithText(catalogHint).assertDoesNotExist()
             compose.runOnIdle(::settings)
             tap("Перезапустить подсказки")
+            waitFor("Подсказки снова включены.")
             compose.runOnIdle(::catalog)
             waitFor(catalogHint)
             compose.runOnIdle(::settings)
