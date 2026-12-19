@@ -82,6 +82,19 @@ class SnapshotTest(unittest.TestCase):
                      patch.object(runner.sp, "Popen", side_effect=[log, proc]):
                     self.assertEqual(runner.run("pair", runner.NEIGHBOR, 240), expected)
 
+    def test_auth_budget_does_not_count_prior_logins_or_profile_reads(self):
+        events = []
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "api.log"
+            path.write_text(
+                '{"time":1,"route":"/v1/auth/login","statusCode":200,"method":"POST"}\n'
+                '{"time":2,"route":"/v1/me/profile","statusCode":200,"method":"PATCH"}\n'
+                '{"time":3,"route":"/v1/auth/reset-password-code","statusCode":204,"method":"POST"}\n'
+                '{"time":4,"route":"/v1/auth/login","statusCode":429,"method":"POST"}\n')
+            runner.requests_since(path, 2, events.append)
+        self.assertIn("server +2ms POST login HTTP 429", events)
+        self.assertEqual(events[-1], "server auth requests=2 statuses={204: 1, 429: 1}")
+
     def test_dead_adb_still_checks_host(self):
         events = []
         with patch.object(runner.sp, "run", side_effect=subprocess.TimeoutExpired("adb", 5)):

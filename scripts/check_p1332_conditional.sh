@@ -48,6 +48,12 @@ else
   result=1
 fi
 
+# Keep the matched pair off the regular suite's hourly authentication budget.
+if [[ "$(git log -1 --format=%s)" == *"[neighbor-trace]"* ]]; then
+  adb shell pm clear ru.krapiva.app.debug | grep -Fx Success
+  python scripts/check_android_account.py neighbor || result=1
+fi
+
 set_experience() {
   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v enabled="$1" <<'SQL'
 UPDATE platform_settings SET taste_compatibility=:'enabled',experience_training=:'enabled' WHERE version=1;

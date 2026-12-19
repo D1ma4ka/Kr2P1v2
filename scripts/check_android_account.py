@@ -88,11 +88,17 @@ def requests_since(path, start_ms, emit):
         "/v1/me/subscriptions": "subscriptions",
         "/v1/me/profile": "profile",
         "/v1/auth/register": "register",
+        "/v1/auth/login": "login",
+        "/v1/auth/forgot-password": "forgot",
+        "/v1/auth/refresh": "refresh",
+        "/v1/auth/handles/:handle": "handle",
+        "/v1/auth/resend": "resend",
         "/v1/auth/verify-code": "verify",
         "/v1/auth/reset-password-code": "reset",
     }
     if not path.is_file():
         return
+    auth = Counter()
     with path.open(errors="replace") as source:
         for line in source:
             try:
@@ -107,7 +113,11 @@ def requests_since(path, start_ms, emit):
             method = entry.get("method")
             if elapsed >= 0 and route and method in ("GET", "POST", "PUT", "DELETE", "PATCH") and \
                     isinstance(status, int) and 100 <= status <= 599:
+                if route in {"register", "login", "forgot", "refresh", "handle", "verify", "reset", "resend"}:
+                    auth[status] += 1
                 emit(f"server +{elapsed}ms {method} {route} HTTP {status}")
+    if auth:
+        emit(f"server auth requests={sum(auth.values())} statuses={dict(auth)}")
 
 
 def exit_reasons(emit):
@@ -276,11 +286,13 @@ def run(label, target, seconds, stress=False, options=()):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["account"]:
+    if sys.argv[1:] in (["account"], ["neighbor"]):
         # Match the suite flags before introducing the picker/restore stress factor.
         # Isolate the last two classes in P3. A different execution order is not a valid control.
         controls = [("single-0", ACCOUNT, False), ("share-account", NEIGHBOR, False)]
-        controls.extend((f"single-{i}", ACCOUNT, True) for i in range(1, 4))
+        # Stress and neighbor controls use separate disposable jobs and independent auth budgets.
+        if sys.argv[1] == "account":
+            controls = [(f"single-{i}", ACCOUNT, True) for i in range(1, 4)]
         success = True
         for label, target, stress in controls:
             # Only the disposable debug install on the isolated Actions AVD.
@@ -299,4 +311,4 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["suite"]:
         sys.exit(0 if run("suite", SUITE, 720) else 1)
     else:
-        sys.exit("expected account or suite")
+        sys.exit("expected account, neighbor, method or suite")
