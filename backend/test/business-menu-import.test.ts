@@ -6,6 +6,7 @@ import {readConfig} from '../src/config.js';
 import {migrate} from '../src/db/migrate.js';
 import {hashPassword} from '../src/identity/passwords.js';
 import {testDatabase} from './database.js';
+import {withServer} from './with-server.js';
 import {fixtures} from './fixtures.js';
 
 test('Business menu import previews real matches, protects revisions and restores the draft',async t=>{
@@ -98,4 +99,30 @@ test('Business menu import previews real matches, protects revisions and restore
   const after=(await req('GET','/menu',200)).json();
   assert.deepEqual(after.draft.items.map((row:{positionId:string})=>row.positionId),[alternative.id]);
   assert.deepEqual(after.published.items.map((row:{positionId:string})=>row.positionId),[position]);
+  // New worker and sessions: a replacement draft must not replace the live menu.
+  await withServer(db.url, async server => {
+    for (const identifier of ['alpha@example.invalid','beta@example.invalid']) {
+      const session = await fetch(server+'/business/api/login', {
+        method:'POST',headers:{origin:'http://127.0.0.1','content-type':'application/json'},
+        body:JSON.stringify({identifier,password}),
+      });
+      assert.equal(session.status,204);
+      const cookie = session.headers.get('set-cookie')!.split(';')[0]!;
+      const response = await fetch(server+base+'/menu',{headers:{cookie}});
+      if (identifier === 'beta@example.invalid') {
+        assert.equal(response.status,403);
+        assert.ok(!(await response.text()).includes(alternative.id));
+      } else {
+        assert.equal(response.status,200);
+        const restored = await response.json() as {draft:unknown;published:unknown};
+        assert.deepEqual(restored.draft,after.draft);
+        assert.deepEqual(restored.published,after.published);
+      }
+    }
+    const page = await fetch(server+'/business/menu/'+venue.id);
+    assert.equal(page.status,200);
+    const html = await page.text();
+    assert.match(html,/Synthetic position/);
+    assert.doesNotMatch(html,/Alternative position/);
+  },true);
 });
