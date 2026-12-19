@@ -59,7 +59,13 @@ def run(label, target, seconds, stress=False, options=()):
         def collect_log(stream):
             for line in stream:
                 stage = re.search(r"KPAccount\s*\(\s*\d+\): (stage=[a-z_-]+ ms=\d+)\s*$", line)
-                if stage:
+                picker = re.search(
+                    r"KP132Profile\s*\(\s*\d+\): (Launching native picker, IME: (?:true|false) → (?:true|false)"
+                    r"|Native (?:avatar|cover) picker returned, cancelled: (?:true|false)"
+                    r"|Editor lifecycle ON_[A-Z]+, IME visible: (?:true|false))\s*$", line)
+                if picker:
+                    emit(picker[1])
+                elif stage:
                     emit(stage[1])
                 elif "AndroidRuntime" in line and "FATAL EXCEPTION" in line:
                     emit("fatal exception")
@@ -114,7 +120,7 @@ def run(label, target, seconds, stress=False, options=()):
             return proc, thread
 
         log, logger = observe(["logcat", "-T", "1", "-b", "main", "-b", "crash", "-v", "brief",
-                               "KPAccount:I", "AndroidRuntime:E", "*:S"], collect_log)
+                               "KPAccount:I", "KP132Profile:I", "AndroidRuntime:E", "*:S"], collect_log)
         try:
             flags = ["-e", "p132ProfileTransitions", "true"] if stress else []
             proc, reader = observe(["shell", "am", "instrument", "--user", "0", "-w", "-r",
@@ -159,7 +165,8 @@ if __name__ == "__main__":
         label, target, *options = sys.argv[2:]
         if not re.fullmatch(r"[a-z0-9-]+", label) or not re.fullmatch(r"[\w.]+#\w+", target):
             sys.exit("expected label and Class#method")
-        sys.exit(0 if run(label, "ru.krapiva.app." + target, 180, options=options) else 1)
+        seconds = 420 if target == "account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections" and "p1332Rotate" in options else 180
+        sys.exit(0 if run(label, "ru.krapiva.app." + target, seconds, options=options) else 1)
     elif sys.argv[1:] == ["suite"]:
         sys.exit(0 if run("suite", SUITE, 720) else 1)
     else:

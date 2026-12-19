@@ -42,10 +42,8 @@ class ProfilePhotoRecreationTest {
         compose.runOnIdle { model.login(fixture.getString("email"), fixture.getString("password")) }
         compose.waitUntil(30_000) { model.state.value.screen == AccountScreen.HOME && !model.state.value.busy }
         compose.onNodeWithTag("nav-PROFILE").performClick()
-        compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
-        val editedName = "Сценарий восстановления"
-        compose.onNodeWithText("Имя").performScrollTo().performTextReplacement(editedName)
-
+        val started = android.os.SystemClock.elapsedRealtime()
+        val stress = InstrumentationRegistry.getArguments().getString("p1332Rotate") == "true"
         val photo = insertSyntheticProfilePhoto()
         val latestPhoto = By.res(Pattern.compile(".*:id/icon_thumbnail"))
         val avatar = "Другой аватар · фото выбрано"
@@ -57,20 +55,56 @@ class ProfilePhotoRecreationTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithText(status).fetchSemanticsNodes().isNotEmpty() }
         }
         try {
-            pick("Выбрать аватар", avatar)
-            pick("Выбрать обложку", cover)
-            compose.activityRule.scenario.recreate()
-            assertNotSame(initialActivity, compose.activity)
-            compose.onNodeWithText("Имя").performScrollTo().assertTextContains(editedName)
-            compose.onNodeWithText(avatar).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(cover).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Сохранить").performScrollTo().performClick()
-            compose.waitUntil(30_000) { model.state.value.screen == AccountScreen.PROFILE && !model.state.value.busy }
-            val saved = runBlocking { model.api.json("v1/me") }
-            assertEquals(editedName, saved.getString("firstName"))
-            assertFalse(saved.isNull("avatarAssetId"))
-            assertFalse(saved.isNull("coverAssetId"))
+            repeat(if (stress) 10 else 1) { cycle ->
+                val editedName = "Сценарий восстановления" + if (stress) " ${cycle + 1}" else ""
+                compose.onNodeWithText("Редактировать профиль").performScrollTo().performClick()
+                val name = compose.onNodeWithText("Имя").performScrollTo()
+                if (stress) name.performTouchInput { click() }
+                name.performTextReplacement(editedName)
+                if (stress) {
+                    val view = compose.activity.window.decorView
+                    compose.waitUntil(15_000) {
+                        compose.runOnIdle {
+                            androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                        }
+                    }
+                    compose.onNodeWithText("Выбрать аватар").performScrollTo().performClick()
+                    assertTrue(device.wait(Until.hasObject(latestPhoto), 15_000))
+                    device.pressBack()
+                    assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000))
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithText("Фото не выбрано. Профиль не изменён.").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    name.performScrollTo().assertTextContains(editedName)
+                }
+                pick("Выбрать аватар", avatar)
+                pick("Выбрать обложку", cover)
+                if (stress) {
+                    device.setOrientationLeft()
+                    compose.waitUntil(10_000) { device.displayWidth > device.displayHeight }
+                    compose.onNodeWithText("Имя").performScrollTo().assertTextContains(editedName)
+                    device.setOrientationNatural()
+                    compose.waitUntil(10_000) { device.displayWidth < device.displayHeight }
+                }
+                val beforeRecreation = compose.activity
+                compose.activityRule.scenario.recreate()
+                assertNotSame(beforeRecreation, compose.activity)
+                compose.onNodeWithText("Имя").performScrollTo().assertTextContains(editedName)
+                compose.onNodeWithText(avatar).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText(cover).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+                compose.waitUntil(30_000) { model.state.value.screen == AccountScreen.PROFILE && !model.state.value.busy }
+                val saved = runBlocking { model.api.json("v1/me") }
+                assertEquals(editedName, saved.getString("firstName"))
+                assertFalse(saved.isNull("avatarAssetId"))
+                assertFalse(saved.isNull("coverAssetId"))
+                assertNotEquals(saved.getString("avatarAssetId"), saved.getString("coverAssetId"))
+                if (stress) android.util.Log.i("KPAccount", "stage=rotation_saved ms=" +
+                    (android.os.SystemClock.elapsedRealtime() - started))
+            }
         } finally {
+            if (stress) device.unfreezeRotation()
             context.contentResolver.delete(photo, null, null)
         }
     }

@@ -34,6 +34,9 @@ adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
     check_method editor 'diary.DiaryIntegrationTest#publishesAnUnratedCheckinWithTasteVenueAndCompanion' -e p132EditorChoices true
 ) || result=1
 
+check_method rotate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' -e p1332Rotate true || result=1
+[[ "$(grep -c 'stage=rotation_saved ' work/account-rotate.txt)" == 10 ]] || result=1
+
 set_experience() {
   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v enabled="$1" <<'SQL'
 UPDATE platform_settings SET taste_compatibility=:'enabled',experience_training=:'enabled' WHERE version=1;
