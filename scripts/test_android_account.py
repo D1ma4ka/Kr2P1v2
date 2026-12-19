@@ -45,12 +45,27 @@ class SnapshotTest(unittest.TestCase):
                     "INSTRUMENTATION_STATUS: test=sample\nINSTRUMENTATION_STATUS_CODE: 1\n"
                     "INSTRUMENTATION_STATUS: test=sample\nINSTRUMENTATION_STATUS_CODE: 0\nOK (1 test)\n")
                 with patch.object(runner, "Path", return_value=Path(work)), \
+                     patch.object(runner.sp, "run", return_value=subprocess.CompletedProcess(
+                         [], 0, "ApplicationExitInfo #0: pid=321 reason=4 (CRASH) status=0 description=secret")), \
                      patch.object(runner.sp, "Popen", side_effect=[log, proc]):
                     self.assertEqual(runner.run("probe", "Test#sample", 90), not crash)
                 report = (Path(work) / "account-probe.txt").read_text()
                 self.assertIn("pid=321 phase=before_select", report)
                 self.assertIn("cancelled: false", report)
+                self.assertEqual("exit history pid=321 reason=4 status=0" in report, crash)
                 self.assertNotIn("secret", report)
+
+    def test_server_log_uses_relative_time_and_fixed_routes_only(self):
+        events = []
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "api.log"
+            path.write_text(
+                'invalid\n{"time":90,"route":"/v1/me/profile","statusCode":200,"method":"GET"}\n'
+                '{"time":101,"route":"/v1/secret","statusCode":200,"method":"GET"}\n'
+                '{"time":104,"route":"/v1/organizations/:kind/:id/subscription",'
+                '"method":"PUT","statusCode":503,"token":"secret"}\n')
+            runner.requests_since(path, 100, events.append)
+        self.assertEqual(events, ["server +4ms PUT subscription HTTP 503"])
 
     def test_dead_adb_still_checks_host(self):
         events = []

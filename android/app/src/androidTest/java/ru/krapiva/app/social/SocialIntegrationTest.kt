@@ -358,14 +358,36 @@ class SocialIntegrationTest {
     }
 
     @Test fun brewerySubscriptionPersistsAndCanBeManaged() {
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun mark(step: String) {
+            android.util.Log.i("KPAccount", "stage=sub_$step ms=${android.os.SystemClock.elapsedRealtime() - started}")
+        }
+        val phase = InstrumentationRegistry.getArguments().getString("p1332Subscription")
         val fixture = JSONObject(shell("cat /data/local/tmp/p4-android.json"))
-        val account = register("P10.9 Подписки")
-        val token = account.getString("accessToken")
-        val brewery = request("v1/positions/${fixture.getString("positionId")}", token).getString("breweryId")
         val store = AccountStore(instrumentation.targetContext)
-        store.clear()
         val api = AccountApi(store)
-        runBlocking { api.accept(account) }
+        if (phase == "restore") {
+            mark("restore")
+            assertTrue(runBlocking { api.restore() })
+        } else {
+            mark("register")
+            val account = register("P10.9 Подписки")
+            store.clear()
+            runBlocking { api.accept(account) }
+        }
+        mark("position")
+        val brewery = runBlocking {
+            api.json("v1/positions/${fixture.getString("positionId")}").getString("breweryId")
+        }
+        val path = "v1/organizations/brewery/$brewery/subscription"
+        fun verify(expected: Boolean) {
+            mark("read")
+            val response = runBlocking { api.json(path) }
+            assertEquals(expected, response.getBoolean("following"))
+            mark(if (expected) "confirmed" else "removed")
+        }
+        if (phase == "restore") verify(true)
+        var preserveSession = false
         val subscriptions = mutableStateOf(false)
         try {
             compose.setContent {
@@ -380,15 +402,28 @@ class SocialIntegrationTest {
             fun waitFor(text: String) = compose.waitUntil(15_000) {
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
             }
-            waitFor("Подписаться")
-            compose.onNodeWithText("Подписаться").performClick()
-            waitFor("Вы подписаны")
-            TestEvidence.screenshot("p109-brewery-subscription.png")
-            compose.onNodeWithText("Настройки уведомлений").performClick()
-            compose.onNodeWithContentDescription("Новые позиции").performClick()
-            TestEvidence.screenshot("p109-subscription-notifications.png")
-            compose.onNodeWithText("Сохранить").performClick()
-            compose.waitUntil(15_000) { compose.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
+            if (phase == "restore") {
+                waitFor("Вы подписаны")
+            } else {
+                waitFor("Подписаться")
+                mark("follow")
+                compose.onNodeWithText("Подписаться").performClick()
+                waitFor("Вы подписаны")
+                verify(true)
+                TestEvidence.screenshot("p109-brewery-subscription.png")
+                compose.onNodeWithText("Настройки уведомлений").performClick()
+                compose.onNodeWithContentDescription("Новые позиции").performClick()
+                TestEvidence.screenshot("p109-subscription-notifications.png")
+                mark("preferences")
+                compose.onNodeWithText("Сохранить").performClick()
+                compose.waitUntil(15_000) { compose.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
+                if (phase == "seed") {
+                    verify(true)
+                    preserveSession = true
+                    return
+                }
+            }
+            mark("list")
             compose.runOnIdle { subscriptions.value = true }
             waitFor("Пивоварни")
             compose.onNodeWithText("Пивоварни").performClick()
@@ -397,10 +432,12 @@ class SocialIntegrationTest {
             compose.onNodeWithText("Управлять подпиской").performScrollTo().performClick()
             waitFor("Вы подписаны")
             compose.onNodeWithText("Вы подписаны").performScrollTo().performClick()
+            mark("delete")
             compose.onNodeWithText("Отписаться").performClick()
             waitFor("В этой категории пока нет подписок.")
+            verify(false)
         } finally {
-            runBlocking { api.clear() }
+            if (!preserveSession) runBlocking { api.clear() }
         }
     }
     @Test fun invitationSurvivesRegistrationAndRequiresAnExplicitFriendRequest() {

@@ -1,6 +1,8 @@
 """Bound the API 35 runner and retain only structured, non-sensitive events."""
 from pathlib import Path
 from collections import Counter
+import json
+import os
 import re
 import subprocess as sp
 import sys
@@ -72,7 +74,54 @@ def snapshot(emit):
             emit(service + " unavailable")
 
 
+def requests_since(path, start_ms, emit):
+    routes = {
+        "/v1/organizations/:kind/:id/subscription": "subscription",
+        "/v1/organizations/:kind/:id/subscription/preferences": "preferences",
+        "/v1/me/subscriptions": "subscriptions",
+        "/v1/me/profile": "profile",
+        "/v1/auth/register": "register",
+        "/v1/auth/verify-code": "verify",
+        "/v1/auth/reset-password-code": "reset",
+    }
+    if not path.is_file():
+        return
+    with path.open(errors="replace") as source:
+        for line in source:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict) or not isinstance(entry.get("time"), int):
+                continue
+            elapsed = entry["time"] - start_ms
+            route = routes.get(str(entry.get("route")))
+            status = entry.get("statusCode")
+            method = entry.get("method")
+            if elapsed >= 0 and route and method in ("GET", "POST", "PUT", "DELETE", "PATCH") and \
+                    isinstance(status, int) and 100 <= status <= 599:
+                emit(f"server +{elapsed}ms {method} {route} HTTP {status}")
+
+
+def exit_reasons(emit):
+    try:
+        result = sp.run(["adb", "shell", "dumpsys", "activity", "exit-info", PACKAGE],
+                        capture_output=True, timeout=4, text=True, errors="replace")
+        # History can include older exits. Correlate by PID, never by order alone.
+        for record in result.stdout.split("ApplicationExitInfo #")[1:6]:
+            fields = []
+            for key in ("pid", "reason", "subreason", "status"):
+                match = re.search(rf"\b{key}=(-?\d+)\b", record)
+                if match:
+                    fields.append(f"{key}={match[1]}")
+            if fields:
+                emit("exit history " + " ".join(fields))
+    except (OSError, sp.TimeoutExpired):
+        emit("exit history unavailable")
+
+
 def run(label, target, seconds, stress=False, options=()):
+    start_ms = time.time_ns() // 1_000_000
     started = time.monotonic()
     report = Path("work") / ("account-" + label + ".txt")
     report.parent.mkdir(exist_ok=True)
@@ -81,15 +130,27 @@ def run(label, target, seconds, stress=False, options=()):
     ok = False
     lock = threading.Lock()
     with report.open("w", buffering=1) as out:
+        evidence = []
+
         def emit(event):
             with lock:
                 line = f"{label} +{time.monotonic()-started:.1f}s {event}"
+                if event.startswith(("pid=", "server ", "exit history ", "threads ", "main tid=",
+                                     "runner tid=", "focus ", "app PID ", "adb ", "api HTTP ", "mailpit HTTP ",
+                                     "TIMEOUT", "debug process crashed", "Compose measure", "frame ", "crash ")):
+                    evidence.append(f"{time.monotonic()-started:.1f} {event}")
                 print(line, flush=True)
                 print(line, file=out)
 
+        def summary(result):
+            # Keep the last observations available via the checks API even without the log archive.
+            if os.environ.get("GITHUB_ACTIONS") == "true" and evidence:
+                detail = " | ".join(evidence)[-3000:]
+                print(f"::notice title={label} {result}::{detail}", flush=True)
+
         def collect_log(stream):
             for line in stream:
-                stage = re.search(r"KPAccount\s*\(\s*\d+\): (stage=[a-z_-]+ ms=\d+)\s*$", line)
+                stage = re.search(r"KPAccount\s*\(\s*(\d+)\): (stage=[a-z_-]+ ms=\d+)\s*$", line)
                 picker = re.search(
                     r"KP132Profile\s*\(\s*(\d+)\): (phase=[a-z_]+ task=\d+ focus=(?:true|false) ime_px=\d+ frame_ms=\d+"
                     r"|Launching native picker, IME: (?:true|false) → (?:true|false)"
@@ -98,7 +159,7 @@ def run(label, target, seconds, stress=False, options=()):
                 if picker:
                     emit(f"pid={picker[1]} {picker[2]}")
                 elif stage:
-                    emit(stage[1])
+                    emit(f"pid={stage[1]} {stage[2]}")
                 elif "AndroidRuntime" in line and "FATAL EXCEPTION" in line:
                     emit("fatal exception")
                 elif "AndroidRuntime" in line and f"Process: {PACKAGE}," in line:
@@ -151,6 +212,7 @@ def run(label, target, seconds, stress=False, options=()):
             thread.start()
             return proc, thread
 
+        proc = None
         log, logger = observe(["logcat", "-T", "1", "-b", "main", "-b", "crash", "-v", "brief",
                                "KPAccount:I", "KP132Profile:I", "AndroidRuntime:E", "*:S"], collect_log)
         try:
@@ -181,13 +243,21 @@ def run(label, target, seconds, stress=False, options=()):
                 log.wait()
             logger.join()
             log.stdout.close()
+            requests_since(report.parent / "android-api.log", start_ms, emit)
+            if proc is not None and proc.returncode == -9:
+                summary("killed")
+        if app_crash.is_set() or proc.returncode or not ok or active:
+            exit_reasons(emit)
         skipped = {k for k, v in results.items() if v == -4}
         passed = {k for k, v in results.items() if v == 0}
         emit(f"passed={len(passed)} skipped={len(skipped)} incomplete={len(active)}")
         valid = not app_crash.is_set() and not proc.returncode and ok and not active and len(passed | skipped) == len(results)
         if target == SUITE:
-            return valid and len(results) >= 34 and skipped <= CONDITIONAL and ACCOUNT.split("#")[1] in passed
-        return valid and passed == {target.split("#")[1]} and not skipped
+            valid = valid and len(results) >= 34 and skipped <= CONDITIONAL and ACCOUNT.split("#")[1] in passed
+        else:
+            valid = valid and passed == {target.split("#")[1]} and not skipped
+        summary(f"passed={len(passed)} skipped={len(skipped)} valid={valid}")
+        return valid
 
 
 if __name__ == "__main__":

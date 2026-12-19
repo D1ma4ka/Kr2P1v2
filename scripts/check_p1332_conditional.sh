@@ -37,6 +37,17 @@ adb push work/p7/android-fixture.json /data/local/tmp/p7-android-fixture.json
 check_method rotate 'account.ProfilePhotoRecreationTest#recreatesMainActivityWithTwoPendingNativePhotoSelections' -e p1332Rotate true || result=1
 [[ "$(grep -c 'stage=rotation_saved ' work/account-rotate.txt)" == 10 ]] || result=1
 
+# Separate instrumentation processes, same owner and app data. Do not clear between phases.
+subscription='social.SocialIntegrationTest#brewerySubscriptionPersistsAndCanBeManaged'
+if check_method sub-seed "$subscription" -e p1332Subscription seed; then
+  adb shell am force-stop ru.krapiva.app.debug
+  python scripts/check_android_account.py method sub-restore "$subscription" -e p1332Subscription restore || result=1
+  [[ "$(grep -hoE 'pid=[0-9]+ stage=sub_(register|restore) ' work/account-sub-{seed,restore}.txt |
+    cut -d' ' -f1 | sort -u | wc -l)" == 2 ]] || result=1
+else
+  result=1
+fi
+
 set_experience() {
   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U krapiva_owner -d krapiva -v enabled="$1" <<'SQL'
 UPDATE platform_settings SET taste_compatibility=:'enabled',experience_training=:'enabled' WHERE version=1;
